@@ -383,7 +383,7 @@ func (e *Engine) addMetalink(b []byte, r AddRequest, m paths.Mode) (string, erro
 		// No cookie or referer: they were the Metalink site's, not the mirrors'.
 		for i, u := range f.URLs {
 			if i < download.MaxMirrors {
-				st.Mirrors = append(st.Mirrors, download.Mirror{URL: u})
+				st.Mirrors = append(st.Mirrors, download.Mirror{URL: u, Guard: i > 0}) // [0] is the source the user named
 			}
 		}
 		if st.SHA256 == "" && st.MD5 == "" && e.settings.FolderDefault {

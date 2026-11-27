@@ -16,6 +16,7 @@ const MaxMirrors = 16
 // Link: rel=duplicate. A download with mirrors lists its source URL among them.
 type Mirror struct {
 	URL     string `json:"url"`
+	Guard   bool   `json:"guard,omitempty"`   // a server named it: it may not lead to this machine or a private network
 	Dropped string `json:"dropped,omitempty"` // why it's left out: it serves another file, or refuses it
 }
 
@@ -83,7 +84,7 @@ func (d *Download) addMirrorsLocked(decider string, dups []string) {
 	d.st.Mirrors = []Mirror{{URL: d.st.URL}}
 	for _, u := range dups {
 		if len(d.st.Mirrors) < MaxMirrors && d.mirrorLocked(u) == nil {
-			d.st.Mirrors = append(d.st.Mirrors, Mirror{URL: u})
+			d.st.Mirrors = append(d.st.Mirrors, Mirror{URL: u, Guard: true})
 		}
 	}
 	for id, l := range d.st.Links {

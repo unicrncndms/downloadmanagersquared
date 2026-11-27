@@ -5,16 +5,41 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"downloadmanagersquared/engine/internal/netif"
 )
+
+func TestAGuardedMirrorOnAPrivateAddressIsDropped(t *testing.T) {
+	data := randomData(4 << 20)
+	good, _ := mirror(t, data, t0, nil)
+	named, nn := mirror(t, data, t0, nil) // loopback: private, and a server named it
+	var dial net.Dialer
+	plain := Iface{ID: "eth", Conns: 1, Client: netif.NewHTTPClient(dial.DialContext)}
+	env := &testEnv{ifaces: []Iface{plain}, main: "eth"}
+	d := runToEnd(t, env, State{
+		ID: "m3", URL: named.URL + "/big.iso", Dir: t.TempDir(), Filename: "big.iso", Size: -1,
+		Mirrors:  []Mirror{{URL: named.URL + "/big.iso", Guard: true}, {URL: good.URL + "/big.iso"}},
+		MetaSize: int64(len(data)), SHA256: sha256Hex(data),
+	})
+	s := d.Summary()
+	if s.Status != StatusCompleted {
+		t.Fatalf("status %s %q", s.Status, s.Error)
+	}
+	if !strings.Contains(s.Mirrors[0].Dropped, "private network") || s.Mirrors[1].Dropped != "" || nn.Load() != 0 {
+		t.Fatalf("mirrors %+v, guarded one sent %d bytes", s.Mirrors, nn.Load())
+	}
+}
 
 func TestDuplicatesReadsTheLinkHeader(t *testing.T) {
 	base, _ := url.Parse("https://a.example/pub/f.iso")

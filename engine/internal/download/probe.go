@@ -3,6 +3,7 @@ package download
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -19,6 +20,7 @@ import (
 	"unicode"
 
 	"downloadmanagersquared/engine/internal/archive"
+	"downloadmanagersquared/engine/internal/netif"
 )
 
 type probeResult struct {
@@ -55,7 +57,7 @@ func linkRejected(status int) bool {
 }
 
 func newRequest(ctx context.Context, l Link, ua string) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.URL, nil)
+	req, err := http.NewRequestWithContext(netif.WithGuard(ctx, l.Guard), http.MethodGet, l.URL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +84,7 @@ func probeLink(ctx context.Context, client *http.Client, l Link, ua string) (pro
 	}
 	req.Header.Set("Range", "bytes=0-0")
 	var family string // of the last connection, the one the answer came over
-	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) {
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) {
 		family = "IPv6"
 		if a, ok := i.Conn.RemoteAddr().(*net.TCPAddr); !ok || a.IP.To4() != nil {
 			family = "IPv4"
@@ -276,6 +278,10 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 	mirror := d.mirrorLocked(l.URL) != nil
 	if err != nil {
 		log.Printf("download %s probe via %s: %v", d.st.ID, ifaceID, err)
+		if errors.Is(err, netif.ErrInternalTarget) {
+			l.fail(netif.ErrInternalTarget.Error()) // not a network that comes back
+			return
+		}
 		l.unreachable(time.Now(), shortErr(err))
 		return
 	}

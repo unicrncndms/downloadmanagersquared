@@ -89,7 +89,7 @@ func NewBinding(iface Interface, shaper *rate.Shaper) *Binding {
 // NewHTTPClient is a client for downloads whose connections come from dial.
 func NewHTTPClient(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
 	return &http.Client{
-		Transport: &http.Transport{
+		Transport: guardTransport{&http.Transport{
 			DialContext: dial,
 			// Reconnects resume the TLS session instead of a full handshake.
 			TLSClientConfig: &tls.Config{ClientSessionCache: tls.NewLRUClientSessionCache(64)},
@@ -100,7 +100,7 @@ func NewHTTPClient(dial func(ctx context.Context, network, addr string) (net.Con
 			IdleConnTimeout:       90 * time.Second,
 			TLSHandshakeTimeout:   20 * time.Second,
 			ResponseHeaderTimeout: 45 * time.Second,
-		},
+		}},
 	}
 }
 
