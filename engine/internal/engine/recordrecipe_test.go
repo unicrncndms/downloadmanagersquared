@@ -73,8 +73,7 @@ func TestRecordRecipeIsOfferedOnlyWhenTheSiteHasNoRecipe(t *testing.T) {
 }
 
 // One store for every browser: a recipe a browser sends is kept with its name,
-// every client hears of the change, and a browser's old recipes merge in with
-// the newer one winning per host.
+// every client hears of the change.
 func TestRecipesAreKeptByTheEngineForEveryBrowser(t *testing.T) {
 	dir := t.TempDir()
 	e, err := open(dir, nil)
@@ -91,18 +90,8 @@ func TestRecipesAreKeptByTheEngineForEveryBrowser(t *testing.T) {
 	if r := e.recipes.Get("a.test"); r == nil || r.From != "firefox" {
 		t.Fatalf("recipe %+v, want it marked as learned in firefox", r)
 	}
-	call(t, e, chrome, "mergeRecipes", mergeRecipesParams{Recipes: map[string]*resolver.Recipe{
-		"a.test": {Learned: 50},  // older: the one kept stays
-		"b.test": {Learned: 200}, // new
-	}})
-	if r := e.recipes.Get("a.test"); r.Learned != 100 {
-		t.Fatal("an older recipe replaced a newer one")
-	}
-	if r := e.recipes.Get("b.test"); r == nil || r.From != "chrome" {
-		t.Fatalf("merged recipe %+v", r)
-	}
 	got, err := e.Call(nil, "recipes", nil)
-	if err != nil || len(got.(map[string]*resolver.Recipe)) != 2 {
+	if err != nil || len(got.(map[string]*resolver.Recipe)) != 1 {
 		t.Fatalf("recipes = %v, %v", got, err)
 	}
 	e.Shutdown()
@@ -111,7 +100,7 @@ func TestRecipesAreKeptByTheEngineForEveryBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e2.Shutdown()
-	if e2.recipes.Get("b.test") == nil {
+	if e2.recipes.Get("a.test") == nil {
 		t.Fatal("recipes lost across a restart")
 	}
 }

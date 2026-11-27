@@ -38,10 +38,6 @@ type recipeParams struct {
 	Recipe *resolver.Recipe `json:"recipe"` // nil forgets the host's
 }
 
-type mergeRecipesParams struct {
-	Recipes map[string]*resolver.Recipe `json:"recipes"`
-}
-
 // recipesChanged tells every client the recipes now.
 func (e *Engine) recipesChanged() { e.broadcast("recipes", e.recipes.All()) }
 
@@ -55,32 +51,6 @@ func (e *Engine) setRecipe(c *ipc.Conn, p recipeParams) error {
 		return err
 	}
 	e.recipesChanged()
-	return nil
-}
-
-// mergeRecipes takes a browser's own recipes from before they were kept here:
-// per host, the newer one stays.
-func (e *Engine) mergeRecipes(c *ipc.Conn, p mergeRecipesParams) error {
-	from := e.browserNameOf(c)
-	changed := false
-	for host, rec := range p.Recipes {
-		if rec == nil || host == "" {
-			continue
-		}
-		if have := e.recipes.Get(host); have != nil && have.Learned >= rec.Learned {
-			continue
-		}
-		if rec.From == "" {
-			rec.From = from
-		}
-		if err := e.recipes.Set(host, rec); err != nil {
-			return err
-		}
-		changed = true
-	}
-	if changed {
-		e.recipesChanged()
-	}
 	return nil
 }
 

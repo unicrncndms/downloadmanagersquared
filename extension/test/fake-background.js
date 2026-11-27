@@ -150,10 +150,6 @@ function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: {
       else delete recipes[params.host];
       return changed();
     }
-    if (method === "mergeRecipes") {
-      for (const [h, r] of Object.entries(params.recipes)) if (!recipes[h] || recipes[h].learned < r.learned) recipes[h] = clone(r);
-      return changed();
-    }
     if (method === "stepBacks") {
       let changedAny = false;
       for (const [h, n] of Object.entries(params.stepBacks)) if (params.set || !(h in stepBacks)) { changedAny = changedAny || stepBacks[h] !== n; stepBacks[h] = n; }

@@ -575,13 +575,9 @@ const Resolver = {
     browser.storage.local.set({ recipes: this.recipes });
   },
 
-  // On connect: this browser's recipes from before the engine kept them go to
-  // it once (the newer per site stays), then the engine's list is the one used.
+  // On connect: the engine's list is the one used.
   async syncRecipes() {
     await this.ready;
-    const s = await browser.storage.local.get(["recipes", "recipesMoved"]);
-    if (!s.recipesMoved && s.recipes && Object.keys(s.recipes).length) await Engine.call("mergeRecipes", { recipes: s.recipes });
-    await browser.storage.local.set({ recipesMoved: true });
     const seen = this.recipesSeen;
     const recipes = await Engine.call("recipes");
     // As an event, so the open settings pages get them now (Chromium has no copy of its own to show before).
