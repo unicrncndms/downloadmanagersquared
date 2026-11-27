@@ -24,6 +24,8 @@ type router struct {
 	public    int    // grants this public port; 0: the one asked for
 	lifetime  uint32 // grants at most this many seconds; 0: what was asked
 	refuseUDP bool
+
+	onlyPermanent bool // UPnP answers error 725 to a lease other than 0
 }
 
 func (r *router) record(s string) {
@@ -105,6 +107,11 @@ func newRouter(t *testing.T, natpmp, upnp bool) *router {
 				b := string(body)
 				if !strings.Contains(req.Header.Get("SOAPAction"), "#AddPortMapping") {
 					http.Error(w, "bad action", 500)
+					return
+				}
+				if r.onlyPermanent && tag(b, "NewLeaseDuration") != "0" {
+					w.WriteHeader(500)
+					fmt.Fprint(w, `<s:Envelope><s:Body><s:Fault><detail><UPnPError><errorCode>725</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>`)
 					return
 				}
 				r.record(fmt.Sprintf("%s %s->%s for %s", tag(b, "NewProtocol"), tag(b, "NewExternalPort"), tag(b, "NewInternalPort"), tag(b, "NewInternalClient")))
@@ -241,6 +248,19 @@ func TestMapReturnsTheLifetimeTheRouterGranted(t *testing.T) {
 	got, err := Map(ctx, r.gw, 6881, time.Hour)
 	if err != nil || got != 120*time.Second {
 		t.Fatalf("got %v, %v, want 120 s", got, err)
+	}
+}
+
+func TestUPnPRouterTakingOnlyPermanentLeasesIsAskedForOne(t *testing.T) {
+	r := newRouter(t, false, true)
+	r.onlyPermanent = true
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := Map(ctx, r.gw, 6881, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if m := strings.Join(r.mappings(), ", "); !strings.Contains(m, "TCP 6881->6881") || !strings.Contains(m, "UDP 6881->6881") {
+		t.Fatalf("router mapped %q, want TCP and UDP 6881", m)
 	}
 }
 

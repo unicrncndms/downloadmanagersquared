@@ -279,6 +279,17 @@ func controlURL(ctx context.Context, gw Gateway, loc string) (ctl, service strin
 }
 
 func addPortMapping(ctx context.Context, gw Gateway, ctl, service, proto string, port int, lifetime time.Duration) error {
+	err := addPortMappingFor(ctx, gw, ctl, service, proto, port, lifetime)
+	if errors.Is(err, errPermanentOnly) && lifetime != 0 {
+		err = addPortMappingFor(ctx, gw, ctl, service, proto, port, 0) // 0: no expiry, renewed the same way
+	}
+	return err
+}
+
+// errPermanentOnly is UPnP error 725: the router takes only a lease of 0.
+var errPermanentOnly = errors.New("router takes only permanent leases")
+
+func addPortMappingFor(ctx context.Context, gw Gateway, ctl, service, proto string, port int, lifetime time.Duration) error {
 	p := strconv.Itoa(port)
 	body := `<?xml version="1.0"?>` +
 		`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>` +
@@ -298,8 +309,11 @@ func addPortMapping(ctx context.Context, gw Gateway, ctl, service, proto string,
 	if err != nil {
 		return err
 	}
-	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	reply, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()
+	if resp.StatusCode == http.StatusInternalServerError && bytes.Contains(reply, []byte("<errorCode>725</errorCode>")) {
+		return errPermanentOnly
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("router refused the %s mapping: %s", proto, resp.Status)
 	}
