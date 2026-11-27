@@ -158,10 +158,13 @@ func (c *Conn) writer() {
 	}
 }
 
-// write hangs up on a client that takes nothing for 10 s; it connects again
-// when it can.
+// writeTimeout is how long a client may take nothing; a variable for the tests.
+var writeTimeout = 10 * time.Second
+
+// write hangs up on a client that takes nothing for writeTimeout; it connects
+// again when it can.
 func (c *Conn) write(b []byte) bool {
-	c.c.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	c.c.SetWriteDeadline(time.Now().Add(writeTimeout))
 	if _, err := c.c.Write(b); err != nil {
 		c.Close()
 		return false
@@ -201,6 +204,9 @@ type Handler interface {
 	Call(c *Conn, method string, params json.RawMessage) (any, error)
 }
 
+// pipeSD is the pipe's DACL: protected, one ACE, the user and nobody else.
+func pipeSD(sid string) string { return "D:P(A;;GA;;;" + sid + ")" }
+
 // Listen opens the pipe. It fails if another engine already owns it.
 func Listen() (net.Listener, error) {
 	sid, err := winutil.CurrentUserSID()
@@ -208,7 +214,7 @@ func Listen() (net.Listener, error) {
 		return nil, err
 	}
 	return winio.ListenPipe(pipePrefix+sid, &winio.PipeConfig{
-		SecurityDescriptor: "D:P(A;;GA;;;" + sid + ")",
+		SecurityDescriptor: pipeSD(sid),
 		InputBufferSize:    64 << 10,
 		OutputBufferSize:   64 << 10,
 	})

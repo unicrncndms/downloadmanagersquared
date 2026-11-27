@@ -238,8 +238,11 @@ func startEngine() error {
 	if err != nil {
 		return err
 	}
-	return winutil.StartDetached(filepath.Join(filepath.Dir(self), "dms-engine.exe"))
+	return winutil.StartDetached(engineBeside(self))
 }
+
+// engineBeside is the engine the host at self starts: the one in its own folder, never a path from the environment or the PATH.
+func engineBeside(self string) string { return filepath.Join(filepath.Dir(self), "dms-engine.exe") }
 
 var errTooLong = errors.New("message too long")
 
