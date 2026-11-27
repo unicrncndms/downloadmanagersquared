@@ -32,6 +32,25 @@ func TestPublicOnly(t *testing.T) {
 	}
 }
 
+// Addresses that reach a local or private host by another spelling: NAT64,
+// 6to4 and IPv4-compatible forms, and the decimal and octal hosts a lookup
+// might read as IPv4. None may be dialed.
+func TestPublicOnlyRefusesOtherSpellingsOfAnInternalHost(t *testing.T) {
+	look := func(context.Context, string) ([]net.IP, error) {
+		return nil, errors.New("no such host") // as the interface's resolver answers a name that is not one
+	}
+	var dialed string
+	d := publicOnly(look, func(_ context.Context, _, a string) (net.Conn, error) { dialed = a; return nil, errors.New("stub") })
+	for _, a := range []string{"[64:ff9b::7f00:1]:80", "[2002:7f00:1::]:80", "[::127.0.0.1]:80", "[64:ff9b::a00:1]:80", "[2002:c0a8:101::]:80",
+		"0177.0.0.1:80", "2130706433:80", "0x7f.0.0.1:80", "127.1:80"} {
+		dialed = ""
+		d(context.Background(), "tcp", a)
+		if dialed != "" {
+			t.Errorf("%s: dialed %s", a, dialed)
+		}
+	}
+}
+
 func TestIsOtherLine(t *testing.T) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

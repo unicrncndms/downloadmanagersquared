@@ -9,6 +9,21 @@ import (
 	"testing"
 )
 
+// An IPv6 address that carries an internal IPv4 one (a NAT64 or 6to4 gateway, or
+// the old compatible form) is as internal as that address; a public one is not.
+func TestInternalIPSeesIPv4InsideIPv6(t *testing.T) {
+	for ip, want := range map[string]bool{
+		"::ffff:127.0.0.1": true, "::127.0.0.1": true, "::10.0.0.1": true,
+		"64:ff9b::7f00:1": true, "64:ff9b::a00:1": true, "64:ff9b::c0a8:101": true,
+		"2002:7f00:1::": true, "2002:c0a8:101::": true, "2002:a9fe:a9fe::": true,
+		"64:ff9b::5db8:d822": false, "2002:5db8:d822::": false, "2606:4700::1111": false, "93.184.216.34": false,
+	} {
+		if got := InternalIP(net.ParseIP(ip)); got != want {
+			t.Errorf("InternalIP(%s) = %v, want %v", ip, got, want)
+		}
+	}
+}
+
 // fakePublic reports a loopback connection as coming from a public address.
 type fakePublic struct{ net.Conn }
 
