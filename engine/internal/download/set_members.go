@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,7 +87,7 @@ func (s *Set) LogName() string {
 
 func NewSet(key, set string) *Set {
 	ext := strings.ToLower(filepath.Ext(set))
-	return &Set{Key: key, set: set, rar: ext == ".rar", zip: ext == ".zip", members: map[int]*Download{}}
+	return &Set{Key: key, set: set, rar: ext == ".rar", zip: ext == ".zip", members: map[int]*Download{}, wake: make(chan struct{}, 1)}
 }
 
 // inSetLocked: its Set extracts it, not the download itself.
@@ -102,6 +103,9 @@ func (s *Set) SetMembers(parts map[int]*Download) {
 	old := s.members
 	s.members = parts
 	s.mu.Unlock()
+	if !maps.Equal(old, parts) {
+		s.poke()
+	}
 	for _, d := range old {
 		d.mu.Lock()
 		if d.set == s {

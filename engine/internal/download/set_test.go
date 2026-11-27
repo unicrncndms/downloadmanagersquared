@@ -682,3 +682,28 @@ func (e *failingSetEnv) Save(d *Download) error {
 }
 
 func (e *failingSetEnv) Finished(*Download) {}
+
+// A finished Set with nothing left to sweep stops stepping, and steps again
+// when its members change.
+func TestAFinishedSetParksItsLoopUntilItsMembersChange(t *testing.T) {
+	s := NewSet("k", "big.7z")
+	var calls atomic.Int32
+	s.stepFn = func(_ context.Context, run *setRun) (bool, error) {
+		calls.Add(1)
+		run.finished, run.settled = true, true
+		return false, nil
+	}
+	s.Start()
+	defer s.Stop()
+	time.Sleep(time.Second)
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("%d steps in 1 s, want 1", n)
+	}
+	s.SetMembers(nil) // the same members: no wake
+	time.Sleep(300 * time.Millisecond)
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("%d steps after the same members, want 1", n)
+	}
+	s.SetMembers(map[int]*Download{1: New(&testEnv{}, State{ID: "x", URL: "http://x/1"})})
+	waitUntil(t, "a step after the members changed", func() bool { return calls.Load() == 2 })
+}

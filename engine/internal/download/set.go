@@ -64,6 +64,7 @@ type Set struct {
 	curMu  sync.Mutex
 	cur    context.CancelFunc                           // the step under way
 	stepFn func(context.Context, *setRun) (bool, error) // tests: stands in for step
+	wake   chan struct{}                                // wakes a finished, swept Set's loop: a member changed, or a Hold ended
 }
 
 // Start extracts in the background until Stop.
@@ -105,6 +106,7 @@ type setRun struct {
 	files1   int // files extracted and in the archive, kept once the Extractor is closed
 	of       int
 	finished bool
+	settled  bool // finished and nothing left to sweep: the loop parks until woken
 	note     string
 	disks    int       // a split ZIP's parts, once its .zip says
 	tail     *Download // the part whose end this step waits for
@@ -179,9 +181,14 @@ func (s *Set) loop(ctx context.Context) {
 				defer tm.Stop()
 				wait = tm.C
 			}
+			var park chan struct{} // nil never fires
+			if fails == 0 && run.settled {
+				wait, park = nil, s.wake // nothing to do until a member changes
+			}
 			select {
 			case <-ctx.Done():
 				return
+			case <-park:
 			case <-wait:
 			}
 		}
@@ -241,7 +248,10 @@ func (s *Set) Hold() (release func()) {
 	s.stepMu.Lock() // the step under way has ended
 	s.dropRun(s.run)
 	s.stepMu.Unlock()
-	return func() { s.holds.Add(-1) }
+	return func() {
+		s.holds.Add(-1)
+		s.poke()
+	}
 }
 
 // step does what can be done now. more: call again at once.
@@ -284,7 +294,7 @@ func (s *Set) step(ctx context.Context, run *setRun) (more bool, err error) {
 	s.alreadyExtracted(run, members)
 	switch {
 	case run.finished:
-		s.sweep(run.out, members) // a .part left by a failed save or a stop in the middle of finish
+		run.settled = !s.sweep(run.out, members) // a .part left by a failed save or a stop in the middle of finish
 		return false, nil
 	case !ok:
 		run.note = "Part 1 missing"
@@ -777,11 +787,13 @@ func (s *Set) finish(run *setRun, members map[int]partInfo) {
 // names it, when the archive is kept), once the part's record with the
 // output folder is on disk, as in release. Called each step of a finished Set:
 // a part whose save failed, or whose .part was left by a stop in the middle of
-// finish, is dealt with the next time.
-func (s *Set) sweep(out string, members map[int]partInfo) {
+// finish, is dealt with the next time. left: some part is still to deal with,
+// so the loop keeps stepping.
+func (s *Set) sweep(out string, members map[int]partInfo) (left bool) {
 	keep := members[1].keep == KeepAfter
 	for _, m := range members {
 		if !m.completed || !exists(m.path) { // one still to complete (queued with all its bytes, say) does this when it does
+			left = left || !m.completed // and nothing wakes the loop when it does
 			continue
 		}
 		d := m.d
@@ -793,12 +805,23 @@ func (s *Set) sweep(out string, members map[int]partInfo) {
 		d.mu.Unlock()
 		if err := d.save(); err != nil {
 			log.Printf("%s: saving a part: %v", s.LogName(), err)
+			left = true
 			continue
 		}
 		d.settlePart(m.path, keep)
 		if keep {
 			d.changed()
 		}
+		left = left || exists(m.path)
+	}
+	return left
+}
+
+// poke wakes the loop of a finished Set that has parked.
+func (s *Set) poke() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
 	}
 }
 
