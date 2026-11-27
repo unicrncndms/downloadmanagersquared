@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/ipc"
@@ -496,7 +497,11 @@ var methods = map[string]handler{
 	}),
 	// Settings' "Keep all connected": Windows asks for administrator rights.
 	"keepAllConnections": bare(func(e *Engine) (any, error) {
-		if err := winutil.KeepAllConnections(); err != nil {
+		if !keepAllBusy.CompareAndSwap(false, true) {
+			return nil, errors.New("Windows is already asking for administrator rights")
+		}
+		defer keepAllBusy.Store(false)
+		if err := keepAllConnections(); err != nil {
 			return nil, err
 		}
 		e.refreshInterfaces()
@@ -532,6 +537,15 @@ var methods = map[string]handler{
 		return nil, nil
 	},
 }
+
+// keepAllConnections raises the UAC prompt; one at a time, so a flood of calls is not a flood of prompts. Tests replace it.
+var (
+	keepAllConnections = winutil.KeepAllConnections
+	keepAllBusy        atomic.Bool
+)
+
+// maxUserAgent is the longest browser user agent the engine keeps.
+const maxUserAgent = 1 << 10
 
 // errNotForExtension answers the methods only the installer and the tray's
 // own windows have a use for (docs/adr/0009).
@@ -586,6 +600,9 @@ var changesList = map[string]bool{
 // missed. The browser's user agent is kept for downloads added without one.
 // The browser's exe is kept to open pages in that browser.
 func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
+	if len(p.UserAgent) > maxUserAgent || strings.ContainsFunc(p.UserAgent, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		p.UserAgent = "" // not a browser's: it would go out as a header
+	}
 	e.mu.Lock()
 	if cl := e.clients[c]; cl != nil {
 		if cl.inProcess {

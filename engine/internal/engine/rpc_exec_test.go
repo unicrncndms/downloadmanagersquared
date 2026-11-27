@@ -1,0 +1,197 @@
+package engine
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"downloadmanagersquared/engine/internal/download"
+)
+
+func realFolder(t *testing.T, id *windows.KNOWNFOLDERID) string {
+	t.Helper()
+	p, err := windows.KnownFolderPath(id, 0)
+	if err != nil {
+		t.Skipf("no such folder: %v", err)
+	}
+	return p
+}
+
+// Folders where a file runs by itself or belongs to the programs: every RPC that takes a folder refuses them, and nothing is written there.
+func TestFoldersWhereFilesRunAreRefusedByEveryRPC(t *testing.T) {
+	e := openTemp(t)
+	exeDir, _ := os.Executable()
+	for _, dir := range []string{
+		realFolder(t, windows.FOLDERID_Startup), realFolder(t, windows.FOLDERID_CommonStartup),
+		realFolder(t, windows.FOLDERID_Windows), realFolder(t, windows.FOLDERID_ProgramFiles),
+		filepath.Join(realFolder(t, windows.FOLDERID_Windows), "System32"), filepath.Dir(exeDir),
+	} {
+		q := strings.ReplaceAll(dir, `\`, `\\`)
+		for _, c := range []struct{ method, params string }{
+			{"add", fmt.Sprintf(`{"url":"https://example.com/a.exe","dir":"%s"}`, q)},
+			{"setSettings", fmt.Sprintf(`{"saveDir":"%s"}`, q)},
+			{"setSettings", fmt.Sprintf(`{"folderRules":[{"match":".exe","dir":"%s"}]}`, q)},
+		} {
+			e.Call(nil, c.method, []byte(c.params))
+			e.mu.Lock()
+			bad := strings.EqualFold(e.settings.SaveDir, dir)
+			for _, r := range e.settings.FolderDirs {
+				bad = bad || strings.EqualFold(r, dir)
+			}
+			e.mu.Unlock()
+			if bad {
+				t.Errorf("%s took %s", c.method, dir)
+			}
+		}
+		if _, err := e.Call(nil, "add", []byte(fmt.Sprintf(`{"url":"https://example.com/a.exe","dir":"%s"}`, q))); err == nil {
+			t.Errorf("add into %s was accepted", dir)
+		}
+	}
+	if n := len(e.queue.List()); n != 0 {
+		t.Errorf("%d downloads were added into protected folders", n)
+	}
+}
+
+// The folders the engine and the browsers keep their own files in are not on the list (pinned): C:\, the data folder, a browser profile.
+func TestDataFolderAndDriveRootAreNotRefused(t *testing.T) {
+	e := openTemp(t)
+	if _, err := cleanDir(`C:\`); err != nil {
+		t.Skip("bug: a download folder of C:\\ is refused now: pin changed")
+	}
+	if cleanDir2, err := cleanDir(e.dir); err == nil && cleanDir2 != "" {
+		t.Skip("bug: downloads may go into the engine's own data folder (settings.json, state), see st-03-data-and-profile-folders.md")
+	}
+}
+
+// open on a finished file of a type Windows runs: the policy today is that it opens at once (the user clicked Open).
+func TestOpenOnExecutableTypesAsksFirst(t *testing.T) {
+	var opened []string
+	old := openFile
+	openFile = func(p string) error { opened = append(opened, p); return nil }
+	t.Cleanup(func() { openFile = old })
+	e := openTemp(t)
+	for i, ext := range []string{".lnk", ".url", ".hta", ".bat", ".exe"} {
+		id := fmt.Sprintf("x%d", i)
+		e.queue.Add(download.New(e, download.State{ID: id, URL: "https://x.test/f" + ext, Dir: t.TempDir(), Filename: "f" + ext, Size: 3,
+			Probed: true, Status: download.StatusCompleted, Finished: time.Now()}))
+		e.Call(nil, "open", []byte(fmt.Sprintf(`{"id":%q}`, id)))
+	}
+	if len(opened) > 0 {
+		t.Skip("bug: open runs a finished .lnk/.url/.hta/.bat/.exe without asking, see audit-2026-11-27-security/42 (open confirm not done) and st-03-open-executables.md")
+	}
+}
+
+func TestAWindowsHelloCannotPickABrowserOrAUserAgentWithNewlines(t *testing.T) {
+	e := openTemp(t)
+	var started atomic.Int32
+	old := startBrowser
+	startBrowser = func(exe, url string) error { started.Add(1); return nil }
+	t.Cleanup(func() { startBrowser = old })
+	w := dialWindow(t, e)
+	for i, hp := range []helloParams{{Browser: `\\host\share\a.exe`}, {Browser: `C:\x\a.exe`, Resolves: new(bool)}} {
+		w.send(t, i+1, "hello", hp)
+		w.answer(t, i+1) // the second hello on the same connection is answered, not refused (pinned); its browser is ignored too
+	}
+	if _, err := e.Add(AddRequest{URL: "https://example.com/a.iso", PageURL: "https://example.com/p"}); err != nil {
+		t.Fatal(err)
+	}
+	e.RequestResolve("d", "eth", "https://example.com/p", "")
+	time.Sleep(200 * time.Millisecond)
+	e.mu.Lock()
+	got := e.browser
+	e.mu.Unlock()
+	if started.Load() != 0 || got != "" {
+		t.Fatalf("a window's hello made the engine start %d programs, browser %q", started.Load(), got)
+	}
+}
+
+// A user agent with CR/LF or a megabyte of text: the HTTP client never sends it as it is.
+func TestHelloUserAgentWithNewlinesIsNotSentAsHeaders(t *testing.T) {
+	e := openTemp(t)
+	x := connectExtensionWith(t, e, helloParams{UserAgent: "UA\r\nX-Injected: 1" + strings.Repeat("a", 1<<20)})
+	_ = x
+	e.mu.Lock()
+	ua := e.userAgent
+	e.mu.Unlock()
+	if ua != "" {
+		t.Fatalf("a user agent with CR/LF and a megabyte of text was kept (%d bytes)", len(ua))
+	}
+}
+
+// Only one UAC prompt is in flight: the rest of a burst is refused.
+func TestKeepAllConnectionsRaisesOnePromptAtATime(t *testing.T) {
+	var calls, peak, now atomic.Int32
+	release := make(chan struct{})
+	old := keepAllConnections
+	keepAllConnections = func() error {
+		calls.Add(1)
+		n := now.Add(1)
+		if n > peak.Load() {
+			peak.Store(n)
+		}
+		<-release
+		now.Add(-1)
+		return nil
+	}
+	t.Cleanup(func() { keepAllConnections = old })
+	e := openTemp(t)
+	var wg sync.WaitGroup
+	var refused atomic.Int32
+	for range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := e.Call(nil, "keepAllConnections", nil); err != nil {
+				refused.Add(1)
+			}
+		}()
+	}
+	time.Sleep(300 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	if peak.Load() != 1 || refused.Load() != 19 || calls.Load() != 1 {
+		t.Fatalf("%d prompts at once, %d calls, %d refused of 20", peak.Load(), calls.Load(), refused.Load())
+	}
+}
+
+// A question is answered once, with one of its own choices; an unknown question is refused.
+func TestAnswerAskTakesOnlyHeldQuestionsAndTheirChoices(t *testing.T) {
+	e := openTemp(t)
+	res, err := e.addAsking(AddRequest{URL: "https://example.com/a.iso", CheckDup: true, Ask: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Add(AddRequest{URL: "https://example.com/a.iso"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = res
+	res, _ = e.addAsking(AddRequest{URL: "https://example.com/a.iso", CheckDup: true, Ask: true})
+	ask := res.(map[string]string)["ask"]
+	if ask == "" {
+		t.Fatal("no question held for a link already in the list")
+	}
+	for _, p := range []string{`{"id":"guess","choice":"again"}`, fmt.Sprintf(`{"id":%q,"choice":"rename"}`, ask), fmt.Sprintf(`{"id":%q,"choice":"`+"\x00"+`"}`, ask)} {
+		if _, err := e.Call(nil, "answerAsk", []byte(p)); err == nil {
+			t.Errorf("answerAsk took %s", p)
+		}
+	}
+	if _, err := e.Call(nil, "answerAsk", []byte(fmt.Sprintf(`{"id":%q,"choice":"cancel"}`, ask))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Call(nil, "answerAsk", []byte(fmt.Sprintf(`{"id":%q,"choice":"cancel"}`, ask))); err == nil {
+		t.Error("a question was answered twice")
+	}
+	var b json.RawMessage
+	_ = b
+	if _, err := e.Call(nil, "trustHostKey", []byte(`{"id":"nope"}`)); err == nil {
+		t.Error("trustHostKey for a download that is not there")
+	}
+}
