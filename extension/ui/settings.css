@@ -23,6 +23,7 @@ header > * { align-self: center; justify-self: start; }
 @media (max-width: 760px) {
   .shell { display: block; padding: 0 16px; }
   .side { top: 53px; z-index: 20; display: flex; align-items: center; gap: var(--s1); padding: var(--s2) 0; overflow-x: auto; white-space: nowrap; background: var(--bg); }
+  .side.more { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
   .side h2, .side a svg { display: none; }
   .side a { flex: none; }
   #find { flex: none; width: 150px; }

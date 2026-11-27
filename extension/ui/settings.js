@@ -645,6 +645,13 @@ function showPage() {
   scrollTo(0, 0);
   savePlace();
 }
+// Narrow: the section tabs scroll sideways; the right edge fades while there is more (settings.css .more).
+const sideBar = $("sections");
+const fadeSide = () => sideBar.classList.toggle("more", sideBar.scrollLeft + sideBar.clientWidth < sideBar.scrollWidth - 1);
+sideBar.addEventListener("scroll", fadeSide, { passive: true });
+addEventListener("resize", fadeSide);
+addEventListener("load", fadeSide);
+fadeSide();
 addEventListener("hashchange", showPage);
 $("find").addEventListener("input", showPage);
 // A section picked while searching shows it, not the search.
