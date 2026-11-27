@@ -154,7 +154,15 @@ func downloadsWindow(e *engine.Engine) *window.Window {
 	return window.New(cfg)
 }
 
+// fail ends a start that cannot go on. The box says what to do; the Go error
+// goes to engine.log, which is how it gets to whoever reports the problem.
 func fail(err error) {
-	winutil.MessageBox(title, "Could not start: "+err.Error())
+	text := "Could not start DMS². Quit any other DMS² from its tray icon and try again."
+	if dir, derr := engine.DataDir(); derr == nil {
+		setupLog(dir)
+		text += " The details are in engine.log in %APPDATA%\\downloadmanagersquared."
+	}
+	log.Printf("could not start: %v", err)
+	winutil.MessageBox(title, text)
 	os.Exit(1)
 }
