@@ -87,3 +87,26 @@ test("the Chrome Web Store copy has no key, and is otherwise the same", () => {
   const { key, ...rest } = m;
   assert.deepEqual(s, rest);
 });
+
+test("both Chromium builds ask only for an allowlist of permissions, none of them Firefox-only", () => {
+  const INSTALL = ["nativeMessaging", "downloads", "storage", "contextMenus", "notifications"];
+  const OPTIONAL = ["cookies", "scripting", "tabs", "webNavigation", "webRequest"];
+  const FIREFOX_ONLY = ["proxy", "webRequestBlocking", "contextualIdentities", "menus", "theme"];
+  for (const built of [chromiumManifest(ff), chromiumManifest(ff, true)]) {
+    for (const p of built.permissions) assert.ok(INSTALL.includes(p), "at install: " + p);
+    for (const p of built.optional_permissions) assert.ok(OPTIONAL.includes(p), "optional: " + p);
+    for (const p of [...built.permissions, ...built.optional_permissions]) assert.ok(!FIREFOX_ONLY.includes(p), p);
+    assert.deepEqual(built.optional_host_permissions, ["<all_urls>"]);
+    assert.equal(built.host_permissions, undefined);
+    for (const k of ["web_accessible_resources", "externally_connectable", "content_security_policy", "content_scripts", "protocol_handlers", "update_url", "oauth2", "commands_external"]) assert.equal(built[k], undefined, k);
+  }
+});
+
+test("a Firefox-only permission added to the Firefox manifest does not reach the Chromium build, and a new one is seen", () => {
+  const more = { ...ff, permissions: [...ff.permissions, "theme"], optional_permissions: [...ff.optional_permissions, "proxy"] };
+  const built = chromiumManifest(more, true);
+  assert.deepEqual(built.permissions, m.permissions);
+  assert.deepEqual(built.optional_permissions, m.optional_permissions);
+  // A permission the allowlist above does not name goes through to the build, so that test fails.
+  assert.ok(chromiumManifest({ ...ff, permissions: [...ff.permissions, "history"] }, true).permissions.includes("history"));
+});
