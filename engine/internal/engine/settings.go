@@ -150,11 +150,8 @@ type Settings struct {
 	// theme's as the extension last saw it, else the pages' own.
 	Accent      string `json:"accent,omitempty"`      // "" = follow Firefox
 	ThemeAccent string `json:"themeAccent,omitempty"` // "" = Firefox's theme has none
-	// How much of the accent the pages' surfaces take: 0 is neutral grey, 40
-	// the tint the old switch gave, 50 the most.
+	// How much of the accent the pages' surfaces take: 0 is neutral grey, 50 the most.
 	Tint int `json:"tint,omitempty"`
-	// The old on/off switch for the tint, read once into Tint (normalize).
-	TintBackground bool `json:"tintBackground,omitempty"`
 
 	// How much engine.log leaves out of what is the user's own (logprivacy):
 	// "" standard, "off" nothing, "strict" the sites and every file name too.
@@ -255,12 +252,6 @@ func defaultSettings() Settings {
 
 func (s *Settings) normalize() {
 	d := defaultSettings()
-	if s.TintBackground {
-		if s.Tint == 0 {
-			s.Tint = 40
-		}
-		s.TintBackground = false
-	}
 	s.Tint = min(max(s.Tint, 0), 50)
 	if s.LogPrivacy != "off" && s.LogPrivacy != "strict" {
 		s.LogPrivacy = ""

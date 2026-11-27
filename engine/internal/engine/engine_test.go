@@ -752,14 +752,3 @@ func TestTheBackgroundTintIsKeptAndRestoredOff(t *testing.T) {
 		t.Fatal("restore defaults left the tint on")
 	}
 }
-
-// The old switch, on in a settings file from before the slider, is the tint it gave.
-func TestTheOldTintSwitchBecomesItsStrength(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(path, []byte(`{"tintBackground":true}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ := loadSettings(path); s.Tint != 40 || s.TintBackground {
-		t.Fatalf("tint %d, switch %v: want 40 and the switch gone", s.Tint, s.TintBackground)
-	}
-}
