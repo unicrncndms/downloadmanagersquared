@@ -25,7 +25,7 @@ import (
 // the user's own install into a folder only an administrator can write to.
 // It writes the files only: the registry belongs to the user installing.
 func putFiles(src, dir string) {
-	if !filepath.IsAbs(dir) {
+	if install.CheckDir(dir) != nil {
 		os.Exit(2)
 	}
 	l := install.Layout{Dir: filepath.Clean(dir), Icon: tray.Icon(), Bundled: bundle.Files}

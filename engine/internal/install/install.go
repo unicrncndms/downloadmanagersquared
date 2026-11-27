@@ -109,11 +109,29 @@ func (l Layout) Find() (Layout, bool) {
 	if dir == "" {
 		return l, false
 	}
+	if CheckDir(dir) != nil {
+		return l, false // the value is any program of the user's to set
+	}
 	if _, err := os.Stat(filepath.Join(dir, "dms-engine.exe")); err != nil {
 		return l, false
 	}
 	l.Dir = dir
 	return l, true
+}
+
+// CheckDir refuses an install folder that is not a plain local absolute path
+// (C:\...): a relative one, a UNC, \\?\ or device path, or one with a ".." in
+// it. The folder comes from a registry value or a command line.
+func CheckDir(dir string) error {
+	if len(dir) < 3 || dir[1] != ':' || dir[2] != '\\' || !filepath.IsAbs(dir) {
+		return fmt.Errorf("%q is not a local folder path", dir)
+	}
+	for _, part := range strings.Split(dir, `\`) {
+		if part == ".." {
+			return fmt.Errorf("%q has a .. in it", dir)
+		}
+	}
+	return nil
 }
 
 func (l Layout) Engine() string           { return filepath.Join(l.Dir, "dms-engine.exe") }
@@ -147,6 +165,9 @@ func (l Layout) Contains(exe string) bool {
 // them. first is what a first install sets up; nil on an upgrade, which
 // leaves start at login and the shortcuts as the user has them.
 func (l Layout) Install(src, version string, first *Options) error {
+	if err := CheckDir(l.Dir); err != nil {
+		return err
+	}
 	if _, err := os.Stat(filepath.Join(src, "dms-engine.exe")); err != nil {
 		return fmt.Errorf("dms-engine.exe is missing in %s", src)
 	}
