@@ -255,8 +255,6 @@ function fitStrip() {
 addEventListener("resize", fitStrip);
 document.fonts.ready.then(fitStrip); // the first measure may come before Rubik: its letters are wider
 
-if (new URLSearchParams(location.search).has("window")) document.body.classList.add("windowed");
-
 // In the Downloads window the header matches the settings page's.
 if (windowHeader()) $("openSettings").hidden = true; // its tabs lead there
 $("openSettings").append(icon("gear"));
