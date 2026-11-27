@@ -271,6 +271,9 @@ func (t *Tunnels) sync(now time.Time) {
 			te.up = te.t.Up()
 			if te.up {
 				te.fails = 0
+				if te.t.Idle() { // no traffic and no keepalive: shake before Up turns false
+					te.t.Shake()
+				}
 			}
 			lost := !te.up && now.Sub(te.started) > tunnelGrace
 			moved := te.prov == provider(t.pia) && te.region != t.pia.regionForLocked(id)

@@ -128,6 +128,26 @@ func TestHTTPGoesThroughTheTunnel(t *testing.T) {
 	}
 }
 
+func TestATunnelIsIdleOnlyOnceItsHandshakeIsOld(t *testing.T) {
+	_, client, _ := pair(t)
+	client.Shake()
+	limit := time.Now().Add(10 * time.Second)
+	for !client.Up() {
+		if time.Now().After(limit) {
+			t.Fatal("no handshake")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if client.Idle() {
+		t.Fatal("a fresh handshake counts as idle")
+	}
+	defer func(v time.Duration) { idleAfter = v }(idleAfter)
+	idleAfter = -time.Second
+	if !client.Idle() {
+		t.Fatal("a handshake older than idleAfter is not idle")
+	}
+}
+
 func TestUDPGoesThroughTheTunnel(t *testing.T) {
 	server, client, _ := pair(t)
 	srv, err := server.ListenPacket(6881)

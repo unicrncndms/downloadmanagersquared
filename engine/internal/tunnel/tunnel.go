@@ -328,19 +328,36 @@ func (t *Tunnel) Listen(port int) (net.Listener, error) {
 // keepalive keeps them flowing.
 const upWithin = 3*time.Minute + 20*time.Second
 
-// Up is whether the tunnel shook hands with its server lately.
-func (t *Tunnel) Up() bool {
+// idleAfter is the handshake age at which Idle is true: WireGuard's own
+// re-handshake age (two minutes) with a margin.
+var idleAfter = 2*time.Minute + 10*time.Second
+
+// handshakeAge is how long ago the last handshake was (ok false: none yet).
+func (t *Tunnel) handshakeAge() (age time.Duration, ok bool) {
 	s, err := t.dev.IpcGet()
 	if err != nil {
-		return false
+		return 0, false
 	}
 	for _, line := range strings.Split(s, "\n") {
-		if v, ok := strings.CutPrefix(line, "last_handshake_time_sec="); ok {
+		if v, found := strings.CutPrefix(line, "last_handshake_time_sec="); found {
 			sec, _ := strconv.ParseInt(v, 10, 64)
-			return sec > 0 && time.Since(time.Unix(sec, 0)) < upWithin
+			return time.Since(time.Unix(sec, 0)), sec > 0
 		}
 	}
-	return false
+	return 0, false
+}
+
+// Up is whether the tunnel shook hands with its server lately.
+func (t *Tunnel) Up() bool {
+	age, ok := t.handshakeAge()
+	return ok && age < upWithin
+}
+
+// Idle is whether the last handshake is old enough that Up soon turns false
+// unless something sends a packet: WireGuard shakes hands only to send one.
+func (t *Tunnel) Idle() bool {
+	age, ok := t.handshakeAge()
+	return ok && age > idleAfter
 }
 
 // AddPeer lets one more peer in, for a tunnel that is the server side.
