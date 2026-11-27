@@ -84,8 +84,12 @@ func New(dir string, loaded []Entry) *Queue {
 	if b, err := os.ReadFile(q.orderPath()); err == nil {
 		json.Unmarshal(b, &saved)
 	}
+	place := make(map[string]int, len(saved))
+	for i := len(saved) - 1; i >= 0; i-- { // the first of a repeated id wins, as slices.Index did
+		place[saved[i]] = i
+	}
 	rank := func(e Entry) int {
-		if i := slices.Index(saved, e.ID()); i >= 0 {
+		if i, ok := place[e.ID()]; ok {
 			return i
 		}
 		return len(saved)
