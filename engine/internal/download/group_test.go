@@ -126,3 +126,9 @@ func TestACopyOfAPartIsNotInTheGroup(t *testing.T) {
 		t.Errorf("a file and its copy: %+v, copy's group %q", gs, pair[1].Group)
 	}
 }
+
+func TestGroupAccessor(t *testing.T) {
+	if g := New(nil, State{ID: "a", Group: "parts:x"}).Group(); g != "parts:x" {
+		t.Fatalf("Group = %q", g)
+	}
+}

@@ -269,6 +269,14 @@ func (d *Download) Browser() string {
 	return d.st.Browser
 }
 
+// Group is the group the download belongs to ("" for none), without building a Summary.
+func (d *Download) Group() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	g, _ := d.groupLocked()
+	return g
+}
+
 // SourceURL is the link the download was added from.
 func (d *Download) SourceURL() string {
 	d.mu.Lock()

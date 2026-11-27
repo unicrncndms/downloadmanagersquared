@@ -586,8 +586,8 @@ func (e *Engine) Finished(d *download.Download) {
 	var group []download.Summary
 	for _, j := range e.queue.List() {
 		if o, ok := j.(*download.Download); ok {
-			if os := o.Summary(); os.Group == s.Group {
-				group = append(group, os)
+			if o.Group() == s.Group {
+				group = append(group, o.Summary())
 			}
 		}
 	}

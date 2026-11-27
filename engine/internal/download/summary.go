@@ -173,6 +173,17 @@ func (d *Download) Summary() Summary {
 	return s
 }
 
+// groupLocked is the group and its name: the stored one, else a split
+// archive's parts show as one group, however they were added.
+func (d *Download) groupLocked() (group, name string) {
+	if d.st.Group == "" && d.st.Filename != "" {
+		if set, _, ok := archive.PartOf(d.st.Filename); ok {
+			return archive.SetKey(d.setDirLocked(), set), set
+		}
+	}
+	return d.st.Group, d.st.GroupName
+}
+
 func (d *Download) summaryLocked() Summary {
 	s := Summary{
 		ID: d.st.ID, URL: d.st.URL, PageURL: d.st.PageURL, Filename: d.st.Filename, Dir: d.st.Dir,
@@ -184,14 +195,9 @@ func (d *Download) summaryLocked() Summary {
 		serverMD:  d.st.SHA256 == "" && d.st.MD5 == "" && d.st.Version.MD5 != "",
 		Added:     d.st.Added, Finished: d.st.Finished, Active: d.st.Active, VPN: d.st.VPN,
 		HostKey: d.st.HostAsk, Folder: d.folderSummaryLocked(), Limit: d.st.Limit, WaitVPN: d.st.WaitVPN, WaitDrive: d.st.WaitDrive != "",
-		Mirrors: slices.Clone(d.st.Mirrors), Group: d.st.Group, GroupName: d.st.GroupName,
+		Mirrors: slices.Clone(d.st.Mirrors),
 	}
-	if s.Group == "" && s.Filename != "" {
-		// The parts of a split archive show as one group, however they were added.
-		if set, _, ok := archive.PartOf(s.Filename); ok {
-			s.Group, s.GroupName = archive.SetKey(d.setDirLocked(), set), set
-		}
-	}
+	s.Group, s.GroupName = d.groupLocked()
 	if d.running {
 		s.ETA = d.eta.Seconds()
 	}
