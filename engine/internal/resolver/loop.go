@@ -307,10 +307,10 @@ func (r *Resolver) driver() (*Driver, error) {
 			return
 		}
 		r.d, r.b = nil, nil
-		for _, j := range slices.Clone(r.jobs) {
-			if j.mode != "waiting" {
-				r.fail(j, "the resolver browser closed")
-			}
+		// Decide who fails first: failing a job starts the waiting ones in a new browser.
+		dead := slices.DeleteFunc(slices.Clone(r.jobs), func(j *job) bool { return j.mode == "waiting" })
+		for _, j := range dead {
+			r.fail(j, "the resolver browser closed")
 		}
 	}()
 	return d, nil

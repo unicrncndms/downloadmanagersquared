@@ -621,6 +621,31 @@ func TestADeadBrowserFailsItsJobsAndTheNextResolveStartsANewOne(t *testing.T) {
 	t.Fatal("the job did not fail")
 }
 
+func TestADeadBrowserLeavesAWaitingJobRunningInANewOne(t *testing.T) {
+	g := newRig(t)
+	g.r.Request(req("d1", "wifi", "https://host.example/f"))
+	g.r.Request(req("d2", "wifi", "https://host.example/g")) // waits for d1's recording
+	g.said()
+	g.r.mu.Lock()
+	h := g.r.b.(*fakeHandle)
+	g.r.mu.Unlock()
+	h.Close()
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if s := g.said(); s != "" {
+			if !strings.Contains(s, "failed d1 wifi: the resolver browser closed") || strings.Contains(s, "failed d2") {
+				t.Fatalf("hooks %s", s)
+			}
+			g.r.mu.Lock()
+			defer g.r.mu.Unlock()
+			if g.starts != 2 || len(g.r.jobs) != 1 || g.r.jobs[0].id != "d2" || g.r.jobs[0].mode != "record" {
+				t.Fatalf("starts %d, jobs %v: want d2 recording in a new browser", g.starts, g.r.jobs)
+			}
+			return
+		}
+	}
+	t.Fatal("the job did not fail")
+}
+
 func TestTheRulesAgreeWithTheExtension(t *testing.T) {
 	if budget(0) != 15*time.Second || budget(1000) != 17*time.Second {
 		t.Error("budget")
