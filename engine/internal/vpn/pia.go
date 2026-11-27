@@ -529,9 +529,11 @@ func (p *piaProvider) spread(ctx context.Context, a *account, regions []pia.Regi
 	p.t.mu.Unlock()
 	if lat == nil || time.Since(at) > piaRegionsLife {
 		lat = p.api.Latencies(ctx, regions, b.DialContext)
-		p.t.mu.Lock()
-		a.latency, a.latencyAt = lat, time.Now()
-		p.t.mu.Unlock()
+		if len(lat) > 0 { // an empty measurement (busy line) is not kept: the next start measures again
+			p.t.mu.Lock()
+			a.latency, a.latencyAt = lat, time.Now()
+			p.t.mu.Unlock()
+		}
 	}
 	p.t.mu.Lock()
 	defer p.t.mu.Unlock()

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"downloadmanagersquared/engine/internal/pia"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/vpn/vpntest"
 )
@@ -276,6 +277,19 @@ func TestALostPIATunnelSaysNothingAboutExpiredConfigs(t *testing.T) {
 	s := r.status(t, "lo", time.Now())
 	if s.State != "down" || s.Err != "the VPN server doesn't answer" {
 		t.Fatalf("lost PIA tunnel: %q, %q; want down, saying only that the server doesn't answer", s.State, s.Err)
+	}
+}
+
+// A measurement in which no region answered is not kept, so the next start
+// measures again instead of failing for the whole cache life.
+func TestAnEmptyLatencyMeasurementIsNotKept(t *testing.T) {
+	r := newRig(t, Options{})
+	a := &account{}
+	if _, err := r.pia.spread(context.Background(), a, []pia.Region{{ID: "x"}}, r.ifaces[0].Binding, nil); err == nil {
+		t.Fatal("spread succeeded with no region answering")
+	}
+	if a.latency != nil {
+		t.Fatalf("an empty measurement was kept: %v", a.latency)
 	}
 }
 
