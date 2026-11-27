@@ -74,7 +74,7 @@ func (s State) Available(current string) (version, url string, ok bool) {
 const Zip = "downloadmanagersquared-windows.zip"
 
 // maxZip caps the download and the exe taken out of it.
-const maxZip = 200 << 20
+var maxZip int64 = 200 << 20
 
 // assetPrefix is where a download may come from (tests replace it).
 var assetPrefix = "https://github.com/"
@@ -192,6 +192,15 @@ func Download(ctx context.Context, client *http.Client, assetURL, digest string)
 		return fail(err)
 	}
 	defer zr.Close()
+	engines := 0
+	for _, zf := range zr.File {
+		if zf.Name == "dms-engine.exe" {
+			engines++
+		}
+	}
+	if engines > 1 { // which one a reader takes differs between tools
+		return fail(errors.New("the update holds dms-engine.exe twice, so it is not installed"))
+	}
 	for _, zf := range zr.File {
 		if zf.Name != "dms-engine.exe" {
 			continue
