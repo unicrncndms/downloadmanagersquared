@@ -163,7 +163,7 @@ func TestNATPMPMapsTCPAndUDP(t *testing.T) {
 	r := newRouter(t, true, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := Map(ctx, r.gw, 6881, time.Hour); err != nil {
+	if _, err := Map(ctx, r.gw, 6881, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if m := strings.Join(r.mappings(), ", "); !strings.Contains(m, "TCP 6881->6881") || !strings.Contains(m, "UDP 6881->6881") {
@@ -175,7 +175,7 @@ func TestUPnPMapsWhenNATPMPIsMissing(t *testing.T) {
 	r := newRouter(t, false, true)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := Map(ctx, r.gw, 6881, time.Hour); err != nil {
+	if _, err := Map(ctx, r.gw, 6881, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	m := strings.Join(r.mappings(), ", ")
@@ -218,7 +218,7 @@ func TestNoRouterSupportIsAnError(t *testing.T) {
 	r := newRouter(t, false, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := Map(ctx, r.gw, 6881, time.Hour); err == nil {
+	if _, err := Map(ctx, r.gw, 6881, time.Hour); err == nil {
 		t.Fatal("mapping succeeded with neither NAT-PMP nor UPnP")
 	}
 }
@@ -228,8 +228,19 @@ func TestAHomeRouterGrantingAnotherPortIsAnError(t *testing.T) {
 	r.public = 40000
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := mapNATPMP(ctx, r.gw, 6881, time.Hour); err == nil || !strings.Contains(err.Error(), "40000") {
+	if _, err := mapNATPMP(ctx, r.gw, 6881, time.Hour); err == nil || !strings.Contains(err.Error(), "40000") {
 		t.Fatalf("got %v, want an error naming the port the router chose", err)
+	}
+}
+
+func TestMapReturnsTheLifetimeTheRouterGranted(t *testing.T) {
+	r := newRouter(t, true, false)
+	r.lifetime = 120
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	got, err := Map(ctx, r.gw, 6881, time.Hour)
+	if err != nil || got != 120*time.Second {
+		t.Fatalf("got %v, %v, want 120 s", got, err)
 	}
 }
 

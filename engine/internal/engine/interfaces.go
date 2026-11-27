@@ -33,9 +33,10 @@ type ifaceEntry struct {
 
 // incoming is whether torrent peers can connect in through an interface.
 type incoming struct {
-	checked   time.Time // last port mapping attempt; zero: not tried on this address yet
-	reachable bool
-	port      int // the port the attempt was for: another one is due at once
+	checked    time.Time // last port mapping attempt; zero: not tried on this address yet
+	reachable  bool
+	port       int           // the port the attempt was for: another one is due at once
+	renewAfter time.Duration // how long after checked the mapping is renewed; 0: portRenewAfter
 }
 
 const (
@@ -254,6 +255,9 @@ func (e *Engine) refreshPortMaps(now time.Time) {
 		wait := portRetryAfter
 		if in.reachable {
 			wait = portRenewAfter
+			if in.renewAfter > 0 {
+				wait = min(wait, in.renewAfter)
+			}
 		}
 		if !in.checked.IsZero() && now.Sub(in.checked) < wait {
 			continue
@@ -272,7 +276,7 @@ func (e *Engine) refreshPortMaps(now time.Time) {
 	e.mu.Unlock()
 	for _, j := range jobs {
 		ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
-		err := e.mapPort(ctx, j.gw, port, portLease)
+		granted, err := e.mapPort(ctx, j.gw, port, portLease)
 		cancel()
 		if err != nil {
 			log.Printf("torrent port on %s: %v", j.id, err)
@@ -280,6 +284,7 @@ func (e *Engine) refreshPortMaps(now time.Time) {
 		e.mu.Lock()
 		if ent := e.ifaces[j.id]; ent != nil && !ent.incoming.checked.IsZero() {
 			ent.incoming.reachable = err == nil
+			ent.incoming.renewAfter = granted / 2 // the router may grant less than asked
 		}
 		e.mu.Unlock()
 	}

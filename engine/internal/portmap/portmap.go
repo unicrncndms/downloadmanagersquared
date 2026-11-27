@@ -32,38 +32,42 @@ type Gateway struct {
 }
 
 // Map forwards port, TCP and UDP, from the router to the same port here, for
-// lifetime (map again before it runs out).
-func Map(ctx context.Context, gw Gateway, port int, lifetime time.Duration) error {
+// lifetime, and returns how long the router will keep it (map again before
+// that runs out; it may be less than asked).
+func Map(ctx context.Context, gw Gateway, port int, lifetime time.Duration) (time.Duration, error) {
 	if gw.ssdpPort == 0 {
 		gw.ssdpPort = 1900
 	}
 	if gw.pmpPort == 0 {
 		gw.pmpPort = 5351
 	}
-	pmpErr := mapNATPMP(ctx, gw, port, lifetime)
+	granted, pmpErr := mapNATPMP(ctx, gw, port, lifetime)
 	if pmpErr == nil {
-		return nil
+		return granted, nil
 	}
 	upnpErr := mapUPnP(ctx, gw, port, lifetime)
 	if upnpErr == nil {
-		return nil
+		return lifetime, nil
 	}
-	return fmt.Errorf("NAT-PMP: %v; UPnP: %v", pmpErr, upnpErr)
+	return 0, fmt.Errorf("NAT-PMP: %v; UPnP: %v", pmpErr, upnpErr)
 }
 
 // mapNATPMP follows RFC 6886: one request per protocol, retried a few times.
 // A home router must forward the same port, the one the torrent client listens on.
-func mapNATPMP(ctx context.Context, gw Gateway, port int, lifetime time.Duration) error {
+// It returns the shorter of the two lifetimes the router granted.
+func mapNATPMP(ctx context.Context, gw Gateway, port int, lifetime time.Duration) (time.Duration, error) {
+	granted := lifetime
 	for _, proto := range []Proto{UDP, TCP} {
 		m, err := MapPMP(ctx, gw, proto, port, port, lifetime)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if m.Public != port {
-			return fmt.Errorf("router mapped external port %d instead", m.Public)
+			return 0, fmt.Errorf("router mapped external port %d instead", m.Public)
 		}
+		granted = min(granted, m.Lifetime)
 	}
-	return nil
+	return granted, nil
 }
 
 // Proto is a NAT-PMP mapping's protocol, as its request opcode.

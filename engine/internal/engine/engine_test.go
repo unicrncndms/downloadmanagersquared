@@ -356,12 +356,12 @@ func TestInterfacesShowWhetherPeersCanConnectIn(t *testing.T) {
 		t.Fatalf("torrent port %d", p)
 	}
 	var asked []string
-	e.mapPort = func(_ context.Context, gw portmap.Gateway, port int, _ time.Duration) error {
+	e.mapPort = func(_ context.Context, gw portmap.Gateway, port int, l time.Duration) (time.Duration, error) {
 		asked = append(asked, gw.IP.String())
 		if gw.IP.Equal(net.IPv4(192, 168, 1, 1)) {
-			return nil
+			return l, nil
 		}
-		return errors.New("no UPnP here")
+		return 0, errors.New("no UPnP here")
 	}
 	e.mu.Lock()
 	// eth and wifi sit on loopback addresses: the session really listens on them.

@@ -100,7 +100,7 @@ type Engine struct {
 	updInstall  bool         // an update is being downloaded; under mu
 	updErr      string       // why the last install failed; under mu
 
-	mapPort func(ctx context.Context, gw portmap.Gateway, port int, lifetime time.Duration) error
+	mapPort func(ctx context.Context, gw portmap.Gateway, port int, lifetime time.Duration) (time.Duration, error)
 	vpn     *vpn.Tunnels
 
 	// unclean: the engine last stopped without Shutdown (a crash, a power
