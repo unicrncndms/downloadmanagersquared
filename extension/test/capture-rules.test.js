@@ -142,3 +142,14 @@ test("the Referer: what the browser sent, else only the page origin", () => {
   assert.equal(r.refererFor(undefined, "https://p.test/a?token=1"), "https://p.test/");
   assert.equal(r.refererFor(undefined, undefined), "");
 });
+
+// Security ticket 05: the Referer follows the page's Referrer-Policy, because it is what the browser sent for the request.
+test("the Referer under a Referrer-Policy: none for no-referrer, the origin for strict-origin-when-cross-origin, never the page's token", () => {
+  const page = "https://p.test/a?token=SECRET#frag";
+  assert.equal(r.refererFor("", page), ""); // no-referrer
+  assert.equal(r.refererFor("https://p.test/", page), "https://p.test/"); // strict-origin-when-cross-origin, cross-site
+  for (const sent of ["", "https://p.test/", undefined]) {
+    assert.ok(!String(r.refererFor(sent, page)).includes("SECRET"), `sent ${sent}`);
+  }
+  assert.equal(r.refererFor(undefined, "about:blank"), ""); // no page to name
+});
