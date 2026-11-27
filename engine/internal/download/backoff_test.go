@@ -94,6 +94,10 @@ func TestRetryAfter(t *testing.T) {
 		"":     15 * time.Second,
 		"soon": 15 * time.Second,
 		"0":    15 * time.Second,
+		"-1":   15 * time.Second,
+		"9e18": 15 * time.Second,
+		// seconds that overflow a Duration: still inside (0, 10 min]
+		"9223372036854775807":                           15 * time.Second,
 		start.Add(-time.Minute).Format(http.TimeFormat): 15 * time.Second,
 	} {
 		if got := retryAfter(h, start); got != want {
