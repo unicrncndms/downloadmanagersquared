@@ -195,7 +195,8 @@ func SanitizeFilename(name string) string {
 		if len(ext) > 20 {
 			ext = ""
 		}
-		name = strings.ToValidUTF8(name[:200-len(ext)], "") + ext // never half a character
+		// Never half a character, and never a trailing dot or space, which Windows drops from the name.
+		name = strings.TrimRight(strings.ToValidUTF8(name[:200-len(ext)], ""), " .") + ext
 	}
 	return name
 }
