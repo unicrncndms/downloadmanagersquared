@@ -79,8 +79,8 @@ function tunnelRow(i, tun, usedBy) {
   let tile = null, colours = null;
   if (tun) {
     const shown = Number.isInteger(tun.color) ? tun.color : 0;
-    colours = el("div", { class: "swatches", role: "radiogroup", "aria-label": `Colour: ${tun.name}`, hidden: true },
-      IFACE_COLORS.map((name, n) => el("button", { role: "radio", "aria-checked": String(n === shown), title: name, "aria-label": name, style: `background:var(--c${n})`,
+    colours = el("div", { class: "swatches", role: "group", "aria-label": `Colour: ${tun.name}`, hidden: true },
+      IFACE_COLORS.map((name, n) => el("button", { "aria-pressed": String(n === shown), title: name, "aria-label": name, style: `background:var(--c${n})`,
         onclick: () => act("setInterface", { id: i.id, tunnelColor: n }, `${tun.name} is now ${name}`) })));
     tile = el("span", { class: "tile", role: "button", tabindex: "0", "aria-label": `Colour: ${tun.name}. Pick another`,
       onclick: () => { colours.hidden = !colours.hidden; },
@@ -133,8 +133,8 @@ function ifaceRow(i, tun, settings) {
   // The colour it is shown in everywhere: click its tile to pick it, from the
   // same swatches as the accent.
   const shown = Number.isInteger(i.color) ? i.color : 0;
-  const colours = el("div", { class: "swatches", role: "radiogroup", "aria-label": `Colour: ${i.name}`, hidden: true },
-    IFACE_COLORS.map((name, n) => el("button", { role: "radio", "aria-checked": String(n === shown), title: name, "aria-label": name, style: `background:var(--c${n})`,
+  const colours = el("div", { class: "swatches", role: "group", "aria-label": `Colour: ${i.name}`, hidden: true },
+    IFACE_COLORS.map((name, n) => el("button", { "aria-pressed": String(n === shown), title: name, "aria-label": name, style: `background:var(--c${n})`,
       onclick: () => set({ color: n }, `${i.name} is now ${name}`) })));
   const label = el("input", { type: "text", class: "name", maxlength: 40, placeholder: i.windowsName || i.name, value: i.name === i.windowsName ? "" : i.name, "aria-label": `Name: ${i.windowsName || i.name}` });
   label.addEventListener("change", () => set({ label: label.value }, label.value.trim() ? "Name saved" : "Windows' name restored"));
@@ -368,7 +368,7 @@ const setAccent = (c, said) => act("setSettings", { accent: c }, said);
 function renderAccents(s) {
   const chosen = s.accent || "";
   const custom = chosen && !ACCENT_PRESETS.some(([, c]) => c === chosen);
-  const radio = (checked, attrs, ...kids) => el("button", { role: "radio", "aria-checked": String(checked), ...attrs }, ...kids);
+  const radio = (checked, attrs, ...kids) => el("button", { "aria-pressed": String(checked), ...attrs }, ...kids);
   const picker = el("input", { type: "color", value: chosen || pageAccent(s) || "#1d4ed8", "aria-label": "Custom colour" });
   picker.addEventListener("change", () => setAccent(picker.value, "Accent colour saved"));
   $("accents").replaceChildren(

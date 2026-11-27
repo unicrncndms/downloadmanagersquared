@@ -129,9 +129,9 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px;
 
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .swatches button { width: 26px; height: 26px; padding: 0; border-radius: var(--r); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
-.swatches button[aria-checked=true] { box-shadow: 0 0 0 2px var(--text); }
+.swatches button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--text); }
 .swatches button.follow { width: auto; border-radius: var(--r); padding: 0 10px; border: 1px solid var(--line); box-shadow: none; font-size: 12px; }
-.swatches button.follow[aria-checked=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.swatches button.follow[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .swatches label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .swatches input[type=color] { width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--r); background: none; cursor: pointer; }
 .toast { bottom: 16px; }
