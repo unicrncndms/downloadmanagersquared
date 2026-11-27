@@ -22,7 +22,7 @@ async function connected(opts) {
 async function resolve(b, extra = {}) {
   b.Engine.emit("resolve", { id: "d1", iface: "eth", ifaceName: "Ethernet", pageUrl: PAGE, ...extra });
   await b.settle();
-  return b.Resolver.jobs.get(`${extra.id || "d1"}|${extra.iface || "eth"}`);
+  return b.Resolver.jobs.get(`${encodeURIComponent(extra.id || "d1")}|${encodeURIComponent(extra.iface || "eth")}`);
 }
 
 test("X-RESOLVER-OPEN: a landing page that is not http(s) opens no window and fails the resolve", async () => {
@@ -48,7 +48,7 @@ test("X-RESOLVER-OPEN: an interface name with |, quotes or & stays text in the c
   const iface = 'e"|&th';
   b.Engine.state = { interfaces: [{ id: iface, present: true, socksPort: 5001 }] };
   const job = await resolve(b, { iface, ifaceName: 'My "LAN" | A&B' });
-  assert.equal(job.key, `d1|${iface}`);
+  assert.equal(job.key, `d1|${encodeURIComponent(iface)}`);
   assert.equal(named(b, "contextualIdentities.create")[0][1].name, 'DMS² · My "LAN" | A&B');
   same(b.Resolver.proxyFor({ tabId: job.tabId }), { type: "socks", host: "127.0.0.1", port: 5001, proxyDNS: true });
 });
