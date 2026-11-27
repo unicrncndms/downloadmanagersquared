@@ -4,11 +4,82 @@ Bugs and ideas: open an issue. Questions: Discussions. Vulnerabilities: see [SEC
 
 ## How it fits together
 
+```mermaid
+flowchart LR
+  subgraph B["Browser (Firefox, Chrome, Edge)"]
+    EXT["Extension: pages, background, Firefox resolver in containers"]
+  end
+  HOST["dms-host.exe: relay"]
+  subgraph E["dms-engine.exe (tray)"]
+    API["engine: API, queue, tick"]
+    DL["download: HTTP, chunks"]
+    TOR["torrent: one client per line"]
+    SOCKS["socks: one proxy per line and tunnel"]
+    VPN["vpn, tunnel, pia: WireGuard per line"]
+    PM["portmap: NAT-PMP, UPnP"]
+    RES["resolver, cdp: engine-run Chromium"]
+    WIN["window, ui: Downloads window in WebView2"]
+    TRAY["tray"]
+    UPD["update: check, Update now"]
+  end
+  DATA[("Data folder: settings, downloads, logs")]
+  CHR["Chromium of the engine, own profile"]
+  subgraph N["Internet and LAN"]
+    SRV["Servers, peers, trackers"]
+    PROV["VPN servers, PIA API"]
+    ROUTER["Routers"]
+    GH["GitHub"]
+  end
+
+  EXT -- "native messaging (stdio)" --> HOST
+  HOST -- "named pipe, same user" --> API
+  WIN -- "in-memory pipe" --> API
+  TRAY --- API
+  API --> DL
+  API --> TOR
+  API --> VPN
+  API --> RES
+  API --> UPD
+  API --> DATA
+  DL -- "pinned to a line" --> SRV
+  TOR -- "pinned to a line" --> SRV
+  DL -. "inside a tunnel" .-> VPN
+  VPN -- "UDP from the line" --> PROV
+  PM --> ROUTER
+  EXT -- "SOCKS5 on 127.0.0.1" --> SOCKS
+  RES -- "DevTools over a pipe" --> CHR
+  CHR -- "SOCKS5 on 127.0.0.1" --> SOCKS
+  SOCKS -- "pinned to a line" --> SRV
+  UPD --> GH
 ```
-browser extension ──native messaging──> dms-host.exe ──named pipe──> dms-engine.exe (tray)
-  UI, takes over downloads                 (relay)                     downloads, queue, torrents,
-  per-IP links in containers ───────── container traffic ──────>     one SOCKS5 proxy per connection
+
+The same, for a terminal:
+
 ```
+browser extension --native messaging--> dms-host.exe --named pipe--> dms-engine.exe (tray)
+  pages, background                        (relay)         |  Downloads window (WebView2), tray: in process
+  Firefox containers --SOCKS5 on 127.0.0.1--------------> proxies per line and tunnel --> internet
+                                                           |  downloads, torrents: sockets pinned to a line
+                                                           |  WireGuard tunnels per line, PIA
+                                                           |  engine-run Chromium (CDP over a pipe) --SOCKS5--> proxies
+                                                           |  data folder, update check (GitHub)
+```
+
+The trust boundaries of `docs/security/threat-model.md` are the browser to the host (native messaging), the pipe (the engine's own user only), the local SOCKS proxies (`127.0.0.1`) and the internet. Each box, with its package or decision:
+
+- **Extension:** `extension/`: `ui/` is the popup and settings page, `background/` takes over downloads and runs the Firefox resolver (`background/resolver.js`).
+- **dms-host:** `engine/cmd/dms-host`, the relay. [docs/rpc.md](docs/rpc.md) has the frame and every method.
+- **engine, queue, tick:** `engine/internal/engine`, with `engine/internal/queue` and `engine/internal/ipc` (the pipe).
+- **download:** `engine/internal/download`, `archive` (Download as folder, [ADR 0006](docs/adr/0006-download-as-folder-frees-the-archive-while-downloading.md)), `netif` (sockets pinned to a line), `paths` (which lines a VPN mode may use).
+- **torrent:** `engine/internal/torrent`, each line its own peer ([ADR 0013](docs/adr/0013-each-line-is-its-own-peer.md)).
+- **socks:** `engine/internal/socks`, the proxy a browser container or the engine's Chromium goes out through.
+- **vpn, tunnel, pia:** `engine/internal/vpn`, `tunnel` (userspace WireGuard, [ADR 0001](docs/adr/0001-userspace-wireguard-tunnels.md)) and `pia`; the keys are sealed with DPAPI ([ADR 0005](docs/adr/0005-secrets-at-rest-use-dpapi.md)).
+- **portmap:** `engine/internal/portmap`, the port forwarding that lets torrent peers connect in.
+- **resolver, cdp:** `engine/internal/resolver` and `engine/internal/cdp`, the browser the engine drives for Chromium downloads ([ADR 0011](docs/adr/0011-chromium-resolves-in-an-engine-driven-browser.md)); its profile is `resolver-profile` in the data folder.
+- **window, ui:** `engine/internal/window` and `engine/internal/ui`, the extension's pages in WebView2 ([ADR 0004](docs/adr/0004-downloads-window-is-the-extension-pages-in-webview2.md)).
+- **tray:** `engine/internal/tray`.
+- **update:** `engine/internal/update`, the daily check and *Update now*.
+- **Data folder:** `%APPDATA%\downloadmanagersquared\`, written through `engine/internal/atomicfile`.
 
 - **Engine** (`engine/`, Go): pins sockets to each connection and splits files into chunks. A connection that finishes takes over the far end of the slowest chunk, so faster connections carry more and nothing is fetched twice. A Download as folder reads the archive's list of files first and fetches front to back (`engine/internal/archive`, [ADR 0006](docs/adr/0006-download-as-folder-frees-the-archive-while-downloading.md)).
 - **Extension** (`extension/`, plain JavaScript, no build step): takes over downloads, holds the UI, and opens sites in a temporary container per connection, routed through that connection's proxy. The engine's Downloads window shows the same pages in WebView2.

@@ -2,7 +2,7 @@
 
 Every client talks to the engine in the same way: one JSON object per line, a request in and an answer back, and events the engine sends by itself. This page lists every method. `engine/internal/engine/api.go` (the `methods` table) is the source; `TestEveryMethodIsInRPCDoc` in `engine/internal/engine/rpcdoc_test.go` fails when a method is missing here, or listed here and not in the table. The descriptions are written by hand: when you change a method, change its line.
 
-Who sends what to whom, for a bug report or a new client: the terms are in [CONTEXT.md](../CONTEXT.md), the reasons in [ADR 0009](adr/0009-extension-may-call-nearly-every-method.md).
+Who sends what to whom, for a bug report or a new client: the terms are in [CONTEXT.md](../CONTEXT.md), the reasons in [ADR 0009](adr/0009-the-extension-may-call-nearly-every-engine-method.md).
 
 ## The frame
 
