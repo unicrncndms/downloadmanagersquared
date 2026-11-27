@@ -170,7 +170,7 @@ func (t *Torrent) retire(lt *lineTor) {
 // addLine puts the torrent in is's client. main: it is the main line, which
 // also carries web seeds.
 func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*lineTor, error) {
-	spec, err := atorrent.TorrentSpecFromMagnetUri(t.st.Magnet) // fixed since Add
+	spec, err := atorrent.TorrentSpecFromMagnetUri(string(t.st.Magnet)) // fixed since Add
 	if err != nil {
 		return nil, err
 	}

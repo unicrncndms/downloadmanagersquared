@@ -48,6 +48,11 @@ func (e *Engine) loadDownloads() {
 		all = append(all, t)
 	}
 	e.queue = queue.New(e.dir, all)
+	for _, st := range tstates {
+		if st.HasPlainMagnet() {
+			e.queue.MarkDirty(st.ID)
+		}
+	}
 	for _, st := range states {
 		if st.HasPlainCookies() {
 			e.queue.MarkDirty(st.ID) // saved encrypted at the next tick, not left readable

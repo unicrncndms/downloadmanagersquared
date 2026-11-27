@@ -151,12 +151,12 @@ func newSwarmOn(t *testing.T, seeders int, src, name string, private, v6 bool) *
 	return s
 }
 
-func (s *swarm) magnet() string {
+func (s *swarm) magnet() download.Secret {
 	m := metainfo.Magnet{InfoHash: s.hash, DisplayName: s.info.Name, Params: map[string][]string{}}
 	for public := range s.addrs {
 		m.Params.Add("x.pe", public)
 	}
-	return m.String()
+	return download.Secret(m.String())
 }
 
 // iface reaches the swarm's public addresses by dialing their loopback
@@ -858,7 +858,7 @@ func TestFinishedTorrentResumesToSeedWithoutASlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	half, err := s.Add(State{ID: "f2", Magnet: fmt.Sprintf("magnet:?xt=urn:btih:%040x", 5), Dir: t.TempDir(),
+	half, err := s.Add(State{ID: "f2", Magnet: download.Secret(fmt.Sprintf("magnet:?xt=urn:btih:%040x", 5)), Dir: t.TempDir(),
 		Status: download.StatusPaused})
 	if err != nil {
 		t.Fatal(err)

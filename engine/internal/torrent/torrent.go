@@ -3,6 +3,7 @@ package torrent
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -36,7 +37,7 @@ const (
 // State is everything needed to resume a torrent after a restart.
 type State struct {
 	ID       string          `json:"id"`
-	Magnet   string          `json:"magnet"`
+	Magnet   download.Secret `json:"magnet"`         // sealed: its trackers can carry a private tracker's passkey
 	Info     []byte          `json:"info,omitempty"` // bencoded info dict, once known
 	Dir      string          `json:"dir"`
 	Choose   bool            `json:"choose,omitempty"` // the user picks files and folder before it downloads
@@ -51,6 +52,37 @@ type State struct {
 	Error    string          `json:"error,omitempty"`
 	Added    time.Time       `json:"added"`
 	Finished time.Time       `json:"finished,omitzero"` // when the download completed
+
+	plainMagnet bool // read with the magnet saved readable, before it was sealed
+}
+
+// UnmarshalJSON notes whether the magnet was saved readable, by a version before
+// it was sealed, so the state can be saved again sealed right away.
+func (st *State) UnmarshalJSON(b []byte) error {
+	type saved State // without this method
+	if err := json.Unmarshal(b, (*saved)(st)); err != nil {
+		return err
+	}
+	var raw struct {
+		Magnet string `json:"magnet"`
+	}
+	st.plainMagnet = json.Unmarshal(b, &raw) == nil && raw.Magnet != "" && !strings.HasPrefix(raw.Magnet, "dpapi:")
+	return nil
+}
+
+// HasPlainMagnet: the state was read with a magnet saved readable, so it
+// should be saved again (sealed) without waiting for a change.
+func (st State) HasPlainMagnet() bool { return st.plainMagnet }
+
+// PublicMagnet is a magnet link cut down to its info hash and name: no
+// trackers, web seeds or peers, which can carry a private tracker's passkey.
+func PublicMagnet(magnet string) string {
+	m, err := metainfo.ParseMagnetUri(magnet)
+	if err != nil {
+		return ""
+	}
+	m.Trackers, m.Params = nil, nil
+	return m.String()
 }
 
 type Torrent struct {
@@ -108,7 +140,7 @@ type pathRate struct {
 
 // Add registers a torrent with the session without starting it.
 func (s *Session) Add(st State) (*Torrent, error) {
-	spec, err := atorrent.TorrentSpecFromMagnetUri(st.Magnet)
+	spec, err := atorrent.TorrentSpecFromMagnetUri(string(st.Magnet))
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +173,7 @@ func (t *Torrent) Summary() download.Summary {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s := download.Summary{
-		Kind: download.KindTorrent, ID: t.st.ID, URL: t.st.Magnet, Filename: t.st.Name, Dir: t.st.Dir,
+		Kind: download.KindTorrent, ID: t.st.ID, URL: PublicMagnet(string(t.st.Magnet)), Filename: t.st.Name, Dir: t.st.Dir,
 		Size: t.st.Size, Status: t.st.Status, Error: t.st.Error, Speed: t.speed.Value(), ETA: -1,
 		Links: map[string]download.LinkSummary{}, Added: t.st.Added, Finished: t.st.Finished,
 		Uploaded: t.st.Uploaded, VPN: t.st.VPN, AskVPN: t.st.AskVPN, InfoHash: t.hash, WaitVPN: t.st.WaitVPN,
@@ -970,7 +1002,7 @@ func (t *Torrent) Rejoins() bool {
 func (t *Torrent) SourceURL() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.st.Magnet
+	return string(t.st.Magnet)
 }
 
 func (t *Torrent) Added() time.Time { return t.st.Added } // fixed when added: no lock needed

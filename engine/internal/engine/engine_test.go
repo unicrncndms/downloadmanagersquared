@@ -130,7 +130,7 @@ func seedingTorrent(t *testing.T, engineDir, saveDir string) string {
 	mi := metainfo.MetaInfo{InfoBytes: ib}
 	m := metainfo.Magnet{InfoHash: mi.HashInfoBytes(), DisplayName: info.Name}
 	st := torrent.State{
-		ID: "seed1", Magnet: m.String(), Info: ib, Dir: saveDir, Name: info.Name, Size: info.TotalLength(),
+		ID: "seed1", Magnet: download.Secret(m.String()), Info: ib, Dir: saveDir, Name: info.Name, Size: info.TotalLength(),
 		Status: torrent.StatusSeeding, Added: time.Now(), Finished: time.Now(),
 	}
 	if err := atomicfile.WriteJSON(filepath.Join(engineDir, "torrents", st.ID+".json"), st); err != nil {
@@ -272,7 +272,7 @@ func TestTorrentLinksAreRecognised(t *testing.T) {
 func queuedTorrent(t *testing.T, e *Engine, n int) string {
 	t.Helper()
 	m := fmt.Sprintf("magnet:?xt=urn:btih:%040x&dn=t%d", n, n)
-	tor, err := e.session(paths.Off).Add(torrent.State{ID: newID(), Magnet: m, Dir: t.TempDir(), Status: download.StatusQueued, Added: time.Now()})
+	tor, err := e.session(paths.Off).Add(torrent.State{ID: newID(), Magnet: download.Secret(m), Dir: t.TempDir(), Status: download.StatusQueued, Added: time.Now()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +407,7 @@ func TestInterfacesShowWhetherPeersCanConnectIn(t *testing.T) {
 }
 
 func torrentState(magnet string, m paths.Mode, dir string) torrent.State {
-	return torrent.State{ID: newID(), Magnet: magnet, Dir: dir, Status: download.StatusQueued, VPN: m, Added: time.Now()}
+	return torrent.State{ID: newID(), Magnet: download.Secret(magnet), Dir: dir, Status: download.StatusQueued, VPN: m, Added: time.Now()}
 }
 
 func TestResumedSeedingTorrentSeedsWithoutASlot(t *testing.T) {

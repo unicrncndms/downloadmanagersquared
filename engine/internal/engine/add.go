@@ -90,7 +90,7 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		return e.addLocalFile(r)
 	}
 	if strings.HasPrefix(r.URL, "magnet:") {
-		id, err := e.addTorrent(torrent.State{Magnet: r.URL, Dir: r.Dir}, r.VPN)
+		id, err := e.addTorrent(torrent.State{Magnet: download.Secret(r.URL), Dir: r.Dir}, r.VPN)
 		if err != nil {
 			return "", fmt.Errorf("not a usable magnet link: %w", err)
 		}
@@ -210,7 +210,7 @@ func (e *Engine) addLocalFile(r AddRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return e.addTorrent(torrent.State{Magnet: magnet, Info: info, Dir: r.Dir}, r.VPN)
+		return e.addTorrent(torrent.State{Magnet: download.Secret(magnet), Info: info, Dir: r.Dir}, r.VPN)
 	case ".meta4", ".metalink":
 		e.mu.Lock()
 		m := paths.ParseMode(r.VPN, e.settings.VPNHTTP)
@@ -340,7 +340,7 @@ func (e *Engine) addTorrentURL(r AddRequest) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return e.addTorrent(torrent.State{Magnet: magnet, Info: info, Dir: r.Dir}, r.VPN)
+	return e.addTorrent(torrent.State{Magnet: download.Secret(magnet), Info: info, Dir: r.Dir}, r.VPN)
 }
 
 // addMetalinkURL fetches a Metalink through the main interface and adds a
