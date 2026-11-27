@@ -529,7 +529,11 @@ const Resolver = {
   async onDownload(item, owner) {
     if (this.posted.has(item.url) || this.posted.has(item.finalUrl)) return;
     await discardDownload(item.id);
-    if (owner.job) await quiet(this.finish(owner.job, item.finalUrl || item.url));
+    if (!owner.job) return;
+    const url = item.finalUrl || item.url;
+    // The engine fetches the link itself: a blob:, data:, file: or ftp: address is no link it can use.
+    if (!webPage(url)) return this.fail(owner.job, "the site started a download that is not a web address");
+    await quiet(this.finish(owner.job, url));
   },
 
   // cookie: the header sent with the download's request, if one passed by.
