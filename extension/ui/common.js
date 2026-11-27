@@ -67,6 +67,25 @@ function sideInfo(e) {
 addEventListener("pointerover", sideInfo);
 addEventListener("focusin", sideInfo);
 
+// The note is drawn by CSS from data-tip, which a screen reader never gets: give every (i)
+// the same text as its name, now and whenever it is added or its tip changes.
+function nameInfo(i) {
+  if (!i.dataset.tip) return;
+  i.setAttribute("role", "img");
+  i.setAttribute("aria-label", i.dataset.tip);
+}
+function nameInfos(root) {
+  if (root.matches && root.matches(".info")) nameInfo(root);
+  if (root.querySelectorAll) root.querySelectorAll(".info").forEach(nameInfo);
+}
+nameInfos(document);
+new MutationObserver((list) => {
+  for (const m of list) {
+    if (m.type === "attributes") nameInfo(m.target);
+    else m.addedNodes.forEach(nameInfos);
+  }
+}).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-tip"] });
+
 // A link that leaves DMS²: Host opens it (a new tab, or the default browser).
 function link(url, text) {
   // Only https leaves DMS²: anything else (from a tampered state) is shown as text.
