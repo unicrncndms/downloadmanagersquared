@@ -610,6 +610,9 @@ func (a *Archive) check() error {
 		if changed {
 			a.Renamed = append(a.Renamed, Rename{From: e.Stored, To: e.Name})
 		}
+		if e.Size < 0 || a.Total > math.MaxInt64-e.Size {
+			return unsupported("Its files add up to more than any drive holds")
+		}
 		a.Total += e.Size
 		a.LargestCompressed = max(a.LargestCompressed, e.CompressedSize)
 	}
