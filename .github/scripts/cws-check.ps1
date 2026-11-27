@@ -64,7 +64,13 @@ function RefreshToken($id, $secret) {
         Write-Host "  If no browser opens: $url"
         Start-Process $url
         while ($true) {
+            $deadline = (Get-Date).AddMinutes(5)
+            while (-not $l.Pending()) {
+                if ((Get-Date) -gt $deadline) { throw 'no answer from the browser within 5 minutes' }
+                Start-Sleep -Milliseconds 200
+            }
             $c = $l.AcceptTcpClient()
+            $c.ReceiveTimeout = 5000 # a client that connects and says nothing must not hold the run
             $stream = $c.GetStream()
             $line = (New-Object IO.StreamReader $stream).ReadLine() # GET /?state=...&code=... HTTP/1.1
             $params = @{}
@@ -75,7 +81,7 @@ function RefreshToken($id, $secret) {
                 }
             }
             $done = $params.code -or $params.error
-            $html = if ($params.code) { 'DMS&sup2;: done, you can close this tab.' } elseif ($params.error) { "DMS&sup2;: Google said $($params.error)." } else { '' }
+            $html = if ($params.code) { 'DMS&sup2;: done, you can close this tab.' } elseif ($params.error) { "DMS&sup2;: Google said $([Net.WebUtility]::HtmlEncode($params.error))." } else { '' }
             $body = [Text.Encoding]::UTF8.GetBytes("<!doctype html><meta charset=utf-8><p>$html")
             $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $(if ($done) { '200 OK' } else { '404 Not Found' })`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
             $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length); $c.Close()

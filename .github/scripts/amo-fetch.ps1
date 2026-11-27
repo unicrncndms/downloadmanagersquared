@@ -27,5 +27,12 @@ $list = Invoke-RestMethod -Uri $api -Headers @{ Authorization = (AmoToken) }
 $v = $list.results | Where-Object { $_.version -eq $Version } | Select-Object -First 1
 if (-not $v) { throw "AMO has no version $Version" }
 if ($v.file.status -ne 'public') { throw "version $Version is not signed yet (status: $($v.file.status))" }
-Invoke-WebRequest -Uri $v.file.url -Headers @{ Authorization = (AmoToken) } -OutFile $Out
+# The JWT goes only to AMO itself: the file's URL must be https on AMO's own hosts.
+$u = [uri]$v.file.url
+if ($u.Scheme -ne 'https' -or $u.Host -notin 'addons.mozilla.org', 'addons.cdn.mozilla.net') { throw "AMO gave a file URL on $($u.Scheme)://$($u.Host): not fetched, and no token sent to it" }
+Invoke-WebRequest -Uri $u.AbsoluteUri -Headers @{ Authorization = (AmoToken) } -OutFile $Out
+
+# What came down is the version asked for, and what AMO said it is.
+try { & (Join-Path $PSScriptRoot 'xpi-check.ps1') -Xpi $Out -Version $Version } catch { Remove-Item $Out -ErrorAction SilentlyContinue; throw }
+if ($v.file.hash -match '^sha256:(\w+)$' -and (Get-FileHash $Out -Algorithm SHA256).Hash -ne $Matches[1]) { throw "the signed file's SHA-256 is not the $($Matches[1]) AMO gave" }
 Write-Host "Fetched the signed $Version to $Out"
