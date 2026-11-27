@@ -52,6 +52,17 @@ type Entry interface {
 	Saved() (kind string, state any)
 }
 
+// MaxSlotless caps the torrents in the swarm that hold no slot (seeding, or
+// fetching metadata); more wait until one stops. Each is a library torrent per
+// line with its own peers, so hundreds at once would swamp the process.
+const MaxSlotless = 50
+
+// isActive is whether e is in the swarm, for entries that can say.
+func isActive(e Entry) bool {
+	a, ok := e.(interface{ Active() bool })
+	return ok && a.Active()
+}
+
 type Queue struct {
 	dir string
 
@@ -389,6 +400,8 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 	running := 0
 	var queued, yielding, downloading []Entry // downloading: yielding entries holding a slot
 	var holding []Entry                       // HTTP downloads holding a slot, oldest first
+	var rejoining []Entry                     // seeding or fetching metadata, not started yet
+	slotless := 0                             // torrents in the swarm without a slot
 	q.mu.Lock()
 	held, closed := q.held, q.closed
 	now := maps.Clone(q.now)
@@ -422,6 +435,8 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 		}
 		switch {
 		case e.Running() && e.Retrying():
+		case !e.Running() && isActive(e):
+			slotless++
 		case e.Running():
 			running++
 			if e.Yields() {
@@ -430,12 +445,22 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 				holding = append(holding, e)
 			}
 		case e.Rejoins():
-			q.startIfListed(e)
+			rejoining = append(rejoining, e)
 		case held[e.ID()]:
 		case e.Status() == download.StatusQueued && e.Yields():
 			yielding = append(yielding, e)
 		case e.Status() == download.StatusQueued:
 			queued = append(queued, e)
+		}
+	}
+	// Seeds and metadata fetches hold no slot but have their own, generous, cap; the rest wait.
+	for _, e := range rejoining {
+		if slotless >= MaxSlotless {
+			break
+		}
+		q.startIfListed(e)
+		if isActive(e) {
+			slotless++
 		}
 	}
 	// The limit went down: the newest give their slots back, torrents first.

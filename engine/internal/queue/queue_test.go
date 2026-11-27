@@ -482,3 +482,47 @@ func TestSaveSoonDoesNotBlockAndRunsOnce(t *testing.T) {
 		t.Fatalf("state not written: %v", err)
 	}
 }
+
+// seeder is a torrent seeding: in the swarm once started, with no slot.
+type seeder struct {
+	*fake
+	active bool
+}
+
+func (s *seeder) Active() bool  { return s.active }
+func (s *seeder) Rejoins() bool { return !s.active }
+func (s *seeder) Start()        { s.active = true }
+
+func TestScheduleCapsSeedsWithoutSlots(t *testing.T) {
+	var seeds []*seeder
+	var es []Entry
+	for range MaxSlotless + 10 {
+		s := &seeder{fake: queued(true)}
+		seeds = append(seeds, s)
+		es = append(es, s)
+		s.added = time.Unix(int64(len(es)), 0)
+	}
+	q := New(t.TempDir(), es)
+	q.Schedule(4, lo)
+	q.Schedule(4, lo) // later ticks add nothing
+	active := 0
+	for _, s := range seeds {
+		if s.active {
+			active++
+		}
+	}
+	if active != MaxSlotless {
+		t.Fatalf("%d seeds in the swarm, want the cap %d", active, MaxSlotless)
+	}
+	seeds[0].active = false // one stops, and rejoins first in the order: still the cap, no more
+	q.Schedule(4, lo)
+	active = 0
+	for _, s := range seeds {
+		if s.active {
+			active++
+		}
+	}
+	if active != MaxSlotless {
+		t.Fatalf("%d seeds in the swarm after one rejoined, want %d", active, MaxSlotless)
+	}
+}
