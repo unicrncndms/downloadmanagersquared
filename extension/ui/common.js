@@ -38,7 +38,7 @@ function applyAccent(settings) {
 }
 
 // The theme choice: light or dark overrides the system's (ui.css, data-theme); "" follows it.
-// And how much of the accent the surfaces take (data-tint, --t: 1 at 40, the old switch's tint).
+// And how much of the accent the surfaces take (data-tint, --tint: 1 at 40, the old switch's tint).
 function applyTheme(settings) {
   if (!settings) return;
   const t = settings.theme === "light" || settings.theme === "dark" ? settings.theme : "";
@@ -46,7 +46,7 @@ function applyTheme(settings) {
   else delete document.documentElement.dataset.theme;
   const tint = settings.tint > 0 ? settings.tint : 0;
   document.documentElement.toggleAttribute("data-tint", tint > 0);
-  document.documentElement.style.setProperty("--t", String(tint / 40));
+  document.documentElement.style.setProperty("--tint", String(tint / 40));
 }
 
 // An (i)'s note (fixed, ui.css) is placed by the (i): to the right, or to the left
