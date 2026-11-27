@@ -27,7 +27,7 @@ Object.assign(Resolver, {
     clearTimeout(this.wake);
     let next = Infinity;
     for (const j of this.jobs.values()) for (const d of Object.values(j.deadlines)) next = Math.min(next, d.at);
-    if (next < Infinity) this.wake = setTimeout(() => this.recheck(), Math.max(0, next - Date.now()));
+    if (next < Infinity) this.wake = setTimeout(() => this.recheck(), Math.min(Math.max(0, next - Date.now()), 2 ** 31 - 1)); // a longer delay fires at once
     this.save();
   },
 

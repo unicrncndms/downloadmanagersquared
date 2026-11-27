@@ -492,7 +492,7 @@ const Resolver = {
     if (job.mode === "record" && job.recordFrom === 0 && job.startUrl) Capture.learnStepBack(job.id, job.startUrl);
     if (job.mode === "replay" && this.recipes[job.host]) {
       // The site's waits this time are the ones to expect next time.
-      job.measured.download = Date.now() - job.lastClick;
+      if (job.lastClick) job.measured.download = Date.now() - job.lastClick; // a replay without clicks has no wait to measure
       this.putRecipe(job.host, withMeasuredWaits(this.recipes[job.host], job.measured));
     }
     // A learn job's link is thrown away: the download keeps its own.
