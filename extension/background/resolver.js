@@ -171,6 +171,11 @@ const Resolver = {
   },
 
   request(r) {
+    // Only a web page is opened: the engine's value is checked here too, as it is what a window is opened with.
+    if (!webPage(r.pageUrl)) {
+      Engine.call("resolveFailed", { id: r.id, iface: r.iface, error: "the landing page is not a web page" }).catch(() => {});
+      return;
+    }
     const key = `${encodeURIComponent(r.id)}|${encodeURIComponent(r.iface)}`; // a "|" in either cannot make two jobs one
     const running = this.jobs.get(key);
     if (running) {

@@ -51,6 +51,11 @@ function toggle(ev, f, want, ...args) {
 // whole capture, and registering one throws), and elsewhere only while Logged-in downloads is on.
 const canBlock = () => browser.runtime.getManifest().manifest_version !== 3 && Perms.has("webRequest", "webRequestBlocking") && Perms.allUrls();
 
+// Whether url is a string that is an http: or https: address (any case, as a browser reads it).
+function webPage(url) {
+  try { return typeof url === "string" && /^https?:$/.test(new URL(url).protocol); } catch (e) { return false; }
+}
+
 // For a promise nobody waits on: its failure is logged, not an unhandled rejection.
 const quiet = (p) => Promise.resolve(p).catch((e) => console.error(e));
 
