@@ -5,6 +5,7 @@ import (
 	mrand "math/rand/v2"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,10 +59,12 @@ func TestPickFolderSetsTheFolderToExtractInto(t *testing.T) {
 		start, title string
 	}
 	got := make(chan shown, 2)
-	pick := chosen
+	var pick atomic.Value // the folder the picker answers with; "" cancels (read by the picker goroutine)
+	pick.Store(chosen)
 	e.pickFolder = func(owner uintptr, start, title string) (string, bool) {
 		got <- shown{owner, start, title}
-		return pick, pick != ""
+		p := pick.Load().(string)
+		return p, p != ""
 	}
 	yes := true
 	id, _ := e.Add(AddRequest{URL: "https://example.com/big.zip", Folder: &yes})
@@ -85,7 +88,7 @@ func TestPickFolderSetsTheFolderToExtractInto(t *testing.T) {
 	})
 
 	// Cancelled: nothing changes.
-	pick = ""
+	pick.Store("")
 	other, _ := e.Add(AddRequest{URL: "https://example.com/other.zip", Folder: &yes})
 	if _, err := e.Call(nil, "pickFolder", []byte(fmt.Sprintf(`{"id":%q}`, other))); err != nil {
 		t.Fatal(err)
@@ -100,7 +103,7 @@ func TestPickFolderSetsTheFolderToExtractInto(t *testing.T) {
 	}
 	// Again once it has a folder: a move, starting at that folder.
 	moved := t.TempDir()
-	pick = moved
+	pick.Store(moved)
 	if _, err := e.Call(nil, "pickFolder", []byte(fmt.Sprintf(`{"id":%q}`, id))); err != nil {
 		t.Fatal(err)
 	}
