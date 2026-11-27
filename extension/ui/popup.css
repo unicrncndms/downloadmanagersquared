@@ -41,7 +41,7 @@ body:not(.windowed) .strip.many.tighter .nm.short, body:not(.windowed) .strip.ti
 .windowed .head .total small { font-size: 12px; }
 .windowed .head #openSettings { order: 2; }
 .engine-window .tools { height: var(--win-row2); margin-top: var(--win-gap); white-space: nowrap; }
-/* Connected is the usual state: in the popup its square says it, the words only when it isn't. */
+/* Connected is the usual state: in the popup its square says it, and the words are for screen readers (common.js renderConn). */
 body:not(.windowed) #conn.ok { width: 7px; overflow: hidden; white-space: nowrap; }
 /* The connections: each one's colour, name and speed. */
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }

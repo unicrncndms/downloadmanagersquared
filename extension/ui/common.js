@@ -89,9 +89,11 @@ const GUIDE_URL = RELEASES_URL.replace(/\/releases\/latest$/, "/blob/main/docs/g
 // Engine connection badge in the page header.
 function renderConn(m) {
   const conn = $("conn");
-  conn.textContent = m.connected ? "Engine connected" : m.notInstalled ? "Engine not installed" : m.quit ? "Engine quit" : "Engine offline";
+  const words = m.connected ? "Engine connected" : m.notInstalled ? "Engine not installed" : m.quit ? "Engine quit" : "Engine offline";
+  // Connected in the popup shows only the square; its words stay for screen readers, out of sight.
+  conn.replaceChildren(m.connected ? el("span", { class: "sr-only" }, words) : words);
   conn.className = "badge st " + (m.connected ? "ok" : "bad");
-  conn.title = m.error || conn.textContent; // in the popup the square alone shows; its words on hover
+  conn.title = m.error || words; // in the popup the square alone shows; its words on hover
   conn.hidden = m.connected && document.body.classList.contains("engine-window"); // the window is the engine: only trouble is news
 }
 
