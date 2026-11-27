@@ -389,19 +389,32 @@ func ours(uri string) bool {
 
 // openOutside opens a web link in the default browser; nothing else is opened.
 func openOutside(uri string) {
-	u, err := url.Parse(uri)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || ours(uri) {
+	target, ok := outsideURL(uri)
+	if !ok {
 		return
 	}
 	go func() {
-		if err := shellOpen(u.String()); err != nil {
+		if err := shellOpen(target); err != nil {
 			// Host only: a link's user name and query are the user's own.
-			log.Printf("opening %s://%s: %v", u.Scheme, u.Host, err)
+			if u, perr := url.Parse(target); perr == nil {
+				log.Printf("opening %s://%s: %v", u.Scheme, u.Host, err)
+			}
 		}
 	}()
 }
 
 var shellOpen = winutil.ShellOpen // a var for tests
+
+// outsideURL is uri as it is opened in the browser, without a login in it (it
+// would stay in the browser's history); false if it isn't a web link.
+func outsideURL(uri string) (string, bool) {
+	u, err := url.Parse(uri)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || ours(uri) {
+		return "", false
+	}
+	u.User = nil
+	return u.String(), true
+}
 
 // dispatch runs f on the window's thread.
 func (v *view) dispatch(f func()) {
