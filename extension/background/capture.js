@@ -2,6 +2,7 @@
 
 // Takes over big downloads, magnet links and .torrent files from Firefox and
 // hands them to the engine.
+const SAVED_FILE_WAIT = 10 * 60000; // ms a browser-saved .torrent or Metalink may take to finish
 const Capture = {
   history: new Map(),  // tabId -> recent pages shown in that tab, oldest first
   sentReferers: new Map(), // download URL -> the Referer the browser sent for it ("" none), known only while Logged-in downloads is on
@@ -49,10 +50,14 @@ const Capture = {
     if (browser.runtime.getManifest().manifest_version === 3) browser.runtime.onInstalled.addListener(() => this.createMenus());
     else this.createMenus();
     browser.contextMenus.onClicked.addListener((info, tab) => {
+      tab = tab || {}; // a click can come with no tab
       if (info.menuItemId === "dms-link") {
+        // The engine takes web, ftp and magnet addresses: not a javascript:, data:, blob: or file: link.
+        if (!/^(https?|ftps?|sftp|magnet):/i.test(info.linkUrl || "")) return notify("DMS² can't take this link", "It is not a web, FTP or magnet address.");
         this.handOff({ url: info.linkUrl, pageUrl: tab.url || info.pageUrl, cookieStoreId: tab.cookieStoreId });
       } else if (info.menuItemId === "dms-page") {
         const url = tab.url || info.pageUrl; // a tab's url is hidden without tabs or host access
+        if (!isHttp(url)) return;
         this.handOff({ url, pageUrl: url, cookieStoreId: tab.cookieStoreId });
       }
     });
@@ -197,11 +202,13 @@ const Capture = {
   async takeSaved(item, torrent) {
     const state = async () => ((await browser.downloads.search({ id: item.id }))[0] || { state: "interrupted" });
     await new Promise((resolve) => {
+      // A download that never ends is given up on, or its listener would stay for good.
+      const done = () => { clearTimeout(timer); browser.downloads.onChanged.removeListener(check); resolve(); };
       const check = async () => {
         if ((await state()).state === "in_progress") return;
-        browser.downloads.onChanged.removeListener(check);
-        resolve();
+        done();
       };
+      const timer = setTimeout(done, SAVED_FILE_WAIT);
       browser.downloads.onChanged.addListener(check);
       check();
     });

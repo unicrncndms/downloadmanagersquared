@@ -97,8 +97,10 @@ const SentCookies = {
         if (n === "cookie") cookie = x.value;
         else if (n === "referer") referer = x.value;
       }
-      if (cookie !== undefined && canBlock()) this.byRequest.set(d.requestId, cookie);
-      else this.byRequest.delete(d.requestId);
+      if (cookie !== undefined && canBlock()) {
+        this.byRequest.set(d.requestId, cookie);
+        if (this.byRequest.size > 300) this.byRequest.delete(this.byRequest.keys().next().value); // a request that never ends (nobody takes its cookie) is dropped in turn
+      } else this.byRequest.delete(d.requestId);
       if (d.type === "main_frame") Capture.noteReferer(d, referer);
     };
     this.onError = (d) => this.byRequest.delete(d.requestId);
