@@ -2,8 +2,6 @@ package winutil
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -39,7 +37,7 @@ const keepAllCommand = `-NoProfile -NonInteractive -Command "New-Item -Force 'HK
 // KeepAllConnections makes Windows keep every connection up at once, as
 // administrator: Windows asks first (ErrElevationDeclined when the user says no).
 func KeepAllConnections() error {
-	exe := filepath.Join(os.Getenv("SystemRoot"), `System32\WindowsPowerShell\v1.0\powershell.exe`)
+	exe := System32Exe(`WindowsPowerShell\v1.0`, "powershell.exe")
 	code, err := RunElevated(exe, keepAllCommand, true)
 	if err != nil {
 		return err

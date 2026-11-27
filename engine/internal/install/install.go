@@ -447,7 +447,7 @@ func (l Layout) Restore(version string) error {
 // as administrator if the folder needs it, so Windows asks now, not once the
 // process has exited.
 func (l Layout) RemoveLater() error {
-	cmdExe := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+	cmdExe := winutil.System32Exe("cmd.exe")
 	if !winutil.CanWrite(l.Dir) {
 		// The folder comes from a registry value any process of the user can set:
 		// never elevate a command for one that isn't an install folder, or that
