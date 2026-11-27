@@ -29,6 +29,7 @@ type Link struct {
 	URL      string     `json:"url,omitempty"`
 	Cookie   Secret     `json:"cookie,omitempty"`
 	Referer  string     `json:"referer,omitempty"`
+	Login    Secret     `json:"login,omitempty"` // http(s) "user:password" from the link, for the source URL only
 	Guard    bool       `json:"guard,omitempty"` // URL is a mirror a server named: see netif.WithGuard
 	Status   LinkStatus `json:"status"`
 	Error    string     `json:"error,omitempty"`
@@ -152,13 +153,13 @@ func (l *Link) moveTo(url string, st State) {
 		l.Guard = l.Guard || m.URL == url && m.Guard
 	}
 	if url == st.URL {
-		l.Cookie, l.Referer = st.Cookie, st.Referer
+		l.Cookie, l.Referer, l.Login = st.Cookie, st.Referer, st.Login
 	}
 }
 
 // resolved stores the link the browser fetched; it gets probed next.
 func (l *Link) resolved(url, cookie, referer string) {
-	l.URL, l.Cookie, l.Referer = url, Secret(cookie), referer
+	l.URL, l.Cookie, l.Referer, l.Login = url, Secret(cookie), referer, ""
 	l.Status, l.Error, l.retryAt = LinkPending, "", time.Time{}
 }
 

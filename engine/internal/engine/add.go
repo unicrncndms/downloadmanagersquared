@@ -121,6 +121,11 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		}
 	} else if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") {
 		return "", errors.New("only http, https, ftp, ftps, sftp and magnet links are supported")
+	} else if u, perr := url.Parse(r.URL); perr == nil && u.User != nil {
+		// An http(s) link's user:password is kept encrypted too, and sent as Basic auth.
+		if r.URL, login, err = download.SplitLogin(r.URL); err != nil {
+			return "", err
+		}
 	}
 	if r.UserAgent == "" {
 		// Some servers drop clients with Go's default user agent: use the browser's.

@@ -186,3 +186,21 @@ func TestLinkDuplicateWithoutADigestIsIgnored(t *testing.T) {
 		t.Fatalf("status %s, mirrors %+v, B sent %d bytes", s.Status, s.Mirrors, nb.Load())
 	}
 }
+
+func TestAnHTTPLoginIsSentAsBasicAuth(t *testing.T) {
+	data := randomData(1 << 20)
+	var auth atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth.Store(r.Header.Get("Authorization"))
+		http.ServeContent(w, r, "f.bin", t0, bytes.NewReader(data))
+	}))
+	defer srv.Close()
+	env := &testEnv{ifaces: []Iface{iface("eth", 1, 0)}, main: "eth"}
+	d := runToEnd(t, env, State{ID: "m4", URL: srv.URL + "/f.bin", Login: "me:p%40ss", Dir: t.TempDir(), Size: -1})
+	if s := d.Summary(); s.Status != StatusCompleted {
+		t.Fatalf("status %s %q", s.Status, s.Error)
+	}
+	if got, want := auth.Load(), "Basic "+base64.StdEncoding.EncodeToString([]byte("me:p@ss")); got != want {
+		t.Fatalf("Authorization %q, want %q", got, want)
+	}
+}

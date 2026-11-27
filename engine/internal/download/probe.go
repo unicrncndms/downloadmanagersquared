@@ -61,6 +61,10 @@ func newRequest(ctx context.Context, l Link, ua string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+	if l.Login != "" {
+		user, pass := ftpLogin(string(l.Login))
+		req.SetBasicAuth(user, pass)
+	}
 	if l.Cookie != "" {
 		req.Header.Set("Cookie", string(l.Cookie))
 	}

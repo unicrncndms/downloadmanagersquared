@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -750,5 +752,27 @@ func TestTheBackgroundTintIsKeptAndRestoredOff(t *testing.T) {
 	}
 	if r.(Settings).restored().Tint != 0 {
 		t.Fatal("restore defaults left the tint on")
+	}
+}
+
+func TestAnHTTPLinksPasswordIsNeitherSavedNorShownReadable(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	e.settings.MaxParallel = 0
+	id, err := e.Add(AddRequest{URL: "http://me:secret@files.example/f.iso"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := e.get(id)
+	saved, _ := json.Marshal(d.State())
+	shown, _ := json.Marshal(d.Summary())
+	if strings.Contains(string(saved), "secret") || strings.Contains(string(shown), "secret") {
+		t.Fatalf("the password is readable: saved %s, shown %s", saved, shown)
+	}
+	if s := d.Summary(); s.URL != "http://files.example/f.iso" || d.State().Login == "" {
+		t.Fatalf("link %q, login kept %q", s.URL, d.State().Login)
 	}
 }

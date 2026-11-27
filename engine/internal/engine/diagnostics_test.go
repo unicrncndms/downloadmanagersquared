@@ -33,7 +33,7 @@ func TestDiagnosticsCarryNoSecrets(t *testing.T) {
 	// Log privacy Off: as before the setting, without secrets; Standard: no
 	// links' paths either; Increased: no sites.
 	for level, wants := range map[logprivacy.Level][]string{
-		logprivacy.Off:      {"URL: https://bob@files.example/f.iso?…", "Landing page: https://files.example/page?…", "via eth: GET https://files.example/f.iso?… refused"},
+		logprivacy.Off:      {"URL: https://files.example/f.iso?…", "Landing page: https://files.example/page?…", "via eth: GET https://files.example/f.iso?… refused"},
 		logprivacy.Standard: {"URL: https://files.example/…", "Landing page: https://files.example/…", "via eth: GET https://files.example/… refused"},
 		logprivacy.Strict:   {"URL: https://…", "via eth: GET https://… refused"},
 	} {
