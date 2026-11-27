@@ -26,7 +26,7 @@ function stepsOf(recipe) {
 // replay reads: object steps and finite numbers. Entries that are not recipes are dropped.
 function cleanRecipes(all) {
   const out = Object.create(null);
-  if (!all || typeof all !== "object") return out;
+  if (!all || typeof all !== "object" || Array.isArray(all)) return out;
   for (const [host, r] of Object.entries(all)) {
     if (!r || typeof r !== "object" || Array.isArray(r)) continue;
     out[host] = { ...r, steps: stepsOf(r).filter((s) => s && typeof s === "object") };

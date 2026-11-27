@@ -168,7 +168,10 @@ const $ = (id) => document.getElementById(id);
 // Where a page was left, kept in this browser (or this window) only, for its next
 // opening. Storage can be missing or refuse (a private window): then nothing is kept.
 function recall(key) {
-  try { return JSON.parse(localStorage.getItem("dms." + key)); } catch { return null; }
+  try {
+    const v = JSON.parse(localStorage.getItem("dms." + key));
+    return v && typeof v === "object" && !Array.isArray(v) ? v : null; // what was kept is always an object: anything else is none
+  } catch { return null; }
 }
 function remember(key, value) {
   try { localStorage.setItem("dms." + key, JSON.stringify(value)); } catch { /* nothing kept */ }

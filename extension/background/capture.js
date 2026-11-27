@@ -2,6 +2,8 @@
 
 // Takes over big downloads, magnet links and .torrent files from Firefox and
 // hands them to the engine.
+// Storage may hold anything (an older version, another tool, a corrupt profile): a stored object that is not one is none.
+const plainObject = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const SAVED_FILE_WAIT = 10 * 60000; // ms a browser-saved .torrent or Metalink may take to finish
 const Capture = {
   history: new Map(),  // tabId -> recent pages shown in that tab, oldest first
@@ -9,6 +11,7 @@ const Capture = {
   referers: new Map(), // page URL -> the page it was opened from (its Referer)
   stepBacks: {},       // host -> how many pages before the download its landing page is, as recorded
   pagesById: {},       // download id -> page history, for the resolver's "previous page" button
+  privateIds: new Set(), // downloads from a private window: their pages are not stored
   bypass: new Set(),   // URLs we handed back to Firefox after the engine refused them
 
   init() {
@@ -17,8 +20,9 @@ const Capture = {
     // Chromium's background sleeps after 30 s idle and wakes with no history: it
     // outlives that in storage.session. What was seen since waking goes after it.
     this.historyRead = Promise.resolve(browser.storage.session && browser.storage.session.get("tabHistory")).then((s) => {
-      for (const [id, old] of Object.entries((s && s.tabHistory) || {})) {
-        const h = old.slice();
+      for (const [id, old] of Object.entries((s && s.tabHistory && typeof s.tabHistory === "object" && s.tabHistory) || {})) {
+        if (!Array.isArray(old)) continue; // storage may hold anything
+        const h = old.filter((u) => typeof u === "string");
         for (const u of this.history.get(+id) || []) if (h[h.length - 1] !== u) h.push(u);
         this.history.set(+id, h.slice(-15));
       }
@@ -36,8 +40,11 @@ const Capture = {
     Engine.on("stepBack", ({ id, url }) => this.stored.then(() => this.learnStepBack(id, url)));
     // handOff waits for it: a read finishing late would replace the pages it just recorded.
     this.stored = browser.storage.local.get(["stepBacks", "pagesById"]).then((s) => {
-      this.stepBacks = s.stepBacks || {};
-      this.pagesById = s.pagesById || {};
+      this.stepBacks = plainObject(s.stepBacks);
+      this.pagesById = {};
+      for (const [id, pages] of Object.entries(plainObject(s.pagesById))) {
+        if (Array.isArray(pages)) this.pagesById[id] = pages.filter((u) => typeof u === "string");
+      }
     }).catch(() => {});
     // Step-backs are shared through the engine (ticket 36): this browser's own go to it
     // on connect (it keeps those it knows), and every change comes back as an event.
@@ -54,11 +61,11 @@ const Capture = {
       if (info.menuItemId === "dms-link") {
         // The engine takes web, ftp and magnet addresses: not a javascript:, data:, blob: or file: link.
         if (!/^(https?|ftps?|sftp|magnet):/i.test(info.linkUrl || "")) return notify("DMS² can't take this link", "It is not a web, FTP or magnet address.");
-        this.handOff({ url: info.linkUrl, pageUrl: tab.url || info.pageUrl, cookieStoreId: tab.cookieStoreId });
+        this.handOff({ url: info.linkUrl, pageUrl: tab.url || info.pageUrl, cookieStoreId: tab.cookieStoreId, incognito: tab.incognito });
       } else if (info.menuItemId === "dms-page") {
         const url = tab.url || info.pageUrl; // a tab's url is hidden without tabs or host access
         if (!isHttp(url)) return;
-        this.handOff({ url, pageUrl: url, cookieStoreId: tab.cookieStoreId });
+        this.handOff({ url, pageUrl: url, cookieStoreId: tab.cookieStoreId, incognito: tab.incognito });
       }
     });
     // The header hook and the page history need what the Settings switches grant: they follow it.
@@ -168,6 +175,7 @@ const Capture = {
       referer: this.sentReferers.get(d.url),
       tabId: d.tabId,
       closeBlankTab: d.type === "main_frame",
+      incognito: d.incognito,
     });
     return { cancel: true };
   },
@@ -194,6 +202,7 @@ const Capture = {
       filename: (item.filename || "").split(/[\\/]/).pop(),
       cookieStoreId: item.cookieStoreId,
       referer: item.referrer, // what the browser sent
+      incognito: item.incognito,
     });
   },
 
@@ -289,7 +298,7 @@ const Capture = {
 
   // The engine's step-backs; an engine older than them answers nothing to keep.
   setStepBacks(m) {
-    if (!m || typeof m !== "object") return;
+    if (!m || typeof m !== "object" || Array.isArray(m)) return;
     this.stepBacks = m;
     browser.storage.local.set({ stepBacks: m });
   },
@@ -314,7 +323,7 @@ const Capture = {
 
   // cookie: the header the browser sent with the download's request; without
   // a request (context menu, browser downloads) the container's cookies.
-  async handOff({ url, pageUrl, pages, filename, cookieStoreId, cookie, referer, tabId, closeBlankTab, torrent, metalink }) {
+  async handOff({ url, pageUrl, pages, filename, cookieStoreId, cookie, referer, tabId, closeBlankTab, torrent, metalink, incognito }) {
     await Promise.all([this.stored, Perms.ready]); // the cookie lookup below needs the grant read
     pages = pages || (pageUrl ? [pageUrl] : []);
     if (pageUrl === undefined) pageUrl = this.landingPage(pages);
@@ -331,7 +340,7 @@ const Capture = {
       } else if (torrent) {
         this.torrentAdded();
       } else {
-        this.rememberPages(r.id, pages); // no notice: the toolbar button shows it running, and the engine speaks when it ends
+        this.rememberPages(r.id, pages, incognito || cookieStoreId === "firefox-private" || cookieStoreId === "1"); // no notice: the toolbar button shows it running, and the engine speaks when it ends
       }
     } catch (e) {
       // Don't lose the download: give it back to Firefox.
@@ -379,10 +388,15 @@ const Capture = {
     Engine.call("openManager", {}).catch(() => {}); // the engine's Downloads window
   },
 
-  rememberPages(id, pages) {
+  // The pages of a download from a private window stay in memory (the resolver's Back button needs them): nothing of them is written to the profile.
+  rememberPages(id, pages, isPrivate) {
     this.pagesById[id] = pages;
+    if (isPrivate) this.privateIds.add(id);
     const ids = Object.keys(this.pagesById);
-    for (const old of ids.slice(0, Math.max(0, ids.length - 50))) delete this.pagesById[old];
-    browser.storage.local.set({ pagesById: this.pagesById });
+    for (const old of ids.slice(0, Math.max(0, ids.length - 50))) {
+      delete this.pagesById[old];
+      this.privateIds.delete(old);
+    }
+    browser.storage.local.set({ pagesById: Object.fromEntries(Object.entries(this.pagesById).filter(([k]) => !this.privateIds.has(k))) });
   },
 };

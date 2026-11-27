@@ -80,7 +80,12 @@ const Resolver = {
       browser.windows.onRemoved.addListener((wid) => this.onWindowRemoved(wid));
       browser.runtime.onMessage.addListener((msg, sender) => this.onContentMessage(msg, sender));
     }
-    const done = this.load();
+    // A load that fails still settles ready, so nothing waits on it for good.
+    const done = this.load().catch((e) => {
+      console.error(e);
+      this.loaded = true;
+      this.fence();
+    });
     this.ready = done;
     done.then(this.markReady);
   },
@@ -130,12 +135,15 @@ const Resolver = {
   async load() {
     const s = await browser.storage.local.get(["containers", "recipes"]);
     this.recipes = cleanRecipes(s.recipes);
+    if (!s.containers || typeof s.containers !== "object" || Array.isArray(s.containers)) s.containers = {};
     // Jobs whose window is still open carry on (a restarted background); the
     // others went with their window.
     let saved = [];
     try { saved = (this.session && (await this.session.get("resolverJobs")).resolverJobs) || []; } catch (e) { /* none */ }
     for (const job of Array.isArray(saved) ? saved : []) {
-      if (!job || job.done || this.jobs.has(job.key)) continue;
+      // Storage may hold anything: a job missing what the rest reads is dropped.
+      if (!job || typeof job !== "object" || job.done || typeof job.key !== "string" || this.jobs.has(job.key)) continue;
+      if (!Array.isArray(job.tabs) || !job.deadlines || typeof job.deadlines !== "object" || !webPage(job.pageUrl)) continue;
       if (job.windowId !== null && !(await browser.windows.get(job.windowId).catch(() => null))) continue;
       this.jobs.set(job.key, job);
       for (const t of job.tabs) this.tabJobs.set(t, job);
