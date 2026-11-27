@@ -3,6 +3,7 @@ package resolver
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -671,6 +672,31 @@ func TestTheRulesAgreeWithTheExtension(t *testing.T) {
 	}
 	if siteOf("https://dl.host.example/x") != "host.example" || siteOf("bad url\x00") != "" {
 		t.Error("siteOf")
+	}
+}
+
+func TestARecipeThatCantBeWrittenIsSaidSo(t *testing.T) {
+	g := newRig(t)
+	// The recipes' folder is a file, so every save fails.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "blocker"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g.r.Recipes, _ = OpenRecipes(filepath.Join(dir, "recipes.json"))
+	g.r.Recipes.path = filepath.Join(dir, "blocker", "recipes.json")
+	g.r.Request(Request{ID: "d1", Iface: "wifi", IfaceName: "Wi-Fi", PageURL: "https://host.example/file/1", SocksPort: 4001,
+		Pages: []string{"https://host.example/", "https://host.example/file/1"}})
+	g.load("tab1", "ctx1", "https://host.example/file/1")
+	g.advance(3 * time.Second)
+	g.msg("tab1", map[string]any{"type": "recorded", "step": map[string]any{"tag": "button", "text": "Free download"}})
+	g.advance(10 * time.Second)
+	g.ev.Caught("tab1", Catch{URL: "https://cdn.example/f.zip", Cookie: "s=1"})
+	g.sync()
+	if got := g.said(); !strings.Contains(got, "notify DMS² could not save the clicks") {
+		t.Fatalf("no word that the clicks were not saved:\n%s", got)
+	}
+	if g.r.Recipes.Get("host.example") == nil {
+		t.Fatal("the recipe works until restart, so it is kept in memory")
 	}
 }
 

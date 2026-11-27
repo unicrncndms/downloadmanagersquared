@@ -804,7 +804,9 @@ func (r *Resolver) finish(j *job, url, cookie string) {
 	if j.mode == "replay" {
 		if rec := r.Recipes.Get(j.host); rec != nil {
 			// The site's waits this time are the ones to expect next time.
-			r.Recipes.Set(j.host, withMeasuredWaits(rec, j.measured, r.clock().Sub(j.lastClick).Milliseconds(), !j.lastClick.IsZero()))
+			if err := r.Recipes.Set(j.host, withMeasuredWaits(rec, j.measured, r.clock().Sub(j.lastClick).Milliseconds(), !j.lastClick.IsZero())); err != nil {
+				log.Printf("resolver: could not save the waits for %s: %v", j.host, err)
+			}
 		}
 	}
 	// A learn job's link is thrown away: the download keeps its own.
@@ -881,7 +883,11 @@ func (r *Resolver) saveRecipe(j *job) {
 	}
 	rec := recorded(r.Recipes.Get(j.host), j.recordFrom, j.recorded, wait, r.clock())
 	rec.From = j.from
-	r.Recipes.Set(j.host, rec)
+	if err := r.Recipes.Set(j.host, rec); err != nil {
+		// The recipe still works until DMS² restarts, so say so.
+		log.Printf("resolver: could not save the recipe for %s: %v", j.host, err)
+		r.notify("DMS² could not save the clicks", "DMS² could not save the clicks for "+j.host+". They work until DMS² restarts.")
+	}
 	r.sendRecipeHosts()
 }
 
