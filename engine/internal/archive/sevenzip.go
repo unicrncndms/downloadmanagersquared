@@ -105,9 +105,14 @@ var errNot7z = &Unsupported{Reason: "It isn't a 7z file, or its list of files ca
 
 // open7z reads a 7z's list of files from its tail from `from` on. A needFrom
 // error says where the tail it needs starts.
-func open7z(r io.ReaderAt, size, from int64, password string) (*sevenzip.Reader, int64, error) {
+func open7z(r io.ReaderAt, size, from int64, password string) (zr *sevenzip.Reader, low int64, err error) {
 	ht := &headTail{r: r, size: size, from: from, low: size}
-	zr, err := sevenzip.NewReaderWithPassword(ht, size, password)
+	defer func() {
+		if recover() != nil { // the library has panicked on a list of files with no streams: this archive fails, the engine stays up
+			zr, low, err = nil, 0, errNot7z
+		}
+	}()
+	zr, err = sevenzip.NewReaderWithPassword(ht, size, password)
 	var nf *needFrom
 	switch {
 	case errors.As(err, &nf):
