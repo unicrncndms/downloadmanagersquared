@@ -238,6 +238,7 @@ const Capture = {
 
   recordPage(tabId, url) {
     const h = this.history.get(tabId) || [];
+    if (h[h.length - 1] === url && [...this.history.keys()].pop() === tabId) return; // nothing changed: no write
     if (h[h.length - 1] !== url) h.push(url);
     if (h.length > 15) h.shift();
     this.history.delete(tabId); // to the end: tabs in order of use
@@ -246,8 +247,13 @@ const Capture = {
   },
 
   // After the stored histories are read back: written earlier, it would replace them.
+  // One write a second at most: in-page navigation (maps, feeds) fires many times a second. shortcut: a worker that sleeps within that second loses it.
   saveHistory() {
-    if (!browser.storage.session) return;
+    if (!browser.storage.session || this.saveTimer) return;
+    this.saveTimer = setTimeout(() => { this.saveTimer = 0; this.writeHistory(); }, 1000);
+  },
+
+  writeHistory() {
     this.historyRead.then(() => browser.storage.session.set({ tabHistory: Object.fromEntries(this.history) })).catch(() => {});
   },
 

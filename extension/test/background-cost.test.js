@@ -156,3 +156,21 @@ test("the engine gets the Referer the browser sent, or the page origin, not the 
   b.fire("webRequest.onSendHeaders", { requestId: "r9", url: "https://cdn.test/x.iso", type: "main_frame", requestHeaders: [] });
   assert.equal(b.Capture.sentReferers.get("https://cdn.test/x.iso"), "");
 });
+
+test("page history is written to storage at most once a second, and not when nothing changed", async () => {
+  const b = load();
+  await b.settle();
+  let n = 0;
+  const set = b.browser.storage.session.set;
+  b.browser.storage.session.set = (o) => { n++; return set(o); };
+  const writes = () => n;
+  const before = writes();
+  for (let i = 0; i < 100; i++) b.Capture.recordPage(1, `https://site.test/p${i}`);
+  await b.advance(1000);
+  await b.settle();
+  assert.equal(writes() - before, 1);
+  b.Capture.recordPage(1, "https://site.test/p99");
+  await b.advance(1000);
+  await b.settle();
+  assert.equal(writes() - before, 1);
+});

@@ -158,6 +158,7 @@ test("Chromium: a tab's page history outlives the background going to sleep", as
   const c = load({ chromium: true });
   await c.settle();
   for (const url of ["https://www.google.com/", "https://site.test/list", "https://site.test/item"]) c.fire("webNavigation.onCommitted", { frameId: 0, tabId: 7, url });
+  await c.advance(1000); // the write is a second late at most
   await c.settle();
   const woken = load({ chromium: true, shared: c.shared }); // the worker woke with nothing in memory
   await woken.settle();
