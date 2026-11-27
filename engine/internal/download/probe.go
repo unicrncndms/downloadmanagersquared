@@ -158,7 +158,7 @@ func parseContentRange(s string) (start, total int64, ok bool) {
 		return start, -1, true
 	}
 	total, err = strconv.ParseInt(tot, 10, 64)
-	return start, total, err == nil
+	return start, total, err == nil && total >= 0
 }
 
 func remoteName(resp *http.Response) string {
