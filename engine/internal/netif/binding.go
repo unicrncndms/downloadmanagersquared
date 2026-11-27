@@ -89,6 +89,19 @@ func NewBinding(iface Interface, shaper *rate.Shaper) *Binding {
 // NewHTTPClient is a client for downloads whose connections come from dial.
 func NewHTTPClient(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
 	return &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			// Go keeps these for the same host, also on a drop from https to
+			// http: the cookie, the login and the page would cross in clear text.
+			if req.URL.Scheme == "http" && via[len(via)-1].URL.Scheme == "https" {
+				req.Header.Del("Cookie")
+				req.Header.Del("Authorization")
+				req.Header.Del("Referer")
+			}
+			return nil
+		},
 		Transport: guardTransport{&http.Transport{
 			DialContext: dial,
 			// Reconnects resume the TLS session instead of a full handshake.
