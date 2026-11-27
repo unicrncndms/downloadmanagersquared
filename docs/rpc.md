@@ -164,10 +164,8 @@ The extension that resolves links (Firefox) and the engine's own resolver (Chrom
 | `learnEnded` | `id` | nothing; the browser says a recording is over | | background |
 | `pageInfo` | `id`, `error` (the browser could not say) | nothing. The browser's answer to the `pageInfo` event below; the cookies, `pages` and `tokens` of `pageInfo` (`ownresolver.go`) go in it too | | background |
 | `recipes` | none | all the recipes: a map from host | | background, window |
-| `recipeHosts` | none | nothing. What extensions before the engine kept the recipes said; still answered | | none |
 | `setRecipe` | `host`, `recipe` (`null` forgets the host's) | nothing; `recipe.from` is the caller's browser when it is empty | | background, pages |
 | `forgetRecipe` | `host` | nothing | | background, pages |
-| `mergeRecipes` | `recipes` (a map from host): a browser's own recipes from before they were kept here; the newer one stays per host | nothing | | background |
 | `stepBacks` | `stepBacks` (a map from host to how many pages back the landing page is), `set` (overwrite; else only new hosts are added) | all the step-backs | | background |
 
 ## The window and the app
