@@ -660,12 +660,15 @@ func copyEntry(ctx context.Context, e Entry, src io.Reader, out *os.File) (bad s
 		defer zr.Close()
 		src = zr
 	}
+	if e.Size < 0 {
+		return "its size is wrong", nil // a RAR's header can say anything
+	}
 	// One byte more than it should have shows a size that's too big, without
 	// writing more than that.
 	src = io.LimitReader(src, min(e.Size, math.MaxInt64-1)+1)
 	sum := crc32.NewIEEE()
 	// Small files get small buffers: 100k of them would otherwise zero 50 GB.
-	bufLen := int(min(e.Size+1, 256<<10))
+	bufLen := int(min(e.Size, 256<<10-1) + 1) // not e.Size+1: a RAR header can say 2^63-1
 	w := bufio.NewWriterSize(io.MultiWriter(out, sum), bufLen)
 	buf := make([]byte, bufLen)
 	var n int64
