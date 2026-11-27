@@ -27,3 +27,20 @@ func TestLinkKeyIgnoresTokens(t *testing.T) {
 		}
 	}
 }
+
+// The remembered key is the parsed one, also after the memory was dropped.
+func TestLinkKeyMemo(t *testing.T) {
+	raw := "https://X.example/f.iso?token=aaa&b=1#top"
+	want := parseLinkKey(raw)
+	for range 2 {
+		if got := linkKey(raw); got != want {
+			t.Fatalf("linkKey = %q, want %q", got, want)
+		}
+	}
+	keys.Lock()
+	clear(keys.m)
+	keys.Unlock()
+	if got := linkKey(raw); got != want {
+		t.Fatalf("after drop: %q, want %q", got, want)
+	}
+}
