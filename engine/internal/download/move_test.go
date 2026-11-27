@@ -23,8 +23,13 @@ func otherDrive(t *testing.T) {
 
 // startUntil starts a Download as folder of data into into and waits until ok.
 func startUntil(t *testing.T, env *testEnv, st State, ok func(*Download) bool) *Download {
+	return startUntilWith(t, env, env, st, ok)
+}
+
+// startUntilWith is startUntil for env, which wraps base (the test env it embeds).
+func startUntilWith(t *testing.T, base *testEnv, env Env, st State, ok func(*Download) bool) *Download {
 	t.Helper()
-	env.finished = make(chan struct{})
+	base.finished = make(chan struct{})
 	d := New(env, st)
 	t.Cleanup(d.dropParked) // a test that ends paused leaves its .part open otherwise
 	d.Start()
@@ -463,8 +468,7 @@ func TestAMoveThatCantBeSavedKeepsTheOldCopies(t *testing.T) {
 	env := &failOnceEnv{testEnv: testEnv{ifaces: []Iface{iface("eth", 1, 5*time.Millisecond)}, main: "eth"}}
 	duringMove = func(string, string) { env.armed.Store(true) }
 	t.Cleanup(func() { duringMove = nil })
-	d := startUntil(t, &env.testEnv, State{ID: "m9", URL: srv.URL + "/dl", Dir: from, Size: -1, Folder: &Folder{On: true, Into: from}}, someExtracted)
-	d.env = env // after the start: the helper takes a testEnv
+	d := startUntilWith(t, &env.testEnv, env, State{ID: "m9", URL: srv.URL + "/dl", Dir: from, Size: -1, Folder: &Folder{On: true, Into: from}}, someExtracted)
 	if err := d.SetFolderInto(to); err != nil {
 		t.Fatal(err)
 	}
