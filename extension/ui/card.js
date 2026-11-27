@@ -40,7 +40,7 @@ function makeLine(id) {
     if (menu) return menu;
     fin = doneActions(id);
     const { folder, copy } = fileItems(id, () => cur && cur.url);
-    menu = el("div", { class: "menu", hidden: true }, fin.open, folder, copy, fin.again, fin.del);
+    menu = el("div", { class: "menu", role: "menu", hidden: true }, fin.open, folder, copy, fin.again, fin.del);
     menu.sync = (d) => { fin.sync(d, true); folder.hidden = !(d.actions || {}).showInFolder; copy.hidden = !d.url; };
     host.append(menu);
     root.append(fin.ask);
@@ -333,7 +333,7 @@ function makeCard(id) {
   const menuRecord = menuItem("Record the site's clicks…", record);
   const menuAsFile = menuItem("Download as a file instead", () => fold.asFile());
   const fin = doneActions(id);
-  const menu = el("div", { class: "menu", hidden: true }, menuNow, menuNext, menuLast, fin.open, menuFolder, menuCopy, fin.again, menuRecord, menuAsFile, menuRemove, fin.del);
+  const menu = el("div", { class: "menu", role: "menu", hidden: true }, menuNow, menuNext, menuLast, fin.open, menuFolder, menuCopy, fin.again, menuRecord, menuAsFile, menuRemove, fin.del);
   const more = menuButton(() => menu);
   const openDetails = iconButton("details", "Details", () => (detail.id === id ? closeDetail() : showDetail(id)));
   const tools = el("span", { class: "end" }, openDetails, moveUp, moveDown, pause, resume, showDone, dropDone, el("span", { class: "more" }, more, menu));
@@ -764,7 +764,7 @@ function makeGroupCard(gid) {
   const menuAsFile = menuItem("Download as a file instead", () => fold.asFile());
   // A split archive's extraction that seems stuck starts over, as after a restart.
   const menuRetry = menuItem("Retry extraction", () => act("retryExtraction", { id: g.items[0].d.id }, "Extraction started over"));
-  const menu = el("div", { class: "menu", hidden: true }, menuRetry, menuAsFile, menuRemove);
+  const menu = el("div", { class: "menu", role: "menu", hidden: true }, menuRetry, menuAsFile, menuRemove);
   const more = menuButton(() => menu);
   // A split archive is one Download as folder: its switch is here, not on its parts' cards.
   let foldId = "", passId = "";

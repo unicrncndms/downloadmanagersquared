@@ -3,13 +3,22 @@
 // What the downloads view builds its cards from: the "⋯" menu, names that
 // work as buttons, icons, and rebuilding only what changed.
 
-// An open "⋯" menu closes on a click anywhere else.
+// An open "⋯" menu closes on a click anywhere else, and when focus goes out of it (Tab).
 let openMenu = null;
 document.addEventListener("click", (e) => {
   if (openMenu && !openMenu.parentElement.contains(e.target)) closeMenu();
 });
+document.addEventListener("focusout", (e) => {
+  if (openMenu && e.relatedTarget && !openMenu.parentElement.contains(e.relatedTarget)) closeMenu();
+});
+// The "⋯" button of a menu, which says whether the menu is open (aria-expanded).
+const moreOf = (menu) => menu.parentElement.querySelector("button.icon");
 function closeMenu() {
-  if (openMenu) openMenu.hidden = true;
+  if (openMenu) {
+    openMenu.hidden = true;
+    const more = moreOf(openMenu);
+    if (more) more.setAttribute("aria-expanded", "false");
+  }
   openMenu = null;
 }
 // Below its button (or at the pointer, for a right-click: at is {x, y}),
@@ -17,6 +26,8 @@ function closeMenu() {
 function showMenu(menu, button, at) {
   menu.hidden = false;
   openMenu = menu;
+  const more = moreOf(menu);
+  if (more) more.setAttribute("aria-expanded", "true");
   const b = at ? { bottom: at.y - 4, right: at.x + menu.offsetWidth } : button.getBoundingClientRect();
   menu.style.top = Math.max(4, Math.min(b.bottom + 4, innerHeight - menu.offsetHeight - 4)) + "px";
   menu.style.left = Math.max(4, Math.min(b.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4)) + "px";
@@ -99,18 +110,21 @@ function iconButton(name, title, onclick) {
 // menuButton is the "⋯" button of a menu: it opens it, or closes it when it is
 // open. getMenu gives the menu (a line builds its menu when first used).
 function menuButton(getMenu) {
-  return iconButton("more", "More", (e) => {
+  const b = iconButton("more", "More", (e) => {
     e.stopPropagation();
     const m = getMenu();
     const was = !m.hidden;
     closeMenu();
     if (!was) showMenu(m, e.currentTarget);
   });
+  b.setAttribute("aria-haspopup", "menu");
+  b.setAttribute("aria-expanded", "false");
+  return b;
 }
 
 // menuItem is an entry of a menu: it closes the menu, then does go.
 function menuItem(label, go) {
-  return el("button", { onclick: () => { closeMenu(); go(); } }, label);
+  return el("button", { role: "menuitem", onclick: () => { closeMenu(); go(); } }, label);
 }
 
 // fileItems are the menu's Show in folder and Copy link for download id;
