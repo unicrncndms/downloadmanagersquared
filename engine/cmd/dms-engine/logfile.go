@@ -80,7 +80,11 @@ func (l *logFile) open() error {
 func (l *logFile) Write(p []byte) (int, error) {
 	n := len(p) // what the caller gave, whatever scrub made of it
 	if len(p) > stampLen {
-		p = append(p[:stampLen:stampLen], logprivacy.Scrub(string(p[stampLen:]), l.data, l.levelNow())...)
+		body := logprivacy.Scrub(strings.TrimSuffix(string(p[stampLen:]), "\n"), l.data, l.levelNow())
+		// One record is one line: a CR or LF in an error text, a header or a
+		// page's reply must not start a line of its own.
+		body = strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(body)
+		p = append(p[:stampLen:stampLen], body+"\n"...)
 		now := time.Now()
 		if l.now != nil {
 			now = l.now()

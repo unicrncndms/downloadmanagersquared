@@ -40,7 +40,7 @@ func (e *Engine) Diagnostics(id string) (string, error) {
 	e.mu.Lock()
 	names := map[string]string{}
 	for ifID, is := range e.settings.Interfaces {
-		names[ifID] = cmp.Or(is.Label, is.Name)
+		names[ifID] = is.Name // not the label: the user's own words ("Home WiFi Robin") are theirs
 	}
 	e.mu.Unlock()
 
