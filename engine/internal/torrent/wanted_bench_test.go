@@ -10,7 +10,7 @@ import (
 	"github.com/anacrolix/torrent/storage"
 )
 
-// BenchmarkWanted walks a 10k-file torrent with some files skipped. The client
+// BenchmarkWanted walks a 10k-file torrent with 9k files skipped. The client
 // listens on loopback only and never gets a peer.
 func BenchmarkWanted(b *testing.B) {
 	const files, fileLen, pieceLen = 10000, 1024, 16 << 10
@@ -38,7 +38,10 @@ func BenchmarkWanted(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	skip := []int{3, 500, 9999}
+	var skip []int // most files unticked, as when a few are picked from a big torrent
+	for i := range files - 1000 {
+		skip = append(skip, i)
+	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {

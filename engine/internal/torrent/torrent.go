@@ -630,13 +630,26 @@ func (t *Torrent) ratesLocked(byPath map[string]ifacePeers, every time.Duration)
 	}
 }
 
+// skipSet is skip as a set: a torrent with most files unticked has a skip list
+// nearly as long as its file list, and a list search per file is quadratic.
+func skipSet(skip []int) map[int]struct{} {
+	m := make(map[int]struct{}, len(skip))
+	for _, i := range skip {
+		m[i] = struct{}{}
+	}
+	return m
+}
+
+func has(m map[int]struct{}, i int) bool { _, ok := m[i]; return ok }
+
 // wanted is how much of the files to download is done, and their size.
 func wanted(at *atorrent.Torrent, skip []int) (done, size int64) {
 	if len(skip) == 0 { // no per-file walk: it takes the client lock per file
 		return at.BytesCompleted(), at.Length()
 	}
+	skipped := skipSet(skip)
 	for i, f := range at.Files() {
-		if !slices.Contains(skip, i) {
+		if _, no := skipped[i]; !no {
 			done += f.BytesCompleted()
 			size += f.Length()
 		}
@@ -714,8 +727,9 @@ func choice(all []metainfo.FileInfo, files []bool) (skip []int, size int64, err 
 
 // applySkip tells the swarm which files to fetch.
 func applySkip(at *atorrent.Torrent, skip []int) {
+	skipped := skipSet(skip)
 	for i, f := range at.Files() {
-		if slices.Contains(skip, i) {
+		if _, no := skipped[i]; no {
 			f.SetPriority(atorrent.PiecePriorityNone)
 		} else {
 			f.Download()
@@ -776,12 +790,13 @@ func (t *Torrent) filesLocked() []download.FileSummary {
 		return nil
 	}
 	var out []download.FileSummary
+	skipped := skipSet(t.st.Skip)
 	for i, f := range info.UpvertedFiles() {
 		p := info.BestName()
 		if info.IsDir() {
 			p = strings.Join(f.BestPath(), "/")
 		}
-		fs := download.FileSummary{Path: p, Size: f.Length, Selected: !slices.Contains(t.st.Skip, i)}
+		fs := download.FileSummary{Path: p, Size: f.Length, Selected: !has(skipped, i)}
 		if len(t.lts) > 0 {
 			if files := t.lts[0].at.Files(); i < len(files) {
 				fs.Done = files[i].BytesCompleted()
@@ -908,12 +923,13 @@ func (t *Torrent) Discard(deleteFiles bool) {
 		}
 		return
 	}
+	skipped := skipSet(skip)
 	for i, p := range diskPaths(dir, info) {
 		if p == "" {
 			continue
 		}
 		os.Remove(p + ".part") // a file waits under .part until complete
-		if !slices.Contains(skip, i) {
+		if !has(skipped, i) {
 			os.Remove(p) // a skipped file of that name was never the torrent's
 		}
 		// Folders the torrent's files leave empty go too, up to the save folder.
