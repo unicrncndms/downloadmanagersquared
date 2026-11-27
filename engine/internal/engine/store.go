@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"downloadmanagersquared/engine/internal/atomicfile"
 	"downloadmanagersquared/engine/internal/download"
@@ -79,9 +81,15 @@ func readStates[S interface{ download.State | torrent.State }](dir string) (out 
 		var id struct {
 			ID string `json:"id"`
 		}
-		b, err := os.ReadFile(f)
+		b, err := readCapped(f, maxStateFile)
 		if err != nil || json.Unmarshal(b, &st) != nil || json.Unmarshal(b, &id) != nil || id.ID == "" {
 			log.Printf("unreadable state %s, set aside", f)
+			setAsideWithoutCookies(f, b)
+			broken++
+			continue
+		}
+		if why := unsafeState(b); why != "" {
+			log.Printf("state %s refused, set aside: %s", f, why)
 			setAsideWithoutCookies(f, b)
 			broken++
 			continue
@@ -89,4 +97,58 @@ func readStates[S interface{ download.State | torrent.State }](dir string) (out 
 		out = append(out, st)
 	}
 	return out, broken
+}
+
+// maxStateFile is the most a saved state, settings or recipe file may be: far above
+// what the engine writes, so a planted multi-GB file is not read into memory.
+const maxStateFile = 64 << 20
+
+// readCapped is os.ReadFile, refusing a file over max bytes before it reads it.
+func readCapped(path string, max int64) ([]byte, error) {
+	if fi, err := os.Stat(path); err == nil && fi.Size() > max {
+		return nil, fmt.Errorf("%s is %d bytes, over the %d allowed", filepath.Base(path), fi.Size(), max)
+	}
+	return os.ReadFile(path)
+}
+
+var plainID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// unsafeState says why a saved state, read from a file anyone who can write the data
+// folder could have planted, is not taken: an id or file name that is a path (the
+// state, the .part and the file are all named from them), or a folder that is a place
+// downloads must not go (the same refusal as adding one). "" when it is fine.
+func unsafeState(b []byte) string {
+	var m struct {
+		ID       string `json:"id"`
+		Dir      string `json:"dir"`
+		Filename string `json:"filename"`
+		Name     string `json:"name"`
+		Folder   *struct {
+			Into, Out, MoveOut string
+		} `json:"folder"`
+	}
+	if json.Unmarshal(b, &m) != nil {
+		return ""
+	}
+	if !plainID.MatchString(m.ID) {
+		return "its id is not a plain id"
+	}
+	for _, n := range []string{m.Filename, m.Name} {
+		if strings.ContainsAny(n, `/\:`) || n == ".." {
+			return "its file name is a path"
+		}
+	}
+	dirs := []string{m.Dir}
+	if m.Folder != nil {
+		dirs = append(dirs, m.Folder.Into, m.Folder.Out, m.Folder.MoveOut)
+	}
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		if err := refuseDir(d); err != nil {
+			return err.Error()
+		}
+	}
+	return ""
 }

@@ -264,7 +264,7 @@ func (s *Settings) normalize() {
 	if s.ThresholdBytes <= 0 {
 		s.ThresholdBytes = d.ThresholdBytes
 	}
-	if s.SaveDir == "" {
+	if s.SaveDir == "" || refuseDir(s.SaveDir) != nil { // a planted file can name a device or the Startup folder
 		s.SaveDir = d.SaveDir
 	}
 	s.MaxParallel = min(max(s.MaxParallel, 1), 16)
@@ -341,7 +341,7 @@ func (s *Settings) normalize() {
 // error) is set aside as settings.json.broken and the defaults are used.
 func loadSettings(path string) (s Settings, broken bool) {
 	s = defaultSettings()
-	b, err := os.ReadFile(path)
+	b, err := readCapped(path, maxStateFile)
 	if errors.Is(err, os.ErrNotExist) {
 		s.normalize()
 		return s, false
