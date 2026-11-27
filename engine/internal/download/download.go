@@ -841,7 +841,8 @@ func checkSpace(dir string, need int64) error {
 	if err != nil {
 		return nil
 	}
-	if free < need+diskReserve {
+	// Not need+diskReserve: a size near 2^63 would overflow and pass.
+	if free-diskReserve < need {
 		return &pauseError{msg: fmt.Sprintf("Paused: not enough space on %s (needs %s, plus %s kept free; %s free)", driveName(dir), human(need), human(diskReserve), human(free))}
 	}
 	return nil
