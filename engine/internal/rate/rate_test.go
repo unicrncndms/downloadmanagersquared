@@ -62,3 +62,29 @@ func TestETAMovesOnlyEvery5Seconds(t *testing.T) {
 		t.Fatalf("ETA with nothing left = %v, want -1", s)
 	}
 }
+
+func TestSpeedIsNeverNegativeWhenTheCounterFalls(t *testing.T) {
+	var e EWMA
+	e.Update(100, time.Second)
+	e.Update(200, time.Second)
+	for _, total := range []int64{0, 0, 50} {
+		if v := e.Update(total, time.Second); v < 0 {
+			t.Fatalf("EWMA at %d: %v", total, v)
+		}
+	}
+}
+
+func TestMeterStartsOverWhenTheCounterFalls(t *testing.T) {
+	var m Meter
+	m.Window = time.Minute
+	t0 := time.Unix(0, 0)
+	m.Add(t0, 800)
+	m.Add(t0.Add(time.Second), 0)
+	if r := m.Rate(); r != 0 {
+		t.Fatalf("after the fall: %v", r)
+	}
+	m.Add(t0.Add(2*time.Second), 100)
+	if r := m.Rate(); r != 100 {
+		t.Fatalf("after a new sample: %v", r)
+	}
+}

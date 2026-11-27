@@ -16,6 +16,9 @@ type Meter struct {
 
 // Add records the counter's value at time t.
 func (m *Meter) Add(t time.Time, total int64) {
+	if n := len(m.samples); n > 0 && total < m.samples[n-1].total {
+		m.samples = nil // the counter was set back (a chunk restarted): older samples mean nothing
+	}
 	m.samples = append(m.samples, sample{t, total})
 	cut := 0
 	for cut < len(m.samples)-2 && t.Sub(m.samples[cut+1].at) >= m.Window {
@@ -52,7 +55,7 @@ func (e *EWMA) Update(total int64, dt time.Duration) float64 {
 		e.last, e.init = total, true
 		return 0
 	}
-	inst := float64(total-e.last) / dt.Seconds()
+	inst := max(float64(total-e.last)/dt.Seconds(), 0) // a counter set back is no negative speed
 	e.last = total
 	e.value = 0.3*inst + 0.7*e.value
 	return e.value
