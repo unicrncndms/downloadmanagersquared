@@ -69,36 +69,6 @@ func TestATypedInPortIsKeptAcrossARestartAndGoneWithTheTunnel(t *testing.T) {
 	}
 }
 
-// Before ports were kept with their tunnels, settings.json held them.
-func TestAPortInOldSettingsMovesToItsTunnel(t *testing.T) {
-	dir := t.TempDir()
-	e, err := open(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	clientPriv, clientPub, _ := tunnel.GenerateKey()
-	if err := e.vpn.Import("lo", newVPNServer(t, clientPub).Conf(clientPriv)); err != nil {
-		t.Fatal(err)
-	}
-	e.Shutdown()
-	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"interfaces":{"lo":{"name":"Loopback","forwardedPort":41000},"wifi":{"forwardedPort":42000}}}`), 0o600)
-
-	e, err = open(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer e.Shutdown()
-	if st, _ := e.tunnelStatus("lo"); st.ForwardedPort != 41000 {
-		t.Fatalf("the old port moved as %d, want 41000", st.ForwardedPort)
-	}
-	if _, ok := e.tunnelStatus("wifi"); ok {
-		t.Fatal("a port without a tunnel made one")
-	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "settings.json")); strings.Contains(string(b), "forwardedPort") || !strings.Contains(string(b), "Loopback") {
-		t.Fatalf("settings after the move: %s", b)
-	}
-}
-
 func TestForwardedPortsOutOfRangeOrWithoutATunnelAreRefused(t *testing.T) {
 	e := loopbackEngine(t)
 	if err := setForwarded(e, 41000); err == nil || !strings.Contains(err.Error(), "no imported VPN tunnel") {

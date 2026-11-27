@@ -331,30 +331,6 @@ func (s *Settings) normalize() {
 	}
 }
 
-// legacyForwardedPorts are the ports typed in for imported tunnels that
-// settings.json held before they were kept with the tunnels, by interface ID.
-func legacyForwardedPorts(path string) map[string]int {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	var s struct {
-		Interfaces map[string]struct {
-			ForwardedPort int `json:"forwardedPort"`
-		} `json:"interfaces"`
-	}
-	if json.Unmarshal(b, &s) != nil {
-		return nil
-	}
-	ports := map[string]int{}
-	for id, is := range s.Interfaces {
-		if is.ForwardedPort > 0 && is.ForwardedPort <= 65535 {
-			ports[id] = is.ForwardedPort
-		}
-	}
-	return ports
-}
-
 // loadSettings reads the settings. An unreadable file (any read or parse
 // error) is set aside as settings.json.broken and the defaults are used.
 func loadSettings(path string) (s Settings, broken bool) {

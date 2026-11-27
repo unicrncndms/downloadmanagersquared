@@ -194,7 +194,6 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 	download.SFTP = download.OpenSFTPStore(filepath.Join(dir, "sftp.json"))
 	settings, broken := loadSettings(filepath.Join(dir, "settings.json"))
 	logprivacy.Set(logprivacy.Parse(settings.LogPrivacy))
-	oldPorts := legacyForwardedPorts(filepath.Join(dir, "settings.json")) // gone from the settings at the next save
 	if broken {
 		notify("Settings reset", "Settings couldn't be read and were reset; the old file is settings.json.broken.", nil)
 	}
@@ -275,9 +274,6 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 	}
 	e.loadDownloads()
 	e.loadVPN()
-	for id, port := range oldPorts {
-		e.vpn.AdoptForwardedPort(id, port)
-	}
 	return e, nil
 }
 
