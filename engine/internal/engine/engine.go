@@ -539,7 +539,7 @@ func (e *Engine) noticeVPN(up bool) {
 	switch {
 	case down && !was:
 		log.Printf("VPN disconnected: downloads under VPN only stopped")
-		notify("VPN disconnected", "All downloads stopped: nothing is sent outside the VPN.", nil)
+		notify("VPN disconnected", "Downloads that use only the VPN stopped.", nil)
 	case was && !down:
 		log.Printf("VPN connected again: downloads continue")
 		notify("VPN connected again", "Downloads continue.", nil)

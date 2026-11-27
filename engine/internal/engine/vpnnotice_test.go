@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"downloadmanagersquared/engine/internal/download"
@@ -16,9 +17,9 @@ func TestTheVPNDropIsToldOnceAndTheReturnToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Shutdown()
-	var said []string
+	var said, msgs []string
 	was := notify
-	notify = func(title, _ string, _ func()) { said = append(said, title) }
+	notify = func(title, msg string, _ func()) { said = append(said, title); msgs = append(msgs, msg) }
 	defer func() { notify = was }()
 
 	id, err := e.Add(AddRequest{URL: "https://example.com/big.iso", VPN: "vpn"})
@@ -38,6 +39,9 @@ func TestTheVPNDropIsToldOnceAndTheReturnToo(t *testing.T) {
 	e.noticeVPN(false)
 	if len(said) != 1 || said[0] != "VPN disconnected" || !e.snapshotVPNDown() {
 		t.Fatalf("after the drop: %v, vpnDown %v", said, e.snapshotVPNDown())
+	}
+	if !strings.Contains(msgs[0], "Downloads that use only the VPN stopped") || strings.Contains(msgs[0], "All") {
+		t.Fatalf("the drop says %q: only VPN-only downloads stop", msgs[0])
 	}
 	j.Resume()
 	defer j.Stop(download.StatusPaused)
