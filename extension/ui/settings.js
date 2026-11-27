@@ -729,6 +729,8 @@ loadSftpKeys();
 
 // --- wiring ---
 
+initAccess();
+
 connectUI((m) => {
   renderConn(m);
   renderAbout(m);

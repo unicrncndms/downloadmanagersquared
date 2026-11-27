@@ -86,7 +86,28 @@ function turnOff(name, on, declared) {
   };
 }
 
-return { SWITCHES, closure, declaredOf, available, needs, asRequest, isOn, turnOff };
+// The one line the downloads list shows where a feature that is off would have mattered, or "".
+// access: { names, on } (what is offered, what is on); notice: "lost" once after an update that took the grants away.
+// shortcut: the failure test reads the engine's error text for a login or a page, so a new wording needs it extended.
+function accessHint(access, downloads, notice) {
+  if (!access) return "";
+  const on = (n) => access.on.includes(n);
+  const has = (n) => access.names.includes(n);
+  if (notice === "lost" && has("logins") && !on("logins")) {
+    return "DMS² now asks before using page access: turn on Logged-in downloads / Per-IP links in Settings to keep them.";
+  }
+  const links = (downloads || []).flatMap((d) => Object.values(d.links || {}));
+  if (has("perip") && !on("perip") && links.some((l) => l.label === "Needs Firefox or a Firefox-based browser open")) {
+    return "Some links give each connection its own address. Turn on Per-IP links in Settings to open them in this browser.";
+  }
+  const login = /\b(401|403)\b|log.?in|sign.?in|html|web page/i;
+  if (has("logins") && !on("logins") && (downloads || []).some((d) => d.status === "failed" && login.test(d.error || ""))) {
+    return "A download failed in a way that looks like a site that needs your login. Turn on Logged-in downloads in Settings.";
+  }
+  return "";
+}
+
+return { SWITCHES, closure, declaredOf, available, needs, asRequest, isOn, turnOff, accessHint };
 })();
 
 if (typeof module !== "undefined") module.exports = PermissionSwitches;

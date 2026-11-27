@@ -145,6 +145,62 @@ test("a magnet link from Firefox's handler page is taken without giving it back 
   assert.equal(updated[0][1], 9);
 });
 
+test("after an update that lost the grants the popup is told once; a kept grant, a new install and a later update say nothing", async () => {
+  const notice = (b) => b.shared.local.accessNotice;
+  const lost = load({ granted: NONE });
+  await lost.settle();
+  await Promise.all(lost.fire("runtime.onInstalled", { reason: "update", previousVersion: "1.1.0" }));
+  await lost.settle();
+  assert.equal(notice(lost), "lost");
+  const kept = load();
+  await kept.settle();
+  await Promise.all(kept.fire("runtime.onInstalled", { reason: "update", previousVersion: "1.1.0" }));
+  await kept.settle();
+  assert.equal(notice(kept), "none");
+  const fresh = load({ granted: NONE });
+  await fresh.settle();
+  await Promise.all(fresh.fire("runtime.onInstalled", { reason: "install" }));
+  await fresh.settle();
+  assert.equal(notice(fresh), "none");
+  await Promise.all(lost.fire("runtime.onInstalled", { reason: "update" }));
+  await lost.settle();
+  assert.equal(notice(lost), "lost", "an update after the first doesn't decide again");
+});
+
+test("the page access switches over browser.permissions: turning on asks for the whole set, off gives back only what nothing else needs", async () => {
+  const P = require("../lib/permissions.js");
+  globalThis.PermissionSwitches = P;
+  const { pickHost } = require("../ui/host.js");
+  const m = { manifest_version: 2, version: "1", optional_permissions: ["cookies", "webRequest", "webRequestBlocking", "proxy", "tabs", "webNavigation", "<all_urls>"], browser_specific_settings: { gecko: { data_collection_permissions: { optional: ["websiteActivity", "websiteContent"] } } } };
+  const granted = { permissions: ["downloads"], origins: [] };
+  const asked = [], removed = [];
+  const add = (r) => { for (const k of ["permissions", "origins"]) for (const x of r[k] || []) if (!granted[k].includes(x)) granted[k].push(x); };
+  const browser = {
+    runtime: { getManifest: () => m, sendMessage() {}, connect() {} },
+    permissions: {
+      getAll: async () => JSON.parse(JSON.stringify(granted)),
+      request: async (r) => { asked.push(r); add(r); return true; },
+      remove: async (r) => { removed.push(r); for (const k of ["permissions", "origins"]) granted[k] = granted[k].filter((x) => !(r[k] || []).includes(x)); return true; },
+      onAdded: { addListener() {}, removeListener() {} }, onRemoved: { addListener() {}, removeListener() {} },
+    },
+    storage: { local: { get: async () => ({}), set: async () => {} } },
+  };
+  const host = pickHost({ browser, navigator: {} });
+  let s = await host.pageAccess.set("perip", true);
+  assert.deepEqual(asked[0].origins, ["<all_urls>"]);
+  assert.ok(asked[0].permissions.includes("proxy") && asked[0].permissions.includes("cookies"));
+  assert.deepEqual([...asked[0].data_collection].sort(), ["websiteActivity", "websiteContent"]);
+  assert.deepEqual(s, { names: ["logins", "perip"], on: ["logins", "perip"] });
+  s = await host.pageAccess.set("perip", false);
+  assert.deepEqual(s.on, ["logins"]);
+  assert.deepEqual([...removed[0].permissions].sort(), ["proxy", "tabs", "webNavigation"]);
+  assert.equal(removed[0].origins, undefined, "logins still needs <all_urls>");
+  s = await host.pageAccess.set("logins", false);
+  assert.deepEqual(s.on, []);
+  assert.deepEqual(removed[1].origins, ["<all_urls>"]);
+  delete globalThis.PermissionSwitches;
+});
+
 test("Chromium with Logged-in downloads: headers are read, nothing blocks", async () => {
   const b = load({ chromium: true, granted: { permissions: ["downloads", "cookies", "webRequest"], origins: ["<all_urls>"] } });
   await b.settle();

@@ -170,6 +170,22 @@
           <span class="info" tabindex="0" data-tip="Whatever their size. Separate sites with commas; a site includes its sub-domains. The never list wins."></span></label>
           <input type="text" id="sAlways" placeholder="files.example, mirror.example" autocomplete="off" data-setting></div>
       </div>
+      <div class="group" id="pageAccess">
+        <h3>Page access</h3>
+        <p class="muted">DMS² works with downloads and the context menu as installed. These ask your browser for more only when you turn them on, and give it back when you turn them off.</p>
+        <div class="fields" id="accessSwitches">
+          <div class="setting"><label for="pLogins">Logged-in downloads
+            <span class="info" tabindex="0" data-tip="Lets DMS² send the cookies and Referer your browser sent with a download, and take a download over before the browser starts it. Asks for access to all websites. Without it, a site that needs a login can fail or give a web page, and the browser starts the download first, then DMS² takes it over."></span></label>
+            <span><input type="checkbox" id="pLogins"></span></div>
+          <div class="setting"><label for="pPerip">Per-IP links
+            <span class="info" tabindex="0" data-tip="Lets DMS² open sites that give each connection its own link in this browser, in a container for each connection, and follow which page a download came from. Turning it on also turns on Logged-in downloads. Without it, DMS² opens those pages in Chrome or Edge instead, without your logins, or can't."></span></label>
+            <span><input type="checkbox" id="pPerip"></span></div>
+          <div class="setting"><label for="pMagnet">Catch magnet and ftp links in pages
+            <span class="info" tabindex="0" data-tip="Lets DMS² see clicks on magnet: and ftp: links on any website. Asks for access to all websites. Without it, those links open the program Windows has set for them."></span></label>
+            <span><input type="checkbox" id="pMagnet"></span></div>
+        </div>
+        <p class="muted" id="accessWindow" hidden>These ask your browser for permission, so they are changed in the browser: open Settings from the DMS² toolbar button.</p>
+      </div>
     </section>
 
     <section id="queue" class="panel">
@@ -322,8 +338,10 @@
   <script src="../lib/iface.js"></script>
   <script src="../lib/rpc.js"></script>
   <script src="../lib/provider.js"></script>
+  <script src="../lib/permissions.js"></script>
   <script src="host.js"></script>
   <script src="common.js"></script>
+  <script src="access.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

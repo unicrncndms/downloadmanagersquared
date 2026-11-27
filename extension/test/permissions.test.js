@@ -68,6 +68,23 @@ test("Chromium: <all_urls> stays while the other switch that needs it is on", ()
   assert.deepEqual(b.remove, { permissions: ["scripting"], origins: [], data_collection: [] });
 });
 
+test("the hint: lost grants once, per-IP links that wait, a failure that looks like a login; nothing when the switch is on", () => {
+  const { accessHint } = require("../lib/permissions.js");
+  const off = { names: ["logins", "perip"], on: [] };
+  const all = { names: ["logins", "perip"], on: ["logins", "perip"] };
+  const waiting = [{ id: "1", status: "running", links: { eth: { label: "Needs Firefox or a Firefox-based browser open" } } }];
+  const failed = [{ id: "2", status: "failed", error: "got an HTML page instead of the file", links: {} }];
+  assert.match(accessHint(off, [], "lost"), /Logged-in downloads \/ Per-IP links/);
+  assert.equal(accessHint(off, [], "none"), "");
+  assert.equal(accessHint(all, [], "lost"), "");
+  assert.match(accessHint(off, waiting, ""), /Per-IP links/);
+  assert.equal(accessHint(all, waiting, ""), "");
+  assert.match(accessHint(off, failed, ""), /Logged-in downloads/);
+  assert.equal(accessHint(all, failed, ""), "");
+  assert.equal(accessHint(null, failed, "lost"), "", "the Downloads window has no switches to point at");
+  assert.equal(accessHint({ names: ["logins", "perip"], on: ["logins"] }, waiting, ""), "Some links give each connection its own address. Turn on Per-IP links in Settings to open them in this browser.");
+});
+
 // The shipped manifests against the table.
 const fs = require("fs");
 const path = require("path");

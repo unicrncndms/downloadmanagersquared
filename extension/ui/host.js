@@ -11,6 +11,8 @@
 //   openUrl(url)                     a link that leaves DMS²
 //   updateExtension(pageUrl) → status ask the browser to update the extension (extension only)
 //   forgetRecipe(host)               drop a learned site
+//   pageAccess                       the Settings switches for the optional permissions: state(), set(name, on),
+//                                    watch(fn), notice(), dismissNotice() (extension only: the window can't ask the browser)
 //   startEngine()                    start the engine again after the user quit it (extension only)
 //   version                          this UI's version, compared with the engine's
 //   userAgent                        sent with "Add download"; null leaves it to the engine
@@ -19,6 +21,49 @@
 //                                    which closes behind it: the background keeps draft
 //                                    and the folder picked (extension only)
 //   takeDraft() → draft | null       that draft, once, with dir set if one was picked (extension only)
+
+// Page access: the Settings switches (lib/permissions.js) over browser.permissions. What is on is what the browser
+// has granted, not a stored flag: the user can revoke in the browser's own add-on page.
+function pageAccess(browser) {
+  const P = () => PermissionSwitches;
+  const manifest = () => browser.runtime.getManifest();
+  const state = async () => {
+    const names = P().available(manifest());
+    const granted = await browser.permissions.getAll();
+    const d = P().declaredOf(manifest());
+    return { names, on: names.filter((n) => P().isOn(n, granted, d)) };
+  };
+  return {
+    state,
+    // Turning on asks the browser, which needs a user gesture: call this first thing in the click handler.
+    set(name, on) {
+      const d = P().declaredOf(manifest());
+      if (on) return browser.permissions.request(P().asRequest(P().needs([name], d))).then(state);
+      return state().then(async (s) => {
+        const { off, remove } = P().turnOff(name, s.on, d);
+        // The registered script goes before the permission it needs does.
+        if (off.includes("magnet") && browser.scripting) await browser.scripting.unregisterContentScripts({ ids: ["dms-magnet"] }).catch(() => {});
+        const r = P().asRequest(remove);
+        if (Object.keys(r).length) {
+          await browser.permissions.remove(r).catch(() => {
+            delete r.data_collection; // a browser that doesn't know the data categories still gives the rest back
+            return Object.keys(r).length && browser.permissions.remove(r);
+          });
+        }
+        return state();
+      });
+    },
+    // fn runs when the grant changes, here or in the browser's add-on page.
+    watch(fn) {
+      browser.permissions.onAdded.addListener(fn);
+      browser.permissions.onRemoved.addListener(fn);
+      return () => { browser.permissions.onAdded.removeListener(fn); browser.permissions.onRemoved.removeListener(fn); };
+    },
+    // "lost" once, after an update that took the grants away (set in background/main.js); "done" after it was dismissed.
+    notice: () => browser.storage.local.get("accessNotice").then((s) => s.accessNotice || ""),
+    dismissNotice: () => browser.storage.local.set({ accessNotice: "done" }),
+  };
+}
 
 // In the extension: the background page talks to the engine.
 function extensionHost(browser, navigator) {
@@ -38,6 +83,7 @@ function extensionHost(browser, navigator) {
       return (r && r.status) || "no_update";
     },
     forgetRecipe: (host) => browser.runtime.sendMessage({ type: "forgetRecipe", host }),
+    pageAccess: pageAccess(browser),
     startEngine: () => browser.runtime.sendMessage({ type: "startEngine" }),
     pickFolderKeeping: (start, draft) => browser.runtime.sendMessage({ type: "pickFolderKeeping", start, draft }),
     takeDraft: () => browser.runtime.sendMessage({ type: "takeDraft" }),

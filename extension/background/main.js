@@ -163,8 +163,16 @@ Engine.on("openManager", ({ hash } = {}) => {
 });
 
 // Once, on install: a page that says what DMS² takes over and what its prompts are for.
-browser.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === "install") browser.tabs.create({ url: browser.runtime.getURL("ui/welcome.html") });
+browser.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason === "install") {
+    browser.tabs.create({ url: browser.runtime.getURL("ui/welcome.html") });
+    await browser.storage.local.set({ accessNotice: "none" }); // a new install starts with the switches off, and says nothing
+  } else if (reason === "update" && !(await browser.storage.local.get("accessNotice")).accessNotice) {
+    // The first update to a version with the Settings switches: the old one had every permission at install. Whether
+    // that grant survived isn't documented, so read it: if it is gone, the popup says so once.
+    await Perms.ready;
+    await browser.storage.local.set({ accessNotice: Perms.cookies() ? "none" : "lost" });
+  }
 });
 
 // Every listener is registered now, before anything is awaited.

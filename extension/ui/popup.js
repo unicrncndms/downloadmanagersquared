@@ -727,6 +727,7 @@ function render(m) {
   renderVPN(m);
   syncFolded(m.settings);
   renderUpdate(m);
+  renderAccess(m);
   renderAsks(m, (id) => { showDetail(id); const c = cards.get(id); if (c) c.root.scrollIntoView({ block: "nearest" }); });
   // Connected, yet with an error: what is shown is out of date (see TOO_LONG in background/engine.js).
   $("staleWarn").hidden = !(m.connected && m.error);
