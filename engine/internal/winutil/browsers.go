@@ -36,6 +36,9 @@ func Browsers() []Browser {
 		if seen[key] {
 			return
 		}
+		if !localAbs(exe) { // a registry value can name a UNC share
+			return
+		}
 		if fi, err := os.Stat(exe); err != nil || fi.IsDir() {
 			return
 		}

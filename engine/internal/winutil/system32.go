@@ -16,3 +16,13 @@ func System32Exe(name ...string) string {
 	}
 	return filepath.Join(append([]string{dir}, name...)...)
 }
+
+// explorerExe is Explorer by its absolute path: a bare name is looked up in
+// the folders of PATH.
+func explorerExe() string {
+	dir, err := windows.GetWindowsDirectory()
+	if err != nil {
+		dir = `C:\Windows`
+	}
+	return filepath.Join(dir, "explorer.exe")
+}

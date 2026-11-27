@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -73,7 +74,7 @@ func ShowInFolder(path string) error {
 		_, done := frontOwner(0)
 		defer done()
 		AllowForeground()
-		cmd := exec.Command("explorer.exe")
+		cmd := exec.Command(explorerExe())
 		cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: cmdLine}
 		errc <- cmd.Start()
 		time.Sleep(3 * time.Second) // Explorer takes a moment to show its window; the foreground is ours to give until then
@@ -85,6 +86,9 @@ func ShowInFolder(path string) error {
 // gone (moved or deleted outside DMS²) opens its folder: /select of a missing
 // path opens the Desktop instead.
 func showCmdLine(path string) (string, error) {
+	if strings.Contains(path, `"`) { // it would end the quote and add Explorer arguments
+		return "", errors.New("the path has a quote in it")
+	}
 	if _, err := os.Stat(path); err == nil {
 		return `explorer.exe /select,"` + path + `"`, nil
 	}

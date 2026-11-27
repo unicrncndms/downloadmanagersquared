@@ -26,7 +26,7 @@ const (
 func browserLaunch(exe string) launch {
 	lower := strings.ToLower(exe)
 	switch {
-	case exe == "":
+	case !localAbs(exe): // empty, relative, UNC or a leading dash: never started by path
 		return launchDefault
 	case strings.HasSuffix(filepath.Dir(lower), `\microsoft\windowsapps`):
 		return launchExe
@@ -36,9 +36,29 @@ func browserLaunch(exe string) launch {
 	return launchExe
 }
 
+// localAbs is whether p is a drive-letter absolute path (C:\...), not a UNC,
+// device or relative one and not an option.
+func localAbs(p string) bool {
+	return len(p) >= 3 && p[1] == ':' && p[2] == '\\' && (p[0]|0x20) >= 'a' && (p[0]|0x20) <= 'z'
+}
+
+// pageURL is whether url is one a browser is started with: a web address or
+// one of the browser's own pages, never an option such as --renderer-cmd-prefix.
+func pageURL(url string) bool {
+	for _, p := range []string{"https://", "http://", "about:", "chrome://"} {
+		if strings.HasPrefix(url, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // OpenBrowser opens url ("" just starts the browser) in the browser at exe:
 // by its path, else with the default browser, else Firefox from its App Paths entry.
 func OpenBrowser(exe, url string) error {
+	if url != "" && !pageURL(url) {
+		return errors.New("not a web address: " + url)
+	}
 	if browserLaunch(exe) == launchExe {
 		cmd := exec.Command(exe)
 		if url != "" {

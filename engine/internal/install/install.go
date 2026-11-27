@@ -201,6 +201,11 @@ func (l Layout) PutFiles(src string) error {
 	if err := os.MkdirAll(l.Dir, 0o755); err != nil {
 		return err
 	}
+	// As administrator this must not write through a junction or symlink that
+	// another program put in place of the folder.
+	if fi, err := os.Lstat(l.Dir); err != nil || fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		return fmt.Errorf("%s is a link to another folder; install into the folder itself", l.Dir)
+	}
 	inPlace := strings.EqualFold(filepath.Clean(src), filepath.Clean(l.Dir)) // installing where it was extracted
 	// What an earlier update moved aside, now that nothing runs it.
 	if old, _ := filepath.Glob(filepath.Join(l.Dir, "*.old-*")); len(old) > 0 {

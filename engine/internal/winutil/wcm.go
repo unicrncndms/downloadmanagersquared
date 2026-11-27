@@ -34,11 +34,14 @@ const keepAllCommand = `-NoProfile -NonInteractive -Command "New-Item -Force 'HK
 	`New-ItemProperty 'HKLM:\` + wcmKey + `' -Name ` + wcmValue + ` -PropertyType DWord -Value 0 -Force | Out-Null; ` +
 	`Restart-Service WcmSvc -Force"`
 
+// runElevated is a seam for KeepAllConnections's test.
+var runElevated = RunElevated
+
 // KeepAllConnections makes Windows keep every connection up at once, as
 // administrator: Windows asks first (ErrElevationDeclined when the user says no).
 func KeepAllConnections() error {
 	exe := System32Exe(`WindowsPowerShell\v1.0`, "powershell.exe")
-	code, err := RunElevated(exe, keepAllCommand, true)
+	code, err := runElevated(exe, keepAllCommand, true)
 	if err != nil {
 		return err
 	}
