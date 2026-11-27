@@ -120,10 +120,10 @@ func pageURL(view string) string {
 	switch {
 	case view == "":
 		return origin + "ui/popup.html?window" // ?window: the popup doesn't close itself
-	case view == Settings:
-		return origin + "ui/settings.html"
+	case strings.HasPrefix(view, "#"):
+		return origin + "ui/settings.html" + view
 	}
-	return origin + "ui/settings.html" + view
+	return origin + "ui/settings.html" // not a hash (a client asked): no path or query of its own
 }
 
 // run is the window's thread: it creates the window, then runs its message
@@ -293,7 +293,7 @@ func (v *view) fromPage(msg string) {
 		openOutside(m.OpenURL)
 	}
 	if m.Log != "" {
-		log.Printf("window page: %.2000s", m.Log)
+		log.Printf("window page: %.2000q", m.Log) // quoted: a line break in it must not start a log line
 	}
 }
 
@@ -323,15 +323,8 @@ func (v *view) serve(req *edge.ICoreWebView2WebResourceRequest, args *edge.ICore
 	if err != nil || !strings.HasPrefix(uri, origin) {
 		return
 	}
-	name := strings.TrimPrefix(uri, origin)
-	if i := strings.IndexAny(name, "?#"); i >= 0 {
-		name = name[:i]
-	}
+	name, body, err := readPage(v.pages, uri)
 	env := v.chromium.Environment()
-	var body []byte
-	if v.pages != nil && fs.ValidPath(name) {
-		body, err = fs.ReadFile(v.pages, name)
-	}
 	var resp *edge.ICoreWebView2WebResourceResponse
 	if body == nil || err != nil {
 		resp, err = env.CreateWebResourceResponse(nil, 404, "Not Found", "")
@@ -341,6 +334,19 @@ func (v *view) serve(req *edge.ICoreWebView2WebResourceRequest, args *edge.ICore
 	if err == nil {
 		args.PutResponse(resp)
 	}
+}
+
+// readPage is the carried page a request for uri (under origin) asks for:
+// nil body for a name outside pages (a path up out of them, a missing file).
+func readPage(pages fs.FS, uri string) (name string, body []byte, err error) {
+	name = strings.TrimPrefix(uri, origin)
+	if i := strings.IndexAny(name, "?#"); i >= 0 {
+		name = name[:i]
+	}
+	if pages != nil && fs.ValidPath(name) {
+		body, err = fs.ReadFile(pages, name)
+	}
+	return name, body, err
 }
 
 // csp lets a page run only its own scripts and talk to nothing: the pages need
@@ -388,11 +394,14 @@ func openOutside(uri string) {
 		return
 	}
 	go func() {
-		if err := winutil.ShellOpen(u.String()); err != nil {
-			log.Printf("opening %s: %v", u.Redacted(), err)
+		if err := shellOpen(u.String()); err != nil {
+			// Host only: a link's user name and query are the user's own.
+			log.Printf("opening %s://%s: %v", u.Scheme, u.Host, err)
 		}
 	}()
 }
+
+var shellOpen = winutil.ShellOpen // a var for tests
 
 // dispatch runs f on the window's thread.
 func (v *view) dispatch(f func()) {
