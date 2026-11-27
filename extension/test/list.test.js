@@ -269,6 +269,13 @@ test("a click shows at once: what a request will leave of the engine's state", (
   assert.equal(of(predict(state, "pauseAll")), "run:paused q1:paused q2:paused p:paused done:completed");
   assert.equal(of(predict(state, "resumeAll")), "run:running q1:queued q2:queued p:queued done:completed");
   assert.equal(of(predict(state, "removeMany", { ids: ["run", "p", "nope"] })), "q1:queued q2:queued done:completed");
+  { // thousands of rows: must not scan the ids once per row
+    const big = { ...state, downloads: Array.from({ length: 20000 }, (_, i) => ({ id: "d" + i, status: "queued" })) };
+    const t0 = performance.now();
+    const left = predict(big, "removeMany", { ids: big.downloads.slice(0, 19990).map((d) => d.id) });
+    assert.equal(left.downloads.length, 10);
+    assert.ok(performance.now() - t0 < 500);
+  }
   assert.equal(of(predict(state, "remove", { id: "q1" })), "run:running q2:queued p:paused done:completed");
   assert.equal(predict(state, "setLimit", { id: "run", limit: 2e6 }).downloads[0].limit, 2e6);
 
