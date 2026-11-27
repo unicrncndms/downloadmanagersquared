@@ -40,12 +40,17 @@ func (e *Engine) checkUpdate(now time.Time) {
 		e.mu.Unlock()
 		return
 	}
+	client := e.updateClientLocked()
+	if client == nil { // VPN only and no tunnel up: asked again on a later tick
+		e.mu.Unlock()
+		return
+	}
 	e.updChecking = true
 	e.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		v, url, err := update.Fetch(ctx, &http.Client{Timeout: 30 * time.Second}, updateAPI())
+		v, url, err := update.Fetch(ctx, client, updateAPI())
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		e.updChecking = false
@@ -59,6 +64,16 @@ func (e *Engine) checkUpdate(now time.Time) {
 			log.Printf("saving the update check: %v", err)
 		}
 	}()
+}
+
+// updateClientLocked is the client for the GitHub calls: the main path of the
+// VPN mode HTTP downloads get, so the tunnel under VPN only. Nil when no path
+// is up. Called with e.mu held.
+func (e *Engine) updateClientLocked() *http.Client {
+	if ps := e.pathsLocked(e.settings.VPNHTTP); len(ps) > 0 {
+		return ps[0].Client
+	}
+	return nil
 }
 
 // updateViewLocked is the notice for the state, or nil when this engine is
@@ -84,11 +99,16 @@ func (e *Engine) checkUpdateNow() (*UpdateView, error) {
 		e.mu.Unlock()
 		return nil, userErr("A check is already running. Try again in a moment.")
 	}
+	client := e.updateClientLocked()
+	if client == nil {
+		e.mu.Unlock()
+		return nil, userErr("No connection to look for an update through.")
+	}
 	e.updChecking = true
 	e.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	v, url, err := update.Fetch(ctx, &http.Client{Timeout: 30 * time.Second}, updateAPI())
+	v, url, err := update.Fetch(ctx, client, updateAPI())
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.updChecking = false
@@ -137,7 +157,12 @@ func (e *Engine) installUpdate() error {
 func (e *Engine) downloadAndStart() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	client := &http.Client{}
+	e.mu.Lock()
+	client := e.updateClientLocked()
+	e.mu.Unlock()
+	if client == nil {
+		return userErr("No connection to find the update through.")
+	}
 	l, err := update.FetchLatest(ctx, client, updateAPI())
 	if err != nil {
 		return userErr("Could not reach GitHub to find the update.")

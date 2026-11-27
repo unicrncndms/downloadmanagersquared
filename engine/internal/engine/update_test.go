@@ -6,7 +6,64 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"downloadmanagersquared/engine/internal/paths"
+	"downloadmanagersquared/engine/internal/tunnel"
 )
+
+// withLoopback gives e the loopback as its only connection.
+func withLoopback(e *Engine) {
+	e.mu.Lock()
+	e.refreshInterfacesLocked(loopbackIfaces())
+	e.mu.Unlock()
+}
+
+// The update check and install take the main path of the HTTP VPN mode, as
+// downloads do: the interface's client when the mode is off, the tunnel's under
+// VPN only, and no request at all while no tunnel is up.
+func TestUpdateCheckUsesTheMainPathsClient(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		w.Write([]byte(`{"tag_name":"v0.9.0"}`))
+	}))
+	defer srv.Close()
+	oldAPI, oldVersion := updateAPI, Version
+	updateAPI = func() string { return srv.URL }
+	Version = "0.8.0"
+	defer func() { updateAPI, Version = oldAPI, oldVersion }()
+
+	e := loopbackEngine(t)
+	e.mu.Lock()
+	e.settings.VPNHTTP = paths.Off
+	e.mu.Unlock()
+	want := e.Paths(paths.Off)
+	e.mu.Lock()
+	got := e.updateClientLocked()
+	e.mu.Unlock()
+	if len(want) == 0 || got != want[0].Client {
+		t.Fatalf("off: the check's client is not the main path's (%d paths)", len(want))
+	}
+
+	e.mu.Lock()
+	e.settings.VPNHTTP = paths.VPNOnly
+	e.mu.Unlock()
+	e.checkUpdate(time.Now())
+	if asked.Load() != 0 || e.updChecking {
+		t.Fatalf("VPN only without a tunnel: asked %d times", asked.Load())
+	}
+
+	clientPriv, clientPub, _ := tunnel.GenerateKey()
+	importConf(t, e, newVPNServer(t, clientPub), clientPriv)
+	waitTunnelUp(t, e)
+	tun := e.Paths(paths.VPNOnly)
+	e.mu.Lock()
+	got = e.updateClientLocked()
+	e.mu.Unlock()
+	if len(tun) == 0 || tun[0].ID != paths.Tunnel("lo") || got != tun[0].Client {
+		t.Fatalf("VPN only: the check's client is not the tunnel's")
+	}
+}
 
 // A release engine asks GitHub once a day and shows a newer release in its
 // state; a restart keeps the answer without asking again.
@@ -28,6 +85,7 @@ func TestUpdateNoticeOncePerDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	withLoopback(e) // the check goes through a connection, so there must be one
 	now := time.Now()
 	waitChecked := func() {
 		t.Helper()
@@ -60,6 +118,7 @@ func TestUpdateNoticeOncePerDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e2.Shutdown()
+	withLoopback(e2)
 	e2.checkUpdate(now.Add(2 * time.Hour))
 	e2.updateSnapshot(time.Second)
 	if u := e2.Snapshot().Update; u == nil || u.Version != "0.9.0" || asked.Load() != 1 {

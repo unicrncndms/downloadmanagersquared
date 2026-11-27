@@ -21,6 +21,7 @@ func TestCheckUpdateNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Shutdown()
+	withLoopback(e) // the check goes through a connection, so there must be one
 	Version = "dev"
 	if _, err := e.checkUpdateNow(); err == nil {
 		t.Fatal("a development build checked")
