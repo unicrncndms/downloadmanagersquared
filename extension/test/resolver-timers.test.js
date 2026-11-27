@@ -28,6 +28,26 @@ test("a replay that made no click keeps the recipe's download wait, and a far de
   assert.ok(t.at - b.clock.now <= 2 ** 31 - 1, "the delay was not clamped to the browser's limit");
 });
 
+test("a slow page after a click that worked does not run out that step's budget", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  b.Resolver.recipes["site.test"] = { steps: [{ tag: "a", text: "Next", wait: 0 }, { tag: "a", text: "Go", wait: 0 }], downloadWait: 0 };
+  b.Engine.emit("resolve", { id: "d1", iface: "eth", ifaceName: "Ethernet", pageUrl: PAGE });
+  await b.settle();
+  b.Resolver.recipes["site.test"] = { steps: [{ tag: "a", text: "Next", wait: 0 }, { tag: "a", text: "Go", wait: 0 }], downloadWait: 0 }; // the fake engine's list replaced it
+  const job = b.Resolver.jobs.get("d1|eth");
+  assert.equal(job.mode, "replay");
+  const tab = { id: job.tabId, url: PAGE };
+  b.fire("tabs.onUpdated", job.tabId, { status: "complete" }, tab);
+  await b.settle();
+  const from = { tab };
+  b.Resolver.onContentMessage({ resolver: true, type: "clicked", index: 0 }, from);
+  b.Resolver.onContentMessage({ resolver: true, type: "effect", kind: "navigation", index: 0 }, from);
+  await b.advance(60000);
+  assert.equal(job.mode, "replay", "the finished step's budget sent the user to the record bar");
+});
+
 test("a file a POST returns in a resolver's tab is left to the browser, not made a link", async () => {
   const b = load();
   await b.settle();

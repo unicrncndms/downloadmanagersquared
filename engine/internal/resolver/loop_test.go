@@ -553,6 +553,25 @@ func TestAWaitingJobStartsWhenTheRecordingMovedToAnotherHost(t *testing.T) {
 	}
 }
 
+// A click that worked ends its step's budget: a slow next page is not a step
+// that failed.
+func TestASlowPageAfterAWorkingClickDoesNotRunOutTheStepsBudget(t *testing.T) {
+	g := newRig(t)
+	recipeFor(g, "host.example", 0, 0)
+	g.r.Request(req("d1", "wifi", "https://host.example/f"))
+	g.load("tab1", "ctx1", "https://host.example/f")
+	g.msg("tab1", map[string]any{"type": "clicked", "index": 0})
+	g.msg("tab1", map[string]any{"type": "effect", "kind": "navigation", "index": 0})
+	g.advance(budget(0) + 5*time.Second) // past step 0's budget, the new page not loaded yet
+	g.r.mu.Lock()
+	j := g.r.jobs[0]
+	mode, minimized := j.mode, j.minimized
+	g.r.mu.Unlock()
+	if mode != "replay" || !minimized {
+		t.Fatalf("mode %s, minimized %v: the finished step's budget ran out", mode, minimized)
+	}
+}
+
 // A cancelled download's jobs close their windows without a word, and a job
 // waiting on the same host takes the place.
 func TestCancelEndsADownloadsJobsQuietly(t *testing.T) {

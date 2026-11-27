@@ -269,7 +269,7 @@ const Resolver = {
 
   // A step's budget ran out: once more if the window was minimized, then ask for help.
   async budgetOut(job, index, ms, why) {
-    if (job.done || job.mode !== "replay") return;
+    if (job.done || job.mode !== "replay" || (index < this.steps(job).length && job.step !== index)) return;
     if (await this.secondChance(job, index)) {
       this.setTimer(job, "budget", ms, "budgetOut", index, ms, why);
       if (index < this.steps(job).length) this.sendStep(job);
@@ -435,6 +435,9 @@ const Resolver = {
     job.measured.steps[c.index] = c.at - c.mark;
     job.mark = c.at;
     job.step = c.index + 1;
+    // The step worked: its budget must not run on while the next page loads.
+    this.clearTimer(job, "budget");
+    job.budgetFor = -1;
     if (kind !== "navigation" && !job.loading) this.sendStep(job);
   },
 

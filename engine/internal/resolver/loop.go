@@ -455,7 +455,7 @@ func (r *Resolver) secondChance(j *job, index int) bool {
 }
 
 func (r *Resolver) budgetOut(j *job, index int, d time.Duration, why string) {
-	if j.done || j.mode != "replay" {
+	if j.done || j.mode != "replay" || (index < len(r.steps(j)) && j.step != index) {
 		return
 	}
 	if r.secondChance(j, index) {
@@ -732,6 +732,9 @@ func (r *Resolver) clickEffect(j *job, kind string) {
 	j.measured[c.index] = c.at.Sub(c.mark).Milliseconds()
 	j.mark = c.at
 	j.step = c.index + 1
+	// The step worked: its budget must not run on while the next page loads.
+	r.clearTimer(j, "budget")
+	j.budgetFor = -1
 	if kind != "navigation" && !j.loading {
 		r.sendStep(j)
 	}
