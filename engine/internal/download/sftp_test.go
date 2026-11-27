@@ -23,7 +23,8 @@ type fakeSSH struct {
 	dir         string
 	password    string
 	clientKey   ssh.PublicKey
-	maxSessions int // 0: no limit
+	maxSessions int            // 0: no limit
+	handlers    *sftp.Handlers // set: a request server with these instead of the folder
 
 	mu     sync.Mutex
 	auths  int // login attempts that reached the server
@@ -121,6 +122,12 @@ func (f *fakeSSH) serve(c net.Conn, cfg *ssh.ServerConfig) {
 				ok := r.Type == "subsystem" && len(r.Payload) > 4 && string(r.Payload[4:]) == "sftp"
 				r.Reply(ok, nil)
 				if ok {
+					if f.handlers != nil {
+						rs := sftp.NewRequestServer(ch, *f.handlers)
+						rs.Serve()
+						rs.Close()
+						return
+					}
 					srv, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(f.dir))
 					if err == nil {
 						srv.Serve()

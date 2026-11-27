@@ -33,6 +33,7 @@ type fakeFTP struct {
 	requireReuse bool          // a data connection must resume the control connection's TLS session
 	noRest       bool          // REST is refused
 	noEPSV       bool          // only PASV, which names an address nobody should connect to
+	refuseProt   bool          // PROT P is answered 534
 	maxLogins    int           // 0: no limit
 	delay        time.Duration // pause per 64 KiB sent
 	dropAt       int64         // the first RETR breaks after this many bytes
@@ -139,6 +140,10 @@ func (f *fakeFTP) session(raw net.Conn) {
 			f.mu.Unlock()
 			say("230 welcome")
 		case "PBSZ", "PROT", "TYPE":
+			if f.refuseProt && strings.EqualFold(cmd, "PROT") {
+				say("534 no protection")
+				continue
+			}
 			say("200 ok")
 		case "SIZE":
 			f.mu.Lock()
