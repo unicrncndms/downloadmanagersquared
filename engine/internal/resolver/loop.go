@@ -109,6 +109,7 @@ type job struct {
 	retried            map[int]bool
 	activity           time.Time
 	startURL, lastURL  string
+	oldHost            string // the host before correctPage moved the job: its waiting jobs start too
 }
 
 type clicked struct {
@@ -854,6 +855,7 @@ func (r *Resolver) endLearn(j *job) {
 // this download and its connections still waiting.
 func (r *Resolver) correctPage(j *job) {
 	page := j.startURL
+	j.oldHost = j.host
 	j.pageURL, j.host = page, hostOf(page)
 	if r.Hooks.SetPageURL != nil {
 		id := j.id
@@ -917,7 +919,7 @@ func (r *Resolver) cleanup(j *job) {
 		}
 	}
 	for _, o := range slices.Clone(r.jobs) {
-		if o.mode == "waiting" && o.host == j.host && slices.Contains(r.jobs, o) {
+		if o.mode == "waiting" && (o.host == j.host || o.host == j.oldHost) && slices.Contains(r.jobs, o) {
 			r.startOrQueue(o)
 		}
 	}

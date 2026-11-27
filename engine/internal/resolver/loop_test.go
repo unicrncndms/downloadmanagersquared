@@ -534,6 +534,25 @@ func TestAtMostTwoWindowsPerHostTheRestWait(t *testing.T) {
 	}
 }
 
+// d1 records and its first click is on another host: the recipe is for that
+// host, and d2, which waited for d1 on the old host, must still start.
+func TestAWaitingJobStartsWhenTheRecordingMovedToAnotherHost(t *testing.T) {
+	g := newRig(t)
+	g.r.Request(req("d1", "a", "https://host.example/f"))
+	g.r.Request(req("d2", "b", "https://host.example/g"))
+	if n := g.count("Target.createTarget"); n != 1 {
+		t.Fatalf("%d windows, want 1: d2 waits", n)
+	}
+	g.said()
+	g.load("tab1", "ctx1", "https://files.example/page")
+	g.msg("tab1", map[string]any{"type": "recorded", "step": map[string]any{"tag": "a", "id": "go"}})
+	g.ev.Caught("tab1", Catch{URL: "https://cdn/f"})
+	g.sync()
+	if n := g.count("Target.createTarget"); n != 2 {
+		t.Fatalf("%d windows, want d2's started", n)
+	}
+}
+
 // A cancelled download's jobs close their windows without a word, and a job
 // waiting on the same host takes the place.
 func TestCancelEndsADownloadsJobsQuietly(t *testing.T) {
