@@ -566,6 +566,9 @@ func decodeName(b []byte, utf bool) string {
 	return string(s)
 }
 
+// maxTotal is the most an archive may say it unpacks to.
+const maxTotal = 1 << 60
+
 var errNoName = &Unsupported{Reason: "A file in it has no name"}
 
 // check cleans the names and finds the root, turning down archives whose
@@ -610,7 +613,8 @@ func (a *Archive) check() error {
 		if changed {
 			a.Renamed = append(a.Renamed, Rename{From: e.Stored, To: e.Name})
 		}
-		if e.Size < 0 || a.Total > math.MaxInt64-e.Size {
+		// 1 EiB: more than any drive holds, and far from wrapping when the room check adds to it.
+		if e.Size < 0 || a.Total > maxTotal-e.Size {
 			return unsupported("Its files add up to more than any drive holds")
 		}
 		a.Total += e.Size
