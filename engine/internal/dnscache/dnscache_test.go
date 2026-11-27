@@ -3,6 +3,7 @@ package dnscache
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -78,5 +79,22 @@ func TestConnectionsThatAskTogetherShareOneLookup(t *testing.T) {
 	wg.Wait()
 	if n.Load() != 1 {
 		t.Fatalf("%d lookups for 8 callers", n.Load())
+	}
+}
+
+func TestExpiredAnswersAreDropped(t *testing.T) {
+	now := time.Now()
+	c := &Cache{Now: func() time.Time { return now }}
+	for i := range 300 {
+		c.Lookup(t.Context(), fmt.Sprint("old", i), answer("192.0.2.1"))
+	}
+	now = now.Add(TTL + time.Second)
+	for i := range 1000 {
+		c.Lookup(t.Context(), fmt.Sprint("new", i), answer("192.0.2.1"))
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.hits["old0"]; ok || len(c.hits) >= 1300 {
+		t.Fatalf("%d answers kept, the expired ones are not dropped", len(c.hits))
 	}
 }

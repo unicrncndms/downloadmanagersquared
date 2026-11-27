@@ -17,9 +17,10 @@ const TTL = 45 * time.Second
 type Cache struct {
 	Now func() time.Time
 
-	mu     sync.Mutex
-	hits   map[string]*entry
-	rotate uint
+	mu      sync.Mutex
+	hits    map[string]*entry
+	rotate  uint
+	sweepAt int // len(hits) from which a new key first drops the expired answers
 }
 
 type entry struct {
@@ -41,6 +42,9 @@ func (c *Cache) Lookup(ctx context.Context, key string, look func(context.Contex
 		e := c.hits[key]
 		switch {
 		case e == nil || (e.done == nil && c.now().Sub(e.at) > TTL):
+			if len(c.hits) >= c.sweepAt {
+				c.sweep()
+			}
 			e = &entry{done: make(chan struct{})}
 			c.hits[key] = e
 			c.mu.Unlock()
@@ -71,6 +75,18 @@ func (c *Cache) Lookup(ctx context.Context, key string, look func(context.Contex
 		c.mu.Unlock()
 		return c.answer(e)
 	}
+}
+
+// sweep drops the expired answers, so hosts never looked up again do not stay
+// in memory. The next sweep comes once the map has doubled again.
+func (c *Cache) sweep() {
+	now := c.now()
+	for k, e := range c.hits {
+		if e.done == nil && now.Sub(e.at) > TTL {
+			delete(c.hits, k)
+		}
+	}
+	c.sweepAt = max(256, 2*len(c.hits))
 }
 
 // answer is a copy of e's addresses, rotated by one more than the last answer.
