@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -555,5 +556,19 @@ func TestOverlappingMissingRangesStillCount(t *testing.T) {
 	r := extract(t, extractor(t, a, d.f, t.TempDir()), missing)
 	if len(r.Done)+len(r.Failed) != 0 {
 		t.Fatalf("extracted an Entry with missing bytes: done %v, failed %v", r.Done, r.Failed)
+	}
+}
+
+func TestOnDiskToFindsTheNextMissingByte(t *testing.T) {
+	m := []Range{{10, 20}}
+	for _, c := range []struct{ at, want int64 }{
+		{5, 10},
+		{12, 12},
+		{20, math.MaxInt64},
+		{25, math.MaxInt64},
+	} {
+		if got := onDiskTo(m, c.at); got != c.want {
+			t.Fatalf("onDiskTo(%d) = %d, want %d", c.at, got, c.want)
+		}
 	}
 }
