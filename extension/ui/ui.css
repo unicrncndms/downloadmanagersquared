@@ -6,6 +6,7 @@
   --text: #16181d;
   --muted: #646b78;
   --line0: #e2e5ea;
+  --field0: #7d8492; /* a control's edge: 3.76:1 on --panel0 (WCAG 1.4.11 asks 3:1), where --line is for cards */
   --accent: #1d4ed8;
   --accent-soft: #e6eefe;
   --on-accent: #ffffff; /* text on --accent */
@@ -34,6 +35,7 @@
     --text: #e8eaee;
     --muted: #9aa1ad;
     --line0: #2c3038;
+    --field0: #737b89; /* 3.83:1 on --panel0 */
     --accent: #5b8cff;
     --accent-soft: #1f2a44;
     --on-accent: #0b1020;
@@ -52,6 +54,7 @@
   --text: #e8eaee;
   --muted: #9aa1ad;
   --line0: #2c3038;
+  --field0: #737b89;
   --accent: #5b8cff;
   --accent-soft: #1f2a44;
   --on-accent: #0b1020;
@@ -67,7 +70,7 @@
    --tint, set by common.js: the setting over 40) each takes some of the accent, so the page,
    its panels and its lines belong to the colour chosen (lib/accent.js reads the accent
    against the tinted panel: PANEL_TINT there is the 4% here at --tint 1). */
-:root { --bg: var(--bg0); --panel: var(--panel0); --line: var(--line0); --bar: var(--bar0); }
+:root { --bg: var(--bg0); --panel: var(--panel0); --line: var(--line0); --field: var(--field0); --bar: var(--bar0); }
 :root[data-tint] {
   --bg: color-mix(in srgb, var(--accent) calc(var(--tint) * 7%), var(--bg0));
   --panel: color-mix(in srgb, var(--accent) calc(var(--tint) * 4%), var(--panel0));
@@ -102,7 +105,7 @@ button {
 @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes pop { from { opacity: 0; transform: scale(.96); } }
 input, select, textarea { transition: border-color var(--t) var(--ease); }
-input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--field)); }
 button:active:not(:disabled) { transform: scale(.96); }
 button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 button.primary:hover { background: var(--accent); filter: brightness(1.12); }
@@ -118,7 +121,7 @@ button.danger:hover { background: color-mix(in srgb, var(--bad) 12%, transparent
 button.small { padding: 2px 8px; font-size: 12px; min-height: 24px; }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); }
 input[type=text], input[type=password], input[type=number], input[type=url], select, textarea {
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   background: var(--panel);
   border-radius: var(--r);
   padding: 5px 8px;

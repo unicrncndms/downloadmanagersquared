@@ -17,7 +17,7 @@ header > * { align-self: center; justify-self: start; }
 .side a svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .side a:hover { color: var(--text); background: var(--panel); }
 .side a[aria-current] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
-#find { width: 100%; height: var(--tile); padding: 0 10px; font-size: 12px; border: 1px solid var(--line);
+#find { width: 100%; height: var(--tile); padding: 0 10px; font-size: 12px; border: 1px solid var(--field);
   border-radius: var(--r); background: var(--panel); }
 /* Too narrow for a side bar: the search, then the sections in one line that scrolls sideways. */
 @media (max-width: 760px) {
