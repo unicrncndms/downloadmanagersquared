@@ -204,7 +204,8 @@ func TestExePrefersChromeThenEdge(t *testing.T) {
 
 // The browser's own background traffic is switched off: it would leave outside every line.
 func TestFlagsSwitchOffTheBrowsersOwnNetworking(t *testing.T) {
-	for _, want := range []string{"--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-breakpad"} {
+	for _, want := range []string{"--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-breakpad",
+		"--disable-sync", "--disable-default-apps", "--disable-client-side-phishing-detection", "--metrics-recording-only", "--no-pings"} {
 		found := false
 		for _, f := range flags {
 			found = found || f == want

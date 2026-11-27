@@ -42,6 +42,7 @@ var flags = []string{
 	"--disable-component-update",
 	"--disable-domain-reliability",
 	"--disable-breakpad",
+	"--disable-default-apps",
 	"--disable-client-side-phishing-detection",
 	"--metrics-recording-only",
 	"--no-pings",

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -234,6 +235,24 @@ type Cookie struct {
 	Secure   bool    `json:"secure,omitempty"`
 	HTTPOnly bool    `json:"httpOnly,omitempty"`
 	Expires  float64 `json:"expires,omitempty"` // seconds since 1970; 0: a session cookie
+}
+
+// cookiesFor keeps the cookies a page at host would send: the host's own and
+// its parents' below the top level (a ".com" cookie would go to every site).
+func cookiesFor(host string, cookies []Cookie) []Cookie {
+	var out []Cookie
+	for _, c := range cookies {
+		dom := strings.ToLower(strings.TrimPrefix(c.Domain, "."))
+		if dom == "" {
+			if u, err := url.Parse(c.URL); err == nil {
+				dom = strings.ToLower(u.Hostname())
+			}
+		}
+		if dom != "" && (dom == host || strings.Contains(dom, ".") && strings.HasSuffix(host, "."+dom)) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // SetCookies puts cookies into a context, e.g. the user's login for the landing page.

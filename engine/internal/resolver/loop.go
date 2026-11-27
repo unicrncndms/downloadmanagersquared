@@ -380,6 +380,12 @@ func (r *Resolver) screen() Bounds {
 }
 
 func (r *Resolver) launch(j *job, mode string) {
+	// Only a web page: a file:, javascript: or chrome: address from a hostile
+	// message would otherwise open in the engine's own browser.
+	if !isWebPage(j.pageURL) {
+		r.fail(j, "the page is not a web address")
+		return
+	}
 	if j.socksPort <= 0 {
 		r.fail(j, "the connection has no proxy to resolve through")
 		return
@@ -399,7 +405,7 @@ func (r *Resolver) launch(j *job, mode string) {
 	j.measured, j.budgetFor = map[int]int64{}, -1
 	visible := mode == "record"
 	// The page opens with the user's login for its site, not as a stranger.
-	d.SetCookies(ctx, j.cookies)
+	d.SetCookies(ctx, cookiesFor(j.host, j.cookies))
 	tab, err := d.Open(ctx, j.pageURL, visible)
 	if err != nil {
 		r.fail(j, "could not open the page: "+err.Error())
@@ -777,6 +783,10 @@ func (r *Resolver) onCaught(tab string, c Catch) {
 	if j == nil {
 		return
 	}
+	if !isWebPage(c.URL) {
+		r.fail(j, "the site's link is not a web address")
+		return
+	}
 	cookie := c.Cookie
 	if cookie == "" && r.d != nil {
 		cookie = r.d.CookieHeader(tab, c.URL)
@@ -959,6 +969,9 @@ func (r *Resolver) onClosed(tab string) {
 
 // onMessage: what the page script reports (resolver-messages.js).
 func (r *Resolver) onMessage(tab, payload string) {
+	if len(payload) > maxMessage {
+		return
+	}
 	var m struct {
 		Resolver bool   `json:"resolver"`
 		Type     string `json:"type"`
@@ -1031,6 +1044,9 @@ func (r *Resolver) onMessage(tab, payload string) {
 			}
 		}
 		st := m.Step
+		if len(j.recorded) >= maxSteps || !st.fits() {
+			return
+		}
 		st.Wait = now.Sub(j.mark).Milliseconds()
 		j.recorded = append(j.recorded, st)
 		j.mark, j.lastClick = now, now

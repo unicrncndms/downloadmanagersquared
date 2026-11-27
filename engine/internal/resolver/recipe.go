@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"downloadmanagersquared/engine/internal/atomicfile"
 )
@@ -137,6 +138,43 @@ func siteOf(u string) string {
 	return strings.Join(labels[max(0, len(labels)-2):], ".")
 }
 
+// isWebPage: an absolute http or https address with a host.
+func isWebPage(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && (p.Scheme == "http" || p.Scheme == "https") && p.Hostname() != ""
+}
+
+// Limits on what a page script or a client may put into a recipe: real ones
+// are a few steps of a few words (the page script keeps a text to 80 characters).
+const (
+	maxMessage = 64 << 10 // a page script message
+	maxSteps   = 100
+	maxField   = 1024
+	maxWaitMS  = int64(time.Hour / time.Millisecond)
+)
+
+// fits: the step is small enough to keep.
+func (s Step) fits() bool {
+	return len(s.Tag) <= maxField && len(s.ID) <= maxField && len(s.Text) <= maxField && len(s.Selector) <= maxField &&
+		s.Wait >= 0 && s.Wait <= maxWaitMS
+}
+
+// validRecipe: host is a plain host name and rec is within the limits.
+func validRecipe(host string, rec *Recipe) error {
+	if host == "" || len(host) > 253 || strings.ContainsAny(host, "/\\?#@ ") || strings.IndexFunc(host, unicode.IsControl) >= 0 {
+		return errors.New("not a host name")
+	}
+	if len(rec.Steps) > 2*maxSteps || rec.DownloadWait < 0 || rec.DownloadWait > maxWaitMS {
+		return errors.New("the recipe is too big or has a wait out of range")
+	}
+	for _, s := range rec.Steps {
+		if !s.fits() {
+			return errors.New("a step is too big or has a wait out of range")
+		}
+	}
+	return nil
+}
+
 func isHTTP(u string) bool { return strings.HasPrefix(u, "http:") || strings.HasPrefix(u, "https:") }
 
 // Recipes are the recipes of every browser, by landing-page host, kept in one
@@ -162,6 +200,11 @@ func OpenRecipes(path string) (*Recipes, error) {
 	if err := json.Unmarshal(b, &r.by); err != nil {
 		return nil, err
 	}
+	for h, rec := range r.by { // a null or out-of-range entry is no recipe
+		if rec == nil || validRecipe(h, rec) != nil {
+			delete(r.by, h)
+		}
+	}
 	return r, nil
 }
 
@@ -178,6 +221,8 @@ func (r *Recipes) Set(host string, rec *Recipe) error {
 	defer r.mu.Unlock()
 	if rec == nil {
 		delete(r.by, host)
+	} else if err := validRecipe(host, rec); err != nil {
+		return err
 	} else {
 		r.by[host] = rec
 	}
