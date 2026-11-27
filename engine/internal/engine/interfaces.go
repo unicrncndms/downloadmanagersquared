@@ -35,6 +35,7 @@ type ifaceEntry struct {
 type incoming struct {
 	checked   time.Time // last port mapping attempt; zero: not tried on this address yet
 	reachable bool
+	port      int // the port the attempt was for: another one is due at once
 }
 
 const (
@@ -247,6 +248,9 @@ func (e *Engine) refreshPortMaps(now time.Time) {
 			in.checked, in.reachable = now, true
 			continue
 		}
+		if in.port != port {
+			in.checked, in.reachable = time.Time{}, false
+		}
 		wait := portRetryAfter
 		if in.reachable {
 			wait = portRenewAfter
@@ -254,7 +258,7 @@ func (e *Engine) refreshPortMaps(now time.Time) {
 		if !in.checked.IsZero() && now.Sub(in.checked) < wait {
 			continue
 		}
-		in.checked = now
+		in.checked, in.port = now, port
 		if ent.info.Gateway == nil {
 			in.reachable = false
 			continue

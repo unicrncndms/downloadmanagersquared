@@ -395,6 +395,13 @@ func TestInterfacesShowWhetherPeersCanConnectIn(t *testing.T) {
 	if len(asked) != n {
 		t.Errorf("mapped again after a minute: %v", asked[n:])
 	}
+	e.mu.Lock()
+	e.settings.TorrentPort++
+	e.mu.Unlock()
+	e.refreshPortMaps(time.Now().Add(2 * time.Minute))
+	if len(asked) == n {
+		t.Error("a changed torrent port was not mapped at once")
+	}
 }
 
 func torrentState(magnet string, m paths.Mode, dir string) torrent.State {
