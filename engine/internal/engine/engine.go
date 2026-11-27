@@ -941,6 +941,15 @@ func (e *Engine) SetFolder(id string, on *bool, into, keep *string) error {
 	if err != nil {
 		return err
 	}
+	dir := ""
+	if into != nil { // the same check as any other folder a client names: no device path, no Startup or program folder
+		if dir, err = cleanDir(*into); err != nil {
+			return err
+		}
+		if dir == "" {
+			return errors.New("not a folder")
+		}
+	}
 	// The switch first: refused, it leaves the folder and the setting as they were.
 	if on != nil {
 		if err := d.SetFolder(*on); err != nil {
@@ -952,13 +961,11 @@ func (e *Engine) SetFolder(id string, on *bool, into, keep *string) error {
 			return err
 		}
 	}
-	dir := ""
 	if into != nil {
-		dir = strings.TrimSpace(*into)
 		if err := d.SetFolderInto(dir); err != nil {
 			return err
 		}
-		e.applySettings(func(s *Settings) { s.useFolder(filepath.Clean(dir)) })
+		e.applySettings(func(s *Settings) { s.useFolder(dir) })
 	}
 	// The other parts of a split archive take the same: with another folder
 	// they would no longer be one Set. One that can't (it is complete) stays.
