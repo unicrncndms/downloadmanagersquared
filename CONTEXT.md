@@ -164,6 +164,10 @@ A port the VPN server forwards to a tunnel, so torrent peers can connect in ("re
 The extension taking a download away from the browser and handing it to the engine. It happens to every download at or above the capture threshold, and to every torrent file.
 _Avoid_: Intercept, grab, take over (except in user-facing text)
 
+**Page access**:
+The optional browser permissions the extension asks for at runtime, behind switches in Settings: *Logged-in downloads*, *Per-IP links* and, in Chromium, *Catch magnet and ftp links in pages*. Which permission belongs to which switch is one table in `extension/lib/permissions.js` ([ADR 0015](docs/adr/0015-minimal-permissions-with-switches-for-the-rest.md)).
+_Avoid_: Permissions toggle
+
 ### Engine
 
 **Downloads window**:

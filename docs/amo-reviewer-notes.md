@@ -6,8 +6,10 @@ Both halves are MIT-licensed and live in one repository: `extension/` (this add-
 
 ## What the add-on does
 
-1. **Capture.** A blocking `webRequest.onHeadersReceived` listener looks at top-level and frame responses. A download larger than the user's threshold (100 MB by default), a `.torrent` or a Metalink (`.meta4`) file is cancelled in Firefox and sent to the engine. Downloads that bypass `webRequest` are caught on `downloads.onCreated`. A content script catches clicks on `magnet:` links, which never reach the network. If the engine can't take a download, it goes back to Firefox through `downloads.download`.
-2. **Resolve.** For each connection, the engine asks (a `resolve` event) for a link fetched over that connection. The add-on opens the download's landing page in a temporary DMS² container proxied through that connection (see Proxy use), replays the clicks the user once recorded on that site, catches the download the site starts, hands the link to the engine and closes the window. With no recorded clicks yet, or when a replay gets stuck (a captcha, a changed page), it shows the window and asks the user in a notification to click through; those clicks are recorded. The popup's **Record recipe** button starts the same recording on purpose, while the user is there. Resolve jobs are kept in `storage.session`, so they survive a background-page restart.
+**Permissions are minimal at install.** The add-on installs with `nativeMessaging`, `downloads`, `storage`, `contextMenus`/`menus`, `notifications`, `theme` and `contextualIdentities`, with no host permission and no content script. Of these only `nativeMessaging`, `downloads` and `notifications` show an install warning. Everything else is in `optional_permissions` and is requested at runtime by two switches in the add-on's settings page, each from the click on it (`permissions.request`), and given back when the switch is turned off (`permissions.remove`): **Logged-in downloads** (`<all_urls>`, `cookies`, `webRequest`, `webRequestBlocking`, data category `websiteActivity`) and **Per-IP links** (`proxy`, `tabs`, `webNavigation`, data category `websiteContent`, together with everything Logged-in downloads asks for). The code that decides which permission belongs to which switch is `extension/lib/permissions.js`. Each background feature starts and stops with `permissions.onAdded`/`onRemoved`. `magnet:` and `ftp:` links are caught with `protocol_handlers` (the handler is the extension page `ui/handler.html`), not a content script.
+
+1. **Capture.** With *Logged-in downloads* on, a blocking `webRequest.onHeadersReceived` listener looks at top-level and frame responses. A download larger than the user's threshold (100 MB by default), a `.torrent` or a Metalink (`.meta4`) file is cancelled in Firefox and sent to the engine. Without it, and for downloads that bypass `webRequest`, `downloads.onCreated` takes the download over after the browser started it. A `magnet:` or `ftp:` link opens `ui/handler.html` through `protocol_handlers`, which passes the link to the engine and closes. If the engine can't take a download, it goes back to Firefox through `downloads.download`.
+2. **Resolve** (only while *Per-IP links* is on; otherwise the hello tells the engine this browser has no resolver, and the engine uses a browser of its own). For each connection, the engine asks (a `resolve` event) for a link fetched over that connection. The add-on opens the download's landing page in a temporary DMS² container proxied through that connection (see Proxy use), replays the clicks the user once recorded on that site, catches the download the site starts, hands the link to the engine and closes the window. With no recorded clicks yet, or when a replay gets stuck (a captcha, a changed page), it shows the window and asks the user in a notification to click through; those clicks are recorded. The popup's **Record recipe** button starts the same recording on purpose, while the user is there. Resolve jobs are kept in `storage.session`, so they survive a background-page restart.
 3. **UI.** The popup and the settings page show the engine's downloads and settings. Every action there is a call to the engine.
 
 ## Proxy use
@@ -31,6 +33,8 @@ The engine keeps a download's cookies only until it completes, and sends them on
 
 ## Permissions
 
+Required at install: `nativeMessaging`, `downloads`, `storage`, `contextMenus`, `menus`, `theme`, `notifications`, `contextualIdentities` (Firefox doesn't allow it as optional, and it has no install warning). Optional (`optional_permissions`, requested by the switches): `webRequest`, `webRequestBlocking`, `webNavigation`, `proxy`, `cookies`, `tabs`, `<all_urls>`.
+
 | Permission | Why |
 | --- | --- |
 | `nativeMessaging` | The only channel to the engine. |
@@ -45,11 +49,11 @@ The engine keeps a download's cookies only until it completes, and sends them on
 | `contextMenus`, `menus` | "Download with DMS²" on links and pages; `menus.onShown` hides the page entry where it doesn't apply. |
 | `theme` | `theme.getCurrent` and `theme.onUpdated`: the browser theme's accent colour, sent to the engine for the pages' accent. |
 | `notifications` | Say that DMS² took a download or torrent, that it couldn't (Firefox downloads it instead), or that a resolve window needs the user. |
-| `<all_urls>` | Downloads and landing pages can be on any site: the `webRequest` listeners, script injection into resolve windows, and the `magnet:` content script. |
+| `<all_urls>` | Downloads and landing pages can be on any site: the `webRequest` listeners, the cookies, and script injection into resolve windows. Optional: asked for by *Logged-in downloads*. |
 
 ## Data collection (`data_collection_permissions`)
 
-All three are required: `browsingActivity` (pages that led to a download), `websiteActivity` (recorded clicks) and `websiteContent` (download URLs, cookies). The data goes only to the native app on the same PC. The project has no server.
+`required`: `browsingActivity` (pages that led to a download go to the native app, so it is declared even with the switches off). `optional`: `websiteActivity` (recorded clicks; with Logged-in downloads and Per-IP links) and `websiteContent` (download URLs and cookies; with Per-IP links), requested in the same `permissions.request` call as the permissions. The data goes only to the native app on the same PC. The project has no server.
 
 ## Trying it
 

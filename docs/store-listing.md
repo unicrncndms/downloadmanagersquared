@@ -72,14 +72,16 @@ Source code and issues: https://github.com/unicrncndms/downloadmanagersquared
 
 - `nativeMessaging`: The only channel to the engine (`dms-host.exe`). Every download, setting and list update goes through it; nothing is sent anywhere else.
 - `downloads`: Cancels and erases the browser's own download after the engine has taken it over. Catches downloads (`downloads.onCreated`) and gives one back to the browser when the engine can't take it.
-- `webRequest`: Non-blocking. Reads a page request's `Referer` header (`onSendHeaders`) so the engine can fetch the file as the user's browser would. No request is changed or blocked.
-- `webNavigation`: Records which pages a tab showed (including history-state changes) to find the page a download started on. The engine needs it for sites that serve the file from a landing page.
-- `cookies`: Reads the cookies the browser would send for a download's URL when no request header is available (downloads from the context menu or the browser's own download list), so protected files can be fetched with the user's session. They go to the local engine only.
-- `tabs`: Reads the open tabs at startup and a new tab's opener, to keep the page history of each tab. Opens the settings page and the one-time welcome page.
+- Optional permissions: the extension installs with none of the following. The user turns on *Logged-in downloads*, *Per-IP links* or *Catch magnet and ftp links in pages* in the extension's settings page, which then asks for the ones that switch needs with `permissions.request`, and gives them back with `permissions.remove` when it is turned off. With all switches off the extension still takes over downloads, using `downloads.onCreated`.
+- `webRequest` (optional, *Logged-in downloads*): Non-blocking. Reads a page request's `Referer` and `Cookie` headers (`onSendHeaders`) so the engine can fetch the file as the user's browser would. No request is changed or blocked.
+- `webNavigation` (optional, *Per-IP links*): Records which pages a tab showed (including history-state changes) to find the page a download started on. The engine needs it for sites that serve the file from a landing page.
+- `cookies` (optional, *Logged-in downloads*): Reads the cookies the browser would send for a download's URL when no request header is available (downloads from the context menu or the browser's own download list), so protected files can be fetched with the user's session. They go to the local engine only.
+- `tabs` (optional, *Per-IP links*): Reads the open tabs at startup and a new tab's opener, to keep the page history of each tab.
+- `scripting` (optional, *Catch magnet and ftp links in pages*): Registers, while that switch is on, one content script that looks only at clicks on `magnet:` and `ftp:` links. Chrome extensions can't register protocol handlers, so the script is the only way.
 - `storage`: Keeps the page history of recent downloads in `storage.local`, in this browser only.
 - `contextMenus`: Adds "Download with DMS²" to the right-click menu of links and pages.
 - `notifications`: Tells the user that DMS² took a download, or that it couldn't and the browser downloads it instead.
-- Host permission `<all_urls>`: Downloads, magnet links and landing pages can be on any site, and nobody knows which in advance. It is needed to read the headers of any download, to read that site's cookies, and to run the content script that catches `magnet:` link clicks on any page. The extension makes no requests of its own to these sites.
+- Optional host permission `<all_urls>` (`optional_host_permissions`; nothing at install): Downloads, magnet links and landing pages can be on any site, and nobody knows which in advance. It is requested only when the user turns on *Logged-in downloads*, *Per-IP links* or *Catch magnet and ftp links in pages*, and is removed when the last of them is turned off. It is needed to read the headers of any download, to read that site's cookies, and to run the content script that catches `magnet:` link clicks on any page. The extension makes no requests of its own to these sites.
 
 **Remote code:** No. All JavaScript is in the package. No `eval`, no remotely hosted scripts, nothing downloaded and run. (The welcome page's button only opens the engine's zip on GitHub as a normal browser download; the extension never runs it.)
 
@@ -163,6 +165,6 @@ No account, no analytics, no telemetry. The add-on sends data only to the engine
 
 **Notes to reviewer:** Paste the text of `docs/amo-reviewer-notes.md` (what the add-on does, permission table, what goes to the native app, how to try it). Upload the source only if AMO asks: the add-on is plain JS with no build step, the `extension/` folder of the repository; `build.ps1` only copies it and writes the version.
 
-**Data collection:** already declared in `manifest.json` (`browsingActivity`, `websiteActivity`, `websiteContent`, all required; the data goes only to the local engine).
+**Data collection:** already declared in `manifest.json`: `browsingActivity` required; `websiteActivity` and `websiteContent` optional, asked for by the Logged-in downloads and Per-IP links switches. The data goes only to the local engine.
 
 **Screenshots:** the five PNGs in `docs/img/store/hd/` (2560x1600).
