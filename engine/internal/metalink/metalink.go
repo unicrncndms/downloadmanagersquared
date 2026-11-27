@@ -39,6 +39,13 @@ type doc struct {
 	} `xml:"file"`
 }
 
+// Limits on what a Metalink may ask for: a file from anyone is not trusted to be sane.
+const (
+	maxFiles   = 1000    // a real Metalink lists a handful
+	maxURLLen  = 4096    // longer than any real link
+	maxFileLen = 1 << 50 // a petabyte: no real file, and the size would make every mirror a mismatch
+)
+
 // Parse reads a Metalink 4 document. Files without an http or https mirror
 // are left out; none left is an error.
 func Parse(b []byte) ([]File, error) {
@@ -46,8 +53,14 @@ func Parse(b []byte) ([]File, error) {
 	if err := xml.Unmarshal(b, &d); err != nil {
 		return nil, errors.New("not a Metalink 4 file: " + err.Error())
 	}
+	if len(d.Files) > maxFiles {
+		return nil, errors.New("the Metalink lists too many files")
+	}
 	var out []File
 	for _, f := range d.Files {
+		if f.Size > maxFileLen {
+			return nil, errors.New("the Metalink gives a file size that cannot be real")
+		}
 		file := File{Name: strings.TrimSpace(f.Name), Size: max(f.Size, 0)}
 		for _, h := range f.Hashes {
 			v := strings.ToLower(strings.TrimSpace(h.Value))
@@ -66,7 +79,7 @@ func Parse(b []byte) ([]File, error) {
 		slices.SortStableFunc(urls, func(a, b mirror) int { return cmp.Compare(prio(a.Priority), prio(b.Priority)) })
 		for _, u := range urls {
 			p, err := url.Parse(strings.TrimSpace(u.Value))
-			if err == nil && (p.Scheme == "http" || p.Scheme == "https") && p.Host != "" && !slices.Contains(file.URLs, p.String()) {
+			if err == nil && len(u.Value) <= maxURLLen && (p.Scheme == "http" || p.Scheme == "https") && p.Host != "" && !slices.Contains(file.URLs, p.String()) {
 				file.URLs = append(file.URLs, p.String())
 			}
 		}

@@ -20,6 +20,7 @@ import (
 
 	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/metalink"
+	"downloadmanagersquared/engine/internal/netif"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/torrent"
 
@@ -374,7 +375,7 @@ const maxSmallFile = 16 << 20
 func fetchSmallFile(ctx context.Context, c *http.Client, r AddRequest, what string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.URL, nil)
+	req, err := http.NewRequestWithContext(netif.WithGuard(ctx, false), http.MethodGet, r.URL, nil) // a redirect to a private address is refused
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +468,7 @@ func (e *Engine) addMetalink(b []byte, r AddRequest, m paths.Mode) (string, erro
 		// No cookie or referer: they were the Metalink site's, not the mirrors'.
 		for i, u := range f.URLs {
 			if i < download.MaxMirrors {
-				st.Mirrors = append(st.Mirrors, download.Mirror{URL: u, Guard: i > 0}) // [0] is the source the user named
+				st.Mirrors = append(st.Mirrors, download.Mirror{URL: u, Guard: true}) // the Metalink named every one, the first too, so none may reach a private address
 			}
 		}
 		if st.SHA256 == "" && st.MD5 == "" && e.settings.FolderDefault {
