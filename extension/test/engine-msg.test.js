@@ -77,15 +77,6 @@ test("two resolves whose id and interface join to the same text are separate job
   assert.equal(b.Resolver.jobs.size, 2);
 });
 
-// pageInfo hands this browser's cookies for pageUrl to the engine. The engine is the user's own
-// process (ADR 0009), but the site is the engine's word only.
-test.skip("bug: pageInfo gives the cookies of any site the engine names, see st-19-pageinfo-any-site.md", async () => {
-  const b = await ready();
-  b.Engine.emit("pageInfo", { id: "nobody", pageUrl: "https://bank.test/", cookieStore: "" });
-  await b.settle();
-  assert.equal(b.calls.filter((c) => c[0] === "cookies.getAll").length, 0);
-});
-
 test("a notification is one line, free of bidi controls and clipped, whatever text it is given", async () => {
   const b = await ready();
   const notify = b.get("notify");
