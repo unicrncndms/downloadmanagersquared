@@ -211,7 +211,7 @@
       <h2 class="mk">Torrents</h2>
       <div class="fields">
         <div class="setting"><label for="sRatio">Seed until ratio
-          <span class="info" tabindex="0" data-tip="A finished torrent keeps uploading until it has sent this many times its size. 0: stop when done."></span></label>
+          <span class="info" tabindex="0" data-tip="A finished torrent keeps uploading until it has sent this many times its size. 0 = don't seed: it stops as soon as it is done."></span></label>
           <input type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" class="dec" id="sRatio" required data-setting></div>
         <div class="setting"><label for="sTorrentPort">Port for incoming peers
           <span class="info" tabindex="0" data-tip="Where peers connect in, on every connection: the port you forward on your router. Running torrents switch at once."></span></label>

@@ -111,7 +111,7 @@ An interface (or tunnel) as a torrent uses it: a peer of its own in the swarm, w
 A torrent uploading to peers after its own download is complete. It holds no queue slot, and only interfaces with upload on take part.
 
 **Ratio**:
-How much a torrent has uploaded divided by its size. Seeding stops when the ratio target is reached (1.0 by default) and the torrent is finished.
+How much a torrent has uploaded divided by its size. Seeding stops when the ratio target is reached (1.0 by default) and the torrent is finished. A ratio of 0 means don't seed: the torrent is finished as soon as its data is complete.
 
 ### Archives
 

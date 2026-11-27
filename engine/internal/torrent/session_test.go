@@ -462,6 +462,29 @@ func TestDownloadedTorrentSeedsInsteadOfFinishing(t *testing.T) {
 	}
 }
 
+// A seed ratio of 0 means don't seed: the torrent finishes once its data is complete.
+func TestSeedRatioZeroFinishesAtOnce(t *testing.T) {
+	sw := newSwarm(t, 1, 1<<20)
+	var peers atomic.Int32
+	s, err := NewSession(Config{Ratio: func() float64 { return 0 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.SetIfaces([]Iface{sw.iface("eth", &peers)})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	waitFor(t, "the torrent to finish at ratio 0", 30*time.Second, func() bool {
+		return tor.Status() == download.StatusCompleted
+	})
+	if tor.Running() {
+		t.Fatal("a finished torrent still holds a queue slot")
+	}
+}
+
 func TestSeedingTorrentRestartsWithoutAQueueSlot(t *testing.T) {
 	sw := newSwarm(t, 0, 1<<20)
 	s, err := NewSession(Config{Ratio: func() float64 { return 1 }})
