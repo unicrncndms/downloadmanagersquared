@@ -5,12 +5,14 @@
 // it. It also holds the number formats every page uses. d is a download from
 // the engine's state; settings the engine's settings.
 
+// The unit is chosen after rounding (999.9 KB shows as 1.0 MB, not 1000 KB), so the loop
+// stops at 999.5 and the decimal goes at 99.95 (99.96 shows as 100, not 100.0). Go's Scaled matches.
 function fmtBytes(n) {
   if (!(n >= 0)) return "?";
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
-  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
-  return `${n.toFixed(i && n < 100 ? 1 : 0)} ${u[i]}`;
+  while (n >= 999.5 && i < u.length - 1) { n /= 1000; i++; }
+  return `${n.toFixed(i && n < 99.95 ? 1 : 0)} ${u[i]}`;
 }
 
 // The unit speeds and limits are shown in: the engine's speedUnit setting,
@@ -30,8 +32,8 @@ function fmtSpeed(bps, unit = speedUnit) {
   if (!(bps >= 1)) return "0\u00a0bit/s";
   let n = bps * 8, i = 0;
   const u = ["bit", "kbit", "Mbit", "Gbit"];
-  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
-  return `${n.toFixed(i && n < 100 ? 1 : 0)}\u00a0${u[i]}/s`;
+  while (n >= 999.5 && i < u.length - 1) { n /= 1000; i++; }
+  return `${n.toFixed(i && n < 99.95 ? 1 : 0)}\u00a0${u[i]}/s`;
 }
 
 function fmtETA(sec) {

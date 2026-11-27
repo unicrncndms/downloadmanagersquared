@@ -91,17 +91,17 @@ func human(n int64) string {
 	return Scaled(float64(n), []string{"B", "KB", "MB", "GB", "TB"})
 }
 
-// Scaled is n in the first of units that keeps it under 1000 (each unit 1000
-// of the one before), with a decimal when it is a multiple and under 100: the
-// shared rule of fmtBytes and fmtSpeed in extension/lib/list.js.
+// Scaled is n in the first of units that keeps it under 1000 once rounded (each
+// unit 1000 of the one before), with a decimal when it is a multiple and under
+// 99.95: the shared rule of fmtBytes and fmtSpeed in extension/lib/list.js.
 func Scaled(n float64, units []string) string {
 	i := 0
-	for n >= 1000 && i < len(units)-1 {
+	for n >= 999.5 && i < len(units)-1 {
 		n /= 1000
 		i++
 	}
 	dec := 0
-	if i > 0 && n < 100 {
+	if i > 0 && n < 99.95 {
 		dec = 1
 	}
 	return fmt.Sprintf("%.*f %s", dec, n, units[i])

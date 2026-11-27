@@ -519,6 +519,16 @@ test("fmtBytes: base 1000, a decimal under 100", () => {
   }
 });
 
+test("fmtBytes and fmtSpeed pick the unit after rounding, so no 1000 KB or 100.0 KB", () => {
+  const { fmtBytes, fmtSpeed } = require("../lib/list.js");
+  assert.equal(fmtBytes(999999), "1.0 MB");
+  assert.equal(fmtBytes(999949), "1.0 MB");
+  assert.equal(fmtBytes(999499), "999 KB");
+  assert.equal(fmtBytes(99950), "100 KB");
+  assert.equal(fmtBytes(99940), "99.9 KB");
+  assert.equal(fmtSpeed(999999, "Mbps").replace(/ /g, " "), "8.0 Mbit/s");
+});
+
 test("parseQuery gives the same answers as the string, states apart from words", () => {
   const { matchesSearch, parseQuery } = require("../lib/list.js");
   assert.deepEqual(parseQuery("  Is:Failed ISO is:nope "), { states: ["failed"], q: "iso is:nope" });

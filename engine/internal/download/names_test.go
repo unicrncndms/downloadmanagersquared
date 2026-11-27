@@ -36,3 +36,24 @@ func TestNumberedKeepsTarExtensionsTogether(t *testing.T) {
 		}
 	}
 }
+
+// The same samples as fmtBytes in extension/test/list.test.js: the unit is picked after rounding.
+func TestScaledRoundsBeforeTheUnit(t *testing.T) {
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	for _, c := range []struct {
+		n    float64
+		want string
+	}{
+		{999999, "1.0 MB"},
+		{999949, "1.0 MB"},
+		{999499, "999 KB"},
+		{99950, "100 KB"},
+		{99940, "99.9 KB"},
+		{1500, "1.5 KB"},
+		{999, "999 B"},
+	} {
+		if got := Scaled(c.n, units); got != c.want {
+			t.Errorf("Scaled(%v) = %q, want %q", c.n, got, c.want)
+		}
+	}
+}
