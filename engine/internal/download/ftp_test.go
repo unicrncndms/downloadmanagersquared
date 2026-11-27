@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math/big"
@@ -436,6 +437,9 @@ func TestFTPLoginFromTheLinkStaysOutOfIt(t *testing.T) {
 	}
 	if f.user != "bob" || f.pass != "p@ss:word" {
 		t.Errorf("server saw %q %q", f.user, f.pass)
+	}
+	if b, _ := json.Marshal(d.st); strings.Contains(string(b), `"login"`) {
+		t.Errorf("a completed download keeps its login on disk: %s", b)
 	}
 }
 
