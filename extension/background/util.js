@@ -167,11 +167,14 @@ async function cookieHeader(url, storeId) {
   return cookieHeaderFor(cookies, hostOf(url));
 }
 
+// One line, no bidi controls, clipped: the message may carry an engine error or a file name.
+const oneLine = (s, max) => String(s === undefined || s === null ? "" : s).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+
 function notify(title, message) {
   browser.notifications.create({
     type: "basic",
     iconUrl: browser.runtime.getURL("icons/icon.svg"),
-    title,
-    message,
+    title: oneLine(title, 100),
+    message: oneLine(message, 300),
   });
 }

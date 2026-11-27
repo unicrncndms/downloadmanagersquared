@@ -62,3 +62,18 @@ test("the accent follows the theme choice like ui.css's own dark tokens", () => 
   assert.match(css, /:root:not\(\[data-theme="light"\]\)/);
   assert.match(css, /:root\[data-theme="dark"\]/);
 });
+
+test("a hostile color or tint never puts anything but hex colors into the stylesheet", () => {
+  const colors = ["#fff; } body { display:none", "red; } * { x:", ["a", "b", "c"], ["#fff", "#fff", "#fff"], [NaN, Infinity, -Infinity], [1e400, 2, 3], {}, 5, null, "url(javascript:x)", "rgb(1,2,3); } a {"];
+  const tints = [undefined, "50", "x", NaN, Infinity, -5, 1e9, [40], { valueOf: () => 40 }];
+  for (const c of colors) {
+    for (const t of tints) {
+      const css = accentCSS(c, t);
+      if (css === "") continue;
+      const vars = css.match(/--[a-z-]+: [^;]*;/g);
+      assert.equal(vars.length, 9, JSON.stringify(c));
+      assert.ok(vars.every((v) => /: #[0-9a-f]{6};$/.test(v)), `${JSON.stringify(c)} ${String(t)}: ${css}`);
+      assert.equal(css.split("{").length - 1, 4); // the three rules and the media block, no extra
+    }
+  }
+});

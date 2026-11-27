@@ -426,8 +426,16 @@ function addLines(text) {
 const MAX_ADD_FILE = 700000;
 function addFileCheck(name, size) {
   if (!/\.(torrent|meta4|metalink)$/i.test(String(name))) return `${name}: only .torrent, .meta4 and .metalink files can be added`;
+  if (!(size > 0)) return `${name} is empty`;
   if (size > MAX_ADD_FILE) return `${name} is too big to add from here (over 700 kB). Put it on a web page and add its link instead.`;
   return "";
+}
+
+// addPageProblem: why the Add box's landing page can't be used, or "" (none given, or a web page). The
+// resolver opens it in a browser window, so it is a web page or nothing.
+function addPageProblem(text) {
+  const v = String(text || "").trim();
+  return !v || /^https?:\/\/\S+$/i.test(v) ? "" : "The landing page must be a web link (https://...)";
 }
 
 // addSubmits: whether a key in the Add box adds the links. Ctrl+Enter always;
@@ -595,5 +603,5 @@ function pickTotal(sizes, ticked) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { hostOf, fileFolders, fileKind, pickTotal, addSubmits, linesNote, finishedVerdict, finishedSummary, badgeOf, seenAfter, addLines, addView, plainFtpNote, withLogin, stepIndex, addFileCheck, matchesSearch, parseQuery, errorSource, logLines, announcements, fmtBytes, fmtSpeed, setSpeedUnit, speedUnitLabel, speedToUnit, speedFromUnit, fmtETA, percent, progressText, finished, groupView, extractView, predict, viaLinks, group, SECTIONS, SECTION_KEYS, tileOf, rowNums, mirrorRows, moveBefore, statusLine, problemLinks, seedLine, bulkActions, routerWarnings, routerGroups, lineResults, familyText, ipv6Hints };
+  module.exports = { hostOf, fileFolders, fileKind, pickTotal, addSubmits, linesNote, finishedVerdict, finishedSummary, badgeOf, seenAfter, addLines, addPageProblem, addView, plainFtpNote, withLogin, stepIndex, addFileCheck, matchesSearch, parseQuery, errorSource, logLines, announcements, fmtBytes, fmtSpeed, setSpeedUnit, speedUnitLabel, speedToUnit, speedFromUnit, fmtETA, percent, progressText, finished, groupView, extractView, predict, viaLinks, group, SECTIONS, SECTION_KEYS, tileOf, rowNums, mirrorRows, moveBefore, statusLine, problemLinks, seedLine, bulkActions, routerWarnings, routerGroups, lineResults, familyText, ipv6Hints };
 }

@@ -89,7 +89,7 @@ new MutationObserver((list) => {
 // A link that leaves DMS²: Host opens it (a new tab, or the default browser).
 function link(url, text) {
   // Only https leaves DMS²: anything else (from a tampered state) is shown as text.
-  if (!/^https:\/\//.test(url)) return el("span", {}, text);
+  if (!/^https:\/\/\S+$/.test(url)) return el("span", {}, text);
   return el("a", { href: url, onclick: (e) => { e.preventDefault(); Host.openUrl(url); } }, text);
 }
 

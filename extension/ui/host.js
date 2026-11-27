@@ -75,7 +75,7 @@ function extensionHost(browser, navigator) {
       return () => port.disconnect();
     },
     openSettings: (hash) => browser.runtime.sendMessage({ type: "openSettings", hash: hash || "" }),
-    openUrl: (url) => browser.tabs.create({ url }),
+    openUrl: (url) => (/^https?:\/\//i.test(url) ? browser.tabs.create({ url }) : Promise.resolve()), // not file: or javascript:
     // Firefox updates extensions itself; this asks it now, or opens the extension's AMO page.
     async updateExtension(pageUrl) {
       if (!browser.runtime.requestUpdateCheck) { await browser.tabs.create({ url: pageUrl }); return "opened"; }

@@ -171,7 +171,7 @@ const Resolver = {
   },
 
   request(r) {
-    const key = `${r.id}|${r.iface}`;
+    const key = `${encodeURIComponent(r.id)}|${encodeURIComponent(r.iface)}`; // a "|" in either cannot make two jobs one
     const running = this.jobs.get(key);
     if (running) {
       // The link expired while its recipe was being recorded: the recording's

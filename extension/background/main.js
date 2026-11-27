@@ -136,7 +136,7 @@ const DOWNLOADS_URL = browser.runtime.getURL("ui/popup.html");
 
 // The settings page lives in a tab; reuse it if it's already open.
 async function openSettings(hash) {
-  const url = SETTINGS_URL + (typeof hash === "string" && hash.startsWith("#") ? hash : "");
+  const url = SETTINGS_URL + (typeof hash === "string" && hash.startsWith("#") && hash.length <= 200 ? hash : "");
   const tab = (await browser.tabs.query({})).find((t) => (t.url || "").startsWith(SETTINGS_URL));
   if (tab) {
     await browser.tabs.update(tab.id, { active: true, url });

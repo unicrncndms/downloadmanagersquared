@@ -75,6 +75,7 @@ const Engine = {
   },
 
   onMessage(msg) {
+    if (!msg || typeof msg !== "object" || Array.isArray(msg)) return; // a line the host cut wrongly
     if (msg.chunk !== undefined) { // a line over 1 MB, cut by dms-host
       msg = this.join(msg);
       if (!msg) return;
