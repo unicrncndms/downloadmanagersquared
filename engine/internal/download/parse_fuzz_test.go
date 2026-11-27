@@ -1,0 +1,38 @@
+package download
+
+import (
+	"testing"
+	"time"
+)
+
+// FuzzParseContentRange: a Content-Range header from a server, any string:
+// no panic, quick, and a range it accepts is sane.
+// Run: go test -run=^$ -fuzz=FuzzParseContentRange
+func FuzzParseContentRange(f *testing.F) {
+	for _, s := range []string{"bytes 0-9/10", "bytes 5-9/*", "bytes */10", "bytes 9-0/10", "bytes -1-5/10", "bytes 0-9223372036854775807/9223372036854775807", "bytes 0-99999999999999999999/1", "bytes", ""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		start := time.Now()
+		if from, total, ok := parseContentRange(s); ok && (from < 0 || total < -1) {
+			t.Fatalf("%q gave %d, %d", s, from, total)
+		}
+		if took := time.Since(start); took > time.Second {
+			t.Fatalf("took %v", took)
+		}
+	})
+}
+
+// FuzzParseChecksum: what a user pastes, any string: no panic; a checksum it
+// accepts is hex of the length it says.
+func FuzzParseChecksum(f *testing.F) {
+	for _, s := range []string{"", "sha256:" + string(make([]byte, 64)), "MD5=d41d8cd98f00b204e9800998ecf8427e", "sha-256 : zz", "\x00"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		sha, md, err := ParseChecksum(s)
+		if err == nil && (len(sha) != 0 && len(sha) != 64 || len(md) != 0 && len(md) != 32) {
+			t.Fatalf("%q gave %q, %q", s, sha, md)
+		}
+	})
+}
