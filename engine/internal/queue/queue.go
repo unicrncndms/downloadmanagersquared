@@ -183,15 +183,25 @@ func (q *Queue) Order(ids []string) {
 	defer q.saveMu.Unlock()
 	q.mu.Lock()
 	ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return q.byID[id] == nil })
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
 	changed, k := false, 0
 	for i, id := range q.order {
-		if k < len(ids) && slices.Contains(ids, id) {
+		if k == len(ids) {
+			break
+		}
+		if want[id] {
 			changed = changed || id != ids[k]
 			q.order[i] = ids[k]
 			k++
 		}
 	}
-	order := slices.Clone(q.order)
+	var order []string
+	if changed {
+		order = slices.Clone(q.order) // only a move is written
+	}
 	q.mu.Unlock()
 	if !changed {
 		return

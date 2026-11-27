@@ -441,3 +441,19 @@ func TestARetryingDownloadStartsNoMoreThanItsOwnSlotsWorth(t *testing.T) {
 		t.Fatalf("b %v, c %v; want one in the retrying download's slot only", b.running, c.running)
 	}
 }
+
+// Order moves the entries it names among the places they hold, and leaves
+// them be when they already are in order.
+func TestOrderPutsEntriesInOrderAmongTheirPlaces(t *testing.T) {
+	a, b, c, d := queued(false), queued(false), queued(false), queued(false)
+	q := newQueue(t, a, b, c, d)
+	q.Order([]string{a.id, b.id}) // already so
+	q.Order([]string{d.id, b.id, "missing"})
+	var got []string
+	for _, e := range q.List() {
+		got = append(got, e.ID())
+	}
+	if want := []string{a.id, d.id, c.id, b.id}; !slices.Equal(got, want) {
+		t.Fatalf("order %v, want %v", got, want)
+	}
+}
