@@ -45,6 +45,24 @@ func frame(msg []byte) []byte {
 	return b.Bytes()
 }
 
+func TestReadFrameLimitIsExact(t *testing.T) {
+	const M = 10
+	msg := bytes.Repeat([]byte("x"), M)
+	if got, err := readFrame(bytes.NewReader(frame(msg)), M); err != nil || !bytes.Equal(got, msg) {
+		t.Fatalf("a message of exactly the limit gave %q, %v", got, err)
+	}
+	if _, err := readFrame(bytes.NewReader(frame(msg)), M-1); err != errTooLong {
+		t.Fatalf("one byte over the limit gave %v, want errTooLong", err)
+	}
+	truncated := append(binary.LittleEndian.AppendUint32(nil, 10), 'a', 'b', 'c')
+	if _, err := readFrame(bytes.NewReader(truncated), 100); err != io.ErrUnexpectedEOF {
+		t.Fatalf("a cut-off message gave %v, want io.ErrUnexpectedEOF", err)
+	}
+	if _, err := readFrame(bytes.NewReader(nil), 100); err != io.EOF {
+		t.Fatalf("an empty reader gave %v, want io.EOF", err)
+	}
+}
+
 func TestAnOversizedFrameFromTheBrowserIsSkipped(t *testing.T) {
 	var in bytes.Buffer
 	in.Write(frame(bytes.Repeat([]byte("x"), ipc.MaxMessage+1)))
