@@ -34,6 +34,17 @@ var flags = []string{
 	// captcha services take for a bot: a person solves the captcha here
 	// (ticket 35). Firefox's resolver windows say false.
 	"--disable-blink-features=AutomationControlled",
+	// The browser process's own traffic (component updater, field trials,
+	// Safe Browsing, domain reliability, crash and metrics reports) would leave on
+	// the default route: only the contexts' proxy is meant to carry anything.
+	// Unverified by a packet capture (.scratch audit ticket 12).
+	"--disable-background-networking",
+	"--disable-component-update",
+	"--disable-domain-reliability",
+	"--disable-breakpad",
+	"--disable-client-side-phishing-detection",
+	"--metrics-recording-only",
+	"--no-pings",
 }
 
 // Exe picks the browser to drive: Chrome, else Edge (every Windows 10/11 has
