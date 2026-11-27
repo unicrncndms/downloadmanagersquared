@@ -43,7 +43,7 @@ func newFakePIA(t *testing.T) *fakePIA {
 			}
 			fmt.Fprint(w, `{"token":"TOKEN"}`)
 		case "/servers":
-			fmt.Fprintf(w, `{"groups":{},"regions":[{"id":"de_frankfurt","name":"DE Frankfurt","port_forward":true,"geo":false,"servers":{"meta":[{"ip":"127.0.0.1","cn":"frankfurt"}],"wg":[{"ip":"127.0.0.1","cn":"example.com"}]}},{"id":"us_east","name":"US East","port_forward":false,"geo":false,"servers":{"meta":[{"ip":"127.0.0.2","cn":"east"}],"wg":[{"ip":"127.0.0.2","cn":"east"}]}}]}`+"\n\nSIGNATURE+BLOB==\n")
+			fmt.Fprintf(w, `{"groups":{},"regions":[{"id":"de_frankfurt","name":"DE Frankfurt","port_forward":true,"servers":{"meta":[{"ip":"127.0.0.1","cn":"frankfurt"}],"wg":[{"ip":"127.0.0.1","cn":"example.com"}]}},{"id":"us_east","name":"US East","port_forward":false,"servers":{"meta":[{"ip":"127.0.0.2","cn":"east"}],"wg":[{"ip":"127.0.0.2","cn":"east"}]}}]}`+"\n\nSIGNATURE+BLOB==\n")
 		}
 	}))
 	t.Cleanup(web.Close)

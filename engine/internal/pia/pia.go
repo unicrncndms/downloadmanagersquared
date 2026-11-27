@@ -113,7 +113,6 @@ type Region struct {
 	Name        string  `json:"name"`
 	Country     string  `json:"country"` // two letters, "DE"
 	PortForward bool    `json:"port_forward"`
-	Geo         bool    `json:"geo"`
 	Servers     Servers `json:"servers"`
 }
 
