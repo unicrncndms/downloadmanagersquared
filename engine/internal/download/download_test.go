@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/rand"
 	"net/http"
@@ -312,6 +313,47 @@ func TestUnknownSizeEndsWithTheResponse(t *testing.T) {
 		t.Fatalf("status %s rangeOk %v size %d done %d: %s", s.Status, s.RangeOK, s.Size, s.Done, s.Error)
 	}
 	checkFile(t, filepath.Join(dir, "stream.bin"), data)
+}
+
+// A chunked body cut off before its last chunk is a dropped connection, not
+// the end of the file: the first answer is cut short, the retry gets it all.
+func TestCutOffChunkedBodyIsRetriedNotSaved(t *testing.T) {
+	data := randomData(3<<20 + 123)
+	var cut atomic.Bool // the probe asks for a Range; the first body request is the one that gets cut
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") != "" || !cut.CompareAndSwap(false, true) {
+			for b := data; len(b) > 0; {
+				n := min(len(b), 64<<10)
+				w.Write(b[:n])
+				w.(http.Flusher).Flush()
+				b = b[n:]
+			}
+			return
+		}
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf.WriteString("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+		for b := data[:1<<20]; len(b) > 0; b = b[64<<10:] {
+			fmt.Fprintf(buf, "%x\r\n", 64<<10)
+			buf.Write(b[:64<<10])
+			buf.WriteString("\r\n")
+		}
+		buf.Flush() // no terminating 0 chunk: the socket just closes
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	env := &testEnv{ifaces: []Iface{iface("eth", 4, 0)}, main: "eth"}
+	d := runToEnd(t, env, State{ID: "t10", URL: srv.URL + "/cut.bin", Dir: dir, Size: -1})
+	if s := d.Summary(); s.Status != StatusCompleted {
+		t.Fatalf("status %s: %s", s.Status, s.Error)
+	}
+	if !cut.Load() {
+		t.Fatal("the cut-off body was taken as the whole file, not retried")
+	}
+	checkFile(t, filepath.Join(dir, "cut.bin"), data)
 }
 
 // A line slower than a buffer per stall timeout still delivers data, so it is

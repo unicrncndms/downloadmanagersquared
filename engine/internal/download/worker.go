@@ -269,7 +269,12 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 			k, rerr = io.CopyN(io.Discard, r, skip)
 			at += k
 		} else {
-			n, rerr = io.ReadFull(r, buf[:want])
+			if end == unknownEnd {
+				// ReadFull's ErrUnexpectedEOF can't tell a short last read from a cut-off chunked body.
+				n, rerr = io.ReadAtLeast(r, buf[:want], 1)
+			} else {
+				n, rerr = io.ReadFull(r, buf[:want])
+			}
 			at += int64(n)
 		}
 		if n > 0 {
@@ -319,13 +324,13 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 			if rctx.Err() != nil {
 				return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s"}
 			}
+			if end == unknownEnd && rerr == io.EOF {
+				d.mu.Lock()
+				d.plan.endHere(seg)
+				d.mu.Unlock()
+				return nil
+			}
 			if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
-				if end == unknownEnd {
-					d.mu.Lock()
-					d.plan.endHere(seg)
-					d.mu.Unlock()
-					return nil
-				}
 				if isHTTP && ranged && !sweep {
 					d.mu.Lock()
 					if seg.written == start {
