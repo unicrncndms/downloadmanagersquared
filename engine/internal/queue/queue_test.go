@@ -457,3 +457,28 @@ func TestOrderPutsEntriesInOrderAmongTheirPlaces(t *testing.T) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 }
+
+// slowSave is an entry whose state takes a while to write.
+type slowSave struct {
+	*fake
+	release chan struct{}
+}
+
+func (s slowSave) Saved() (string, any) { <-s.release; return s.fake.Saved() }
+
+func TestSaveSoonDoesNotBlockAndRunsOnce(t *testing.T) {
+	q := New(t.TempDir(), nil)
+	s := slowSave{&fake{id: "slow", status: download.StatusQueued}, make(chan struct{})}
+	q.Add(s)
+	start := time.Now()
+	q.SaveSoon()
+	q.SaveSoon() // the first is still running: this one does nothing
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("SaveSoon blocked for %v", d)
+	}
+	close(s.release)
+	q.Save() // waits for the first, then has nothing left
+	if _, err := os.Stat(q.statePath("downloads", "slow")); err != nil {
+		t.Fatalf("state not written: %v", err)
+	}
+}

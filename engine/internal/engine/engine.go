@@ -343,7 +343,7 @@ func (e *Engine) Run() {
 			tm.phase(1)
 			e.push(&sent)
 			tm.phase(2)
-			e.queue.Save() // after the push: the disk never delays an update
+			e.queue.SaveSoon() // after the push, and off the tick: the disk never delays an update
 			tm.phase(3)
 			tm.log(e)
 		}

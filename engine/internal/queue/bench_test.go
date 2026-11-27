@@ -46,3 +46,24 @@ func BenchmarkSave(b *testing.B) {
 		q.Save()
 	}
 }
+
+// BenchmarkBulkAddTick is what the tick pays after 2,000 adds: Save inline
+// versus SaveSoon (the saving itself then runs beside the tick).
+func BenchmarkBulkAddTick(b *testing.B) {
+	for _, name := range []string{"Save", "SaveSoon"} {
+		b.Run(name, func(b *testing.B) {
+			q := New(b.TempDir(), nil)
+			for i := range 2000 {
+				q.Add(&fake{id: fmt.Sprintf("d%d", i), status: download.StatusQueued})
+			}
+			b.ResetTimer()
+			if name == "Save" {
+				q.Save()
+			} else {
+				q.SaveSoon()
+			}
+			b.StopTimer()
+			q.Save() // wait for the background one
+		})
+	}
+}

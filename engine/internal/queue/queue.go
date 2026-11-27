@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"downloadmanagersquared/engine/internal/atomicfile"
@@ -58,6 +59,7 @@ type Queue struct {
 	// never write one file at once, and a Remove never runs during a Save that
 	// would write its file back.
 	saveMu sync.Mutex
+	saving atomic.Bool // a SaveSoon is running
 
 	// startMu orders Schedule's starts against Remove taking an entry out of
 	// byID: once Remove has, Schedule no longer starts that entry.
@@ -480,6 +482,20 @@ func (q *Queue) Save() {
 			q.MarkDirty(e.ID()) // the next Save tries again
 		}
 	}
+}
+
+// SaveSoon is Save off the caller's goroutine, for the tick: thousands of new
+// entries are thousands of fsyncs, which must not stall it. Only one runs at a
+// time; if the last is still going, this call does nothing and the dirty
+// entries wait for the next.
+func (q *Queue) SaveSoon() {
+	if !q.saving.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer q.saving.Store(false)
+		q.Save()
+	}()
 }
 
 // SaveNow writes the state of the entry id at once, for a caller that must
