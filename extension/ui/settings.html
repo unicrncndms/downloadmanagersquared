@@ -219,6 +219,9 @@
         <div class="setting"><label for="sPeers">Peers per torrent, per connection
           <span class="info" tabindex="0" data-tip="How many peers a torrent may be connected to through each connection it uses: two connections allow twice as many. More can help in a large swarm; each takes a little memory and upload. Running torrents follow at once."></span></label>
           <input type="number" id="sPeers" min="10" max="500" required data-setting></div>
+        <div class="setting"><label for="sSlotless">Seeding and metadata torrents at once
+          <span class="info" tabindex="0" data-tip="How many torrents may seed or fetch their file list at the same time. They take no place in Max parallel; the rest wait for a free one. Lowering it does not stop those already running."></span></label>
+          <input type="number" id="sSlotless" min="1" max="1000" required data-setting></div>
       </div>
     </section>
 

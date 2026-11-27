@@ -52,9 +52,9 @@ type Entry interface {
 	Saved() (kind string, state any)
 }
 
-// MaxSlotless caps the torrents in the swarm that hold no slot (seeding, or
-// fetching metadata); more wait until one stops. Each is a library torrent per
-// line with its own peers, so hundreds at once would swamp the process.
+// MaxSlotless is the default cap on the torrents in the swarm that hold no
+// slot (seeding, or fetching metadata); more wait until one stops. Each is a
+// library torrent per line with its own peers, so hundreds at once would swamp the process.
 const MaxSlotless = 50
 
 // isActive is whether e is in the swarm, for entries that can say.
@@ -81,6 +81,7 @@ type Queue struct {
 	order     []string
 	dirty     map[string]bool
 	held      map[string]bool // queued entries Schedule doesn't start (Hold); replaced whole, never changed
+	slotless  int             // cap on torrents in the swarm without a slot; 0 = MaxSlotless (SetSlotlessCap)
 	closed    bool            // the time window is closed (SetWindow): Schedule starts nothing but entries started by hand
 	winPaused map[string]bool // entries the closing window stopped; only these resume when it opens
 	now       map[string]bool // entries started by hand (StartNow): they run beside the slots, not in them
@@ -391,6 +392,14 @@ func (q *Queue) ResumeAll() {
 	}
 }
 
+// SetSlotlessCap sets how many torrents may be in the swarm without a slot at
+// once. Lowering it stops none that are already in.
+func (q *Queue) SetSlotlessCap(n int) {
+	q.mu.Lock()
+	q.slotless = n
+	q.mu.Unlock()
+}
+
 // Schedule starts queued entries while fewer than limit hold a slot, HTTP
 // downloads before torrents, each in the queue's order. A queued HTTP download
 // that finds no free slot takes one from the latest added torrent that is
@@ -403,7 +412,7 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 	var rejoining []Entry                     // seeding or fetching metadata, not started yet
 	slotless := 0                             // torrents in the swarm without a slot
 	q.mu.Lock()
-	held, closed := q.held, q.closed
+	held, closed, capSlotless := q.held, q.closed, cmp.Or(q.slotless, MaxSlotless)
 	now := maps.Clone(q.now)
 	q.mu.Unlock()
 	for _, e := range q.List() {
@@ -455,7 +464,7 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 	}
 	// Seeds and metadata fetches hold no slot but have their own, generous, cap; the rest wait.
 	for _, e := range rejoining {
-		if slotless >= MaxSlotless {
+		if slotless >= capSlotless {
 			break
 		}
 		q.startIfListed(e)

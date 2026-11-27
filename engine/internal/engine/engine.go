@@ -499,7 +499,9 @@ func (e *Engine) get(id string) (*download.Download, error) {
 func (e *Engine) schedule() {
 	e.mu.Lock()
 	limit, snap, week := e.settings.MaxParallel, e.pathSnapshotLocked(), e.settings.QueueWindow
+	capSlotless := e.settings.SlotlessTorrents
 	e.mu.Unlock()
+	e.queue.SetSlotlessCap(capSlotless)
 	e.queue.SetWindow(week.Open(time.Now()))
 	e.queue.Schedule(limit, snap)
 	e.noticeVPN(!paths.For(paths.VPNOnly, snap).Wait)

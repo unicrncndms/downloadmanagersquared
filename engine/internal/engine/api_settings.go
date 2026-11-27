@@ -44,6 +44,9 @@ func (e *Engine) setSettings(p settingsPatch) Settings {
 		if p.PeersPerLine != nil {
 			s.PeersPerLine = *p.PeersPerLine
 		}
+		if p.SlotlessTorrents != nil {
+			s.SlotlessTorrents = *p.SlotlessTorrents
+		}
 		if p.VPNHTTP != nil {
 			s.VPNHTTP = paths.ParseMode(*p.VPNHTTP, s.VPNHTTP)
 		}
@@ -205,6 +208,7 @@ type settingsPatch struct {
 	DefaultConnections *int          `json:"defaultConnections"`
 	SeedRatio          *float64      `json:"seedRatio"`
 	PeersPerLine       *int          `json:"peersPerLine"`
+	SlotlessTorrents   *int          `json:"slotlessTorrents"`
 	VPNHTTP            *string       `json:"vpnHttp"`
 	VPNTorrent         *string       `json:"vpnTorrent"`
 	VPNProvider        *string       `json:"vpnProvider"`

@@ -64,3 +64,14 @@ func TestPeersPerLineDefaultsAndStaysInRange(t *testing.T) {
 		}
 	}
 }
+
+func TestSlotlessTorrentsDefaultsAndStaysInRange(t *testing.T) {
+	for in, want := range map[int]int{0: 50, -5: 50, 1: 1, 200: 200, 90000: 1000} {
+		s := defaultSettings()
+		s.SlotlessTorrents = in
+		s.normalize()
+		if s.SlotlessTorrents != want {
+			t.Fatalf("slotlessTorrents %d became %d, want %d", in, s.SlotlessTorrents, want)
+		}
+	}
+}

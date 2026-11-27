@@ -526,3 +526,25 @@ func TestScheduleCapsSeedsWithoutSlots(t *testing.T) {
 		t.Fatalf("%d seeds in the swarm after one rejoined, want %d", active, MaxSlotless)
 	}
 }
+
+func TestSetSlotlessCapLimitsSeeds(t *testing.T) {
+	var es []Entry
+	var seeds []*seeder
+	for i := range 6 {
+		s := &seeder{fake: queued(true)}
+		s.added = time.Unix(int64(i), 0)
+		seeds, es = append(seeds, s), append(es, s)
+	}
+	q := New(t.TempDir(), es)
+	q.SetSlotlessCap(2)
+	q.Schedule(4, lo)
+	n := 0
+	for _, s := range seeds {
+		if s.active {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("%d seeds in the swarm, want the set cap 2", n)
+	}
+}

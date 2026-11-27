@@ -122,23 +122,24 @@ type Settings struct {
 	DownloadLimit      int64                     `json:"downloadLimit,omitempty"` // the same
 	ETAWindowSec       int                       `json:"etaWindowSec"`
 	DefaultConnections int                       `json:"defaultConnections"`
-	SeedRatio          float64                   `json:"seedRatio"`     // seed a torrent until uploaded/size reaches this; 0 = don't seed
-	PeersPerLine       int                       `json:"peersPerLine"`  // connected peers a torrent may have per line it uses
-	TorrentPort        int                       `json:"torrentPort"`   // where peers connect in, on every interface; picked once
-	VPNHTTP            paths.Mode                `json:"vpnHttp"`       // VPN mode an HTTP download gets unless chosen when added
-	VPNTorrent         paths.Mode                `json:"vpnTorrent"`    // the same for a torrent
-	PIARegion          string                    `json:"piaRegion"`     // "" = the lowest latency
-	VPNProvider        string                    `json:"vpnProvider"`   // the settings page's provider choice: "", "conf" or "pia"
-	NotifyDone         bool                      `json:"notifyDone"`    // a balloon when a download finishes or fails
-	KeepAwake          bool                      `json:"keepAwake"`     // Windows stays awake while a download runs
-	SpeedUnit          string                    `json:"speedUnit"`     // how speeds and limits are shown: SpeedBytes (MB/s) or SpeedBits (Mbit/s); stored limits are bytes per second either way
-	IPv6               bool                      `json:"ipv6"`          // Enable IPv6 (experimental); off: IPv4 only, no AAAA lookups, no IPv6 sockets
-	NeverCapture       []string                  `json:"neverCapture"`  // sites (host names) whose downloads the browser keeps; the extension checks it
-	FolderRules        []FolderRule              `json:"folderRules"`   // where downloads of an extension or a site are saved, unless added with a folder; the first rule that fits wins
-	OnExists           string                    `json:"onExists"`      // a download whose file is already there: OnExistsRename (default), OnExistsOverwrite, OnExistsSkip or OnExistsAsk
-	AlwaysCapture      []string                  `json:"alwaysCapture"` // sites (host names) whose downloads come to DMS² whatever thresholdBytes says; the extension checks it
-	Theme              string                    `json:"theme"`         // "" = follow the system, "light" or "dark"
-	QueueWindow        queue.Week                `json:"queueWindow"`   // per weekday when the queue runs; none set = always
+	SeedRatio          float64                   `json:"seedRatio"`        // seed a torrent until uploaded/size reaches this; 0 = don't seed
+	PeersPerLine       int                       `json:"peersPerLine"`     // connected peers a torrent may have per line it uses
+	SlotlessTorrents   int                       `json:"slotlessTorrents"` // seeding torrents and metadata fetches in the swarm at once; the rest wait
+	TorrentPort        int                       `json:"torrentPort"`      // where peers connect in, on every interface; picked once
+	VPNHTTP            paths.Mode                `json:"vpnHttp"`          // VPN mode an HTTP download gets unless chosen when added
+	VPNTorrent         paths.Mode                `json:"vpnTorrent"`       // the same for a torrent
+	PIARegion          string                    `json:"piaRegion"`        // "" = the lowest latency
+	VPNProvider        string                    `json:"vpnProvider"`      // the settings page's provider choice: "", "conf" or "pia"
+	NotifyDone         bool                      `json:"notifyDone"`       // a balloon when a download finishes or fails
+	KeepAwake          bool                      `json:"keepAwake"`        // Windows stays awake while a download runs
+	SpeedUnit          string                    `json:"speedUnit"`        // how speeds and limits are shown: SpeedBytes (MB/s) or SpeedBits (Mbit/s); stored limits are bytes per second either way
+	IPv6               bool                      `json:"ipv6"`             // Enable IPv6 (experimental); off: IPv4 only, no AAAA lookups, no IPv6 sockets
+	NeverCapture       []string                  `json:"neverCapture"`     // sites (host names) whose downloads the browser keeps; the extension checks it
+	FolderRules        []FolderRule              `json:"folderRules"`      // where downloads of an extension or a site are saved, unless added with a folder; the first rule that fits wins
+	OnExists           string                    `json:"onExists"`         // a download whose file is already there: OnExistsRename (default), OnExistsOverwrite, OnExistsSkip or OnExistsAsk
+	AlwaysCapture      []string                  `json:"alwaysCapture"`    // sites (host names) whose downloads come to DMS² whatever thresholdBytes says; the extension checks it
+	Theme              string                    `json:"theme"`            // "" = follow the system, "light" or "dark"
+	QueueWindow        queue.Week                `json:"queueWindow"`      // per weekday when the queue runs; none set = always
 
 	// Download as folder
 	FolderDefault  bool     `json:"folderDefault"`        // new .zip, .7z and .rar downloads are one, asking where to extract
@@ -242,6 +243,7 @@ func defaultSettings() Settings {
 		ArchiveKeeping:     download.KeepAuto,
 		SeedRatio:          1,
 		PeersPerLine:       100,
+		SlotlessTorrents:   queue.MaxSlotless,
 		NotifyDone:         true,
 		KeepAwake:          true,
 		SpeedUnit:          SpeedBytes,
@@ -280,6 +282,10 @@ func (s *Settings) normalize() {
 		s.PeersPerLine = d.PeersPerLine
 	}
 	s.PeersPerLine = min(max(s.PeersPerLine, 10), 500)
+	if s.SlotlessTorrents < 1 {
+		s.SlotlessTorrents = d.SlotlessTorrents
+	}
+	s.SlotlessTorrents = min(s.SlotlessTorrents, 1000)
 	if !download.KeepChoice(s.ArchiveKeeping) {
 		s.ArchiveKeeping = d.ArchiveKeeping
 	}

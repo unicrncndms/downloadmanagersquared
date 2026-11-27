@@ -287,6 +287,7 @@ const FIELDS = {
   sTheme: ["theme", (s) => s.theme || "", String],
   sRatio: ["seedRatio", (s) => s.seedRatio, dec],
   sPeers: ["peersPerLine", (s) => s.peersPerLine, Number],
+  sSlotless: ["slotlessTorrents", (s) => s.slotlessTorrents, Number],
   sVpnHttp: ["vpnHttp", (s) => s.vpnHttp, String],
   sVpnTorrent: ["vpnTorrent", (s) => s.vpnTorrent, String],
   sKeep: ["archiveKeeping", (s) => s.archiveKeeping || "auto", String],
