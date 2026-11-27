@@ -296,21 +296,21 @@ func retrying(dst string, write func(string) error) error {
 	}
 }
 
-// replace writes dst, or, while a running program holds it (an engine or a
-// host that a browser's older dms-host started again during the update: no
-// guard holds those back), writes a new file beside it and swaps it in after
-// moving the running one aside. Windows lets a running exe be renamed, not
-// overwritten; the next start runs the new one, and the next install removes
-// the one set aside.
+// replace writes a new file beside dst and swaps it in only once it is
+// complete, so a copy that fails halfway (disk full, power loss) leaves the
+// old file intact. While a running program holds dst (an engine or a host
+// that a browser's older dms-host started again during the update: no guard
+// holds those back) the rename over it fails; the running file is then moved
+// aside first. Windows lets a running exe be renamed, not overwritten; the
+// next start runs the new one, and the next install removes the one set aside.
 func replace(dst string, write func(string) error) error {
-	err := write(dst)
-	if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		return err
-	}
 	tmp := dst + ".new"
 	if err := write(tmp); err != nil {
 		os.Remove(tmp)
 		return err
+	}
+	if os.Rename(tmp, dst) == nil {
+		return nil
 	}
 	aside := fmt.Sprintf("%s.old-%d", dst, time.Now().UnixNano())
 	if err := os.Rename(dst, aside); err != nil {
