@@ -429,9 +429,7 @@ var methods = map[string]handler{
 		e.mu.Unlock()
 		return nil
 	}),
-	"pageInfo": ack(func(e *Engine, p pageInfo) error { e.gotPageInfo(p); return nil }),
-	// Extensions before the shared recipes said their hosts: nothing to do with it now.
-	"recipeHosts":  bare(func(e *Engine) (any, error) { return nil, nil }),
+	"pageInfo":     ack(func(e *Engine, p pageInfo) error { e.gotPageInfo(p); return nil }),
 	"recipes":      bare(func(e *Engine) (any, error) { return e.recipes.All(), nil }),
 	"setRecipe":    on(func(e *Engine, c *ipc.Conn, p recipeParams) (any, error) { return nil, e.setRecipe(c, p) }),
 	"stepBacks":    with(func(e *Engine, p stepBacksParams) (any, error) { return e.addStepBacks(p) }),
