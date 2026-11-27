@@ -14,7 +14,7 @@ const Resolver = {
   removing: new Map(), // ifaceId -> the remove of its container in flight
   ifaceByStore: {}, // cookieStoreId -> ifaceId
   recipesSeen: 0,   // "recipes" events so far: an answer older than the last one is stale
-  recipes: {},      // landing-page host -> recipe (lib/recipe.js): the engine's, which keeps every browser's; a copy in storage.local
+  recipes: Object.create(null), // landing-page host -> recipe (lib/recipe.js): the engine's, which keeps every browser's; a copy in storage.local
   posted: new Set(), // urls a POST answered in a resolver's tab: not links
   jobs: new Map(),  // "downloadId|ifaceId" -> job
   tabJobs: new Map(), // tabId -> job: the job's own tabs and the ones they opened
@@ -129,7 +129,7 @@ const Resolver = {
 
   async load() {
     const s = await browser.storage.local.get(["containers", "recipes"]);
-    this.recipes = s.recipes || {};
+    this.recipes = cleanRecipes(s.recipes);
     // Jobs whose window is still open carry on (a restarted background); the
     // others went with their window.
     let saved = [];
@@ -189,7 +189,7 @@ const Resolver = {
     }
     const job = {
       key, id: r.id, iface: r.iface, ifaceName: r.ifaceName || r.iface, pageUrl: r.pageUrl,
-      socksPort: r.socksPort || 0, // the proxy port the engine named for this job
+      socksPort: validPort(r.socksPort), // the proxy port the engine named for this job
       cookieStore: r.cookieStore || "", // where the download came from: its login is copied into the container
       host: hostOf(r.pageUrl), mode: "new", step: 0, recordFrom: 0, recorded: [], learn: !!r.learn,
       tabs: [], tabId: null, windowId: null, loading: false, skipped: false,
@@ -316,7 +316,7 @@ const Resolver = {
   },
 
   steps(job) {
-    return (this.recipes[job.host] && this.recipes[job.host].steps) || [];
+    return stepsOf(this.recipes[job.host]);
   },
 
   // A tab opened from a job's tab, or in its window, is the job's too.
@@ -615,7 +615,7 @@ const Resolver = {
 
   // The engine's recipes, as it sends them on every change.
   setRecipes(recipes) {
-    this.recipes = recipes && typeof recipes === "object" ? recipes : {};
+    this.recipes = cleanRecipes(recipes);
     browser.storage.local.set({ recipes: this.recipes });
   },
 

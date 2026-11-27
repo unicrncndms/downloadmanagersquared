@@ -71,7 +71,9 @@ function dispositionName(h) {
 
 // Rough "same site" key: the last two labels of the host name.
 function siteOf(url) {
-  return listLib.hostOf(url).split(".").slice(-2).join(".");
+  const host = listLib.hostOf(url);
+  if (/^[\d.]+$|:/.test(host)) return host; // an IP address has no parent domain: 10.0.0.1 and 192.168.0.1 are two sites
+  return host.split(".").slice(-2).join(".");
 }
 
 function isHttp(url) {
@@ -190,7 +192,7 @@ if (typeof module !== "undefined") Object.assign(module.exports, { neverCaptured
 // Whether "Download this page's file" can mean something on this page: its
 // address looks like a file's, or its host is one with a learned recipe.
 function pageMenuFits(url, recipes) {
-  return !!url && (fileLikeUrl(url) || (isHttp(url) && listLib.hostOf(url) in recipes));
+  return !!url && (fileLikeUrl(url) || (isHttp(url) && Object.hasOwn(recipes, listLib.hostOf(url))));
 }
 
 // The Referer the engine sends with a download. `sent` is what the browser sent for that request ("" for none),

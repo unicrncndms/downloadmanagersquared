@@ -8,7 +8,13 @@
 // request must not leave at all.
 function containerPort(iface, connected, interfaces) {
   const v = connected && (interfaces || []).find((i) => i.id === iface);
-  return v && v.present && v.socksPort > 0 ? v.socksPort : 0;
+  return v && v.present ? validPort(v.socksPort) : 0;
+}
+
+// A proxy port the engine names: a whole number from 1024 to 65535 (it listens on one the system gave it), else 0.
+// A string, a fraction or a low port (22) is no proxy of the engine's.
+function validPort(p) {
+  return Number.isInteger(p) && p >= 1024 && p <= 65535 ? p : 0;
 }
 
 // Which resolver job a request, download or tab belongs to, from what it carries
@@ -56,4 +62,4 @@ function staleContainers(stored, kept, listed, prefix) {
   return [...stale];
 }
 
-if (typeof module !== "undefined") module.exports = { containerPort, ownerOf, startChoice, staleContainers };
+if (typeof module !== "undefined") module.exports = { containerPort, validPort, ownerOf, startChoice, staleContainers };

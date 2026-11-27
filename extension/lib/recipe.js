@@ -9,11 +9,29 @@
 
 const BUDGET_SLACK = 15000; // ms added to twice a recorded wait
 const REPLAY_SLACK = 60000; // ms added to the sum of a replay's budgets
+const MAX_WAIT = 10 * 60000; // a recorded wait counts at most this: a stored value can't make a deadline years away
 
 // The steps after a recording: the first recordFrom steps of the old recipe
 // (those replayed before the user had to take over), then the recorded ones.
 function mergeSteps(oldSteps, recordFrom, recorded) {
-  return (oldSteps || []).slice(0, recordFrom).concat(recorded);
+  return stepsOf({ steps: oldSteps }).slice(0, recordFrom).concat(recorded);
+}
+
+// A recipe's steps, [] for a recipe that has none or a malformed one (it comes from storage and from the engine).
+function stepsOf(recipe) {
+  return recipe && Array.isArray(recipe.steps) ? recipe.steps : [];
+}
+
+// The recipes as a null-prototype object (a host named __proto__ or constructor is only a key), each cut to what a
+// replay reads: object steps and finite numbers. Entries that are not recipes are dropped.
+function cleanRecipes(all) {
+  const out = Object.create(null);
+  if (!all || typeof all !== "object") return out;
+  for (const [host, r] of Object.entries(all)) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) continue;
+    out[host] = { ...r, steps: stepsOf(r).filter((s) => s && typeof s === "object") };
+  }
+  return out;
 }
 
 // The recipe a recording leaves: recorded steps (with their waits) after the
@@ -26,13 +44,12 @@ function recorded(old, recordFrom, steps, downloadWait, now) {
 // ceiling, never a minimum: replay clicks as soon as the page is ready. A
 // recipe from before waits were recorded counts 0.
 function budget(wait) {
-  return (wait || 0) * 2 + BUDGET_SLACK;
+  return (Number.isFinite(wait) && wait > 0 ? Math.min(wait, MAX_WAIT) : 0) * 2 + BUDGET_SLACK;
 }
 
 // How long a whole replay may take: every step's budget, the download's, and a minute.
 function replayTimeout(recipe) {
-  const steps = (recipe && recipe.steps) || [];
-  return steps.reduce((sum, s) => sum + budget(s.wait), 0) + budget(recipe && recipe.downloadWait) + REPLAY_SLACK;
+  return stepsOf(recipe).reduce((sum, s) => sum + budget(s && s.wait), 0) + budget(recipe && recipe.downloadWait) + REPLAY_SLACK;
 }
 
 // The recipe after a successful replay: the waits measured this time replace
@@ -40,7 +57,7 @@ function replayTimeout(recipe) {
 function withMeasuredWaits(recipe, measured) {
   return {
     ...recipe,
-    steps: recipe.steps.map((s, i) => (typeof measured.steps[i] === "number" ? { ...s, wait: measured.steps[i] } : s)),
+    steps: stepsOf(recipe).map((s, i) => (typeof measured.steps[i] === "number" ? { ...s, wait: measured.steps[i] } : s)),
     downloadWait: typeof measured.download === "number" ? measured.download : recipe.downloadWait,
   };
 }
@@ -59,5 +76,5 @@ function learningPlace(jobs, job) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { mergeSteps, recorded, budget, replayTimeout, withMeasuredWaits, recordingIdle, RECORD_IDLE, learningPlace };
+  module.exports = { mergeSteps, stepsOf, cleanRecipes, recorded, budget, replayTimeout, withMeasuredWaits, recordingIdle, RECORD_IDLE, learningPlace };
 }
