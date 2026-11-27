@@ -4,6 +4,7 @@
 // hands them to the engine.
 const Capture = {
   history: new Map(),  // tabId -> recent pages shown in that tab, oldest first
+  sentReferers: new Map(), // download URL -> the Referer the browser sent for it ("" none), known only while Logged-in downloads is on
   referers: new Map(), // page URL -> the page it was opened from (its Referer)
   stepBacks: {},       // host -> how many pages before the download its landing page is, as recorded
   pagesById: {},       // download id -> page history, for the resolver's "previous page" button
@@ -126,6 +127,8 @@ const Capture = {
   // Each page's referrer is the page it came from: that recovers the landing page
   // even if it was loaded before the extension started. Called by SentCookies.
   noteReferer(d, referer) {
+    this.sentReferers.set(d.url, referer || "");
+    if (this.sentReferers.size > 300) this.sentReferers.delete(this.sentReferers.keys().next().value);
     if (!referer || !isHttp(referer)) return;
     this.referers.set(d.url, referer);
     if (this.referers.size > 300) this.referers.delete(this.referers.keys().next().value);
@@ -157,6 +160,7 @@ const Capture = {
       filename: dispositionName(h),
       cookieStoreId: d.cookieStoreId,
       cookie: cookie || "",
+      referer: this.sentReferers.get(d.url),
       tabId: d.tabId,
       closeBlankTab: d.type === "main_frame",
     });
@@ -184,6 +188,7 @@ const Capture = {
       pages: this.downloadPages(item.referrer, url),
       filename: (item.filename || "").split(/[\\/]/).pop(),
       cookieStoreId: item.cookieStoreId,
+      referer: item.referrer, // what the browser sent
     });
   },
 
@@ -296,11 +301,11 @@ const Capture = {
 
   // cookie: the header the browser sent with the download's request; without
   // a request (context menu, browser downloads) the container's cookies.
-  async handOff({ url, pageUrl, pages, filename, cookieStoreId, cookie, tabId, closeBlankTab, torrent, metalink }) {
+  async handOff({ url, pageUrl, pages, filename, cookieStoreId, cookie, referer, tabId, closeBlankTab, torrent, metalink }) {
     await Promise.all([this.stored, Perms.ready]); // the cookie lookup below needs the grant read
     pages = pages || (pageUrl ? [pageUrl] : []);
     if (pageUrl === undefined) pageUrl = this.landingPage(pages);
-    const referer = pages[pages.length - 1] || pageUrl;
+    referer = refererFor(referer, pages[pages.length - 1] || pageUrl);
     if (cookie === undefined) cookie = await cookieHeader(url, cookieStoreId);
     try {
       const r = await Engine.call("add", { url, pageUrl, filename, cookie, referer, userAgent: navigator.userAgent, torrent: !!torrent, metalink: !!metalink, cookieStore: cookieStoreId || "", checkDup: true, ask: true });

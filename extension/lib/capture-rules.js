@@ -192,4 +192,12 @@ if (typeof module !== "undefined") Object.assign(module.exports, { neverCaptured
 function pageMenuFits(url, recipes) {
   return !!url && (fileLikeUrl(url) || (isHttp(url) && listLib.hostOf(url) in recipes));
 }
-if (typeof module !== "undefined") Object.assign(module.exports, { pageMenuFits });
+
+// The Referer the engine sends with a download. `sent` is what the browser sent for that request ("" for none),
+// undefined if unknown: then only the page's origin, as a browser does across sites, never its path or query.
+// (A link a recipe resolved is sent with the landing page's full URL by the resolver, not through here.)
+function refererFor(sent, page) {
+  if (typeof sent === "string") return sent;
+  return isHttp(page) ? new URL(page).origin + "/" : "";
+}
+if (typeof module !== "undefined") Object.assign(module.exports, { pageMenuFits, refererFor });

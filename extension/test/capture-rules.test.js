@@ -135,3 +135,10 @@ test("a site on the never-capture list stays with the browser, with its sub-doma
   assert.ok(!r.neverCaptured([], "https://bank.example/a.pdf"));
   assert.ok(!r.neverCaptured(undefined, "https://bank.example/a.pdf"));
 });
+
+test("the Referer: what the browser sent, else only the page origin", () => {
+  assert.equal(r.refererFor("https://p.test/a?token=1", "https://p.test/a?token=1"), "https://p.test/a?token=1");
+  assert.equal(r.refererFor("", "https://p.test/a?token=1"), ""); // sent none (no-referrer): none
+  assert.equal(r.refererFor(undefined, "https://p.test/a?token=1"), "https://p.test/");
+  assert.equal(r.refererFor(undefined, undefined), "");
+});

@@ -140,3 +140,19 @@ test("a click with no effect yet is judged by one timer for the wait that is lef
   b.Resolver.judgeClick(job);
   assert.equal(job.deadlines.effect.at, at + 2000);
 });
+
+test("the engine gets the Referer the browser sent, or the page origin, not the page query", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  const page = "https://p.test/a?token=1";
+  const ref = async (extra) => {
+    await b.Capture.handOff({ url: "https://cdn.test/x.iso", pages: [page], cookie: "", ...extra });
+    return engineCalls(b, "add").pop().referer;
+  };
+  assert.equal(await ref({}), "https://p.test/");
+  assert.equal(await ref({ referer: "" }), "");
+  assert.equal(await ref({ referer: "https://from.test/" }), "https://from.test/");
+  b.fire("webRequest.onSendHeaders", { requestId: "r9", url: "https://cdn.test/x.iso", type: "main_frame", requestHeaders: [] });
+  assert.equal(b.Capture.sentReferers.get("https://cdn.test/x.iso"), "");
+});
