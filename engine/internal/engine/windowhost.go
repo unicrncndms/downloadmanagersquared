@@ -2,6 +2,8 @@ package engine
 
 import (
 	"log"
+
+	"downloadmanagersquared/engine/internal/winutil"
 )
 
 // Window is the Downloads window (internal/window), or a fake in tests.
@@ -50,7 +52,7 @@ func (e *Engine) OpenWindow(view string) {
 // openInBrowser is OpenWindow's fallback, the only path left that asks a
 // browser to show the UI: a connected extension is told to show view;
 // otherwise the browser the extension last ran in is started (its toolbar
-// button then shows the downloads).
+// button then shows the downloads). Either way a notice says what happened.
 func (e *Engine) openInBrowser(view string) {
 	e.mu.Lock()
 	c := e.extensionLocked()
@@ -62,5 +64,8 @@ func (e *Engine) openInBrowser(view string) {
 	}
 	if err := startBrowser(browser, ""); err != nil {
 		log.Printf("starting the browser: %v", err)
+		notify(winutil.AppName, "The Downloads window can't open, and no browser could be started. Install the Microsoft Edge WebView2 Runtime, then try again. The details are in engine.log in %APPDATA%\\downloadmanagersquared.", nil)
+		return
 	}
+	notify(winutil.AppName, "The Downloads window can't open here. Click DMS²'s button in the browser's toolbar to see your downloads.", nil)
 }
