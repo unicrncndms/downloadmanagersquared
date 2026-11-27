@@ -75,3 +75,32 @@ func TestSlotlessTorrentsDefaultsAndStaysInRange(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeClampsEachSetting(t *testing.T) {
+	d := defaultSettings()
+	cases := []struct {
+		name string
+		set  func(*Settings)
+		get  func(*Settings) float64
+		want float64
+	}{
+		{"maxParallel low", func(s *Settings) { s.MaxParallel = 0 }, func(s *Settings) float64 { return float64(s.MaxParallel) }, 1},
+		{"maxParallel high", func(s *Settings) { s.MaxParallel = 99 }, func(s *Settings) float64 { return float64(s.MaxParallel) }, 16},
+		{"tint high", func(s *Settings) { s.Tint = 99 }, func(s *Settings) float64 { return float64(s.Tint) }, 50},
+		{"tint low", func(s *Settings) { s.Tint = -3 }, func(s *Settings) float64 { return float64(s.Tint) }, 0},
+		{"etaWindow low", func(s *Settings) { s.ETAWindowSec = 2 }, func(s *Settings) float64 { return float64(s.ETAWindowSec) }, float64(d.ETAWindowSec)},
+		{"etaWindow high", func(s *Settings) { s.ETAWindowSec = 9000 }, func(s *Settings) float64 { return float64(s.ETAWindowSec) }, 3600},
+		{"connections low", func(s *Settings) { s.DefaultConnections = 0 }, func(s *Settings) float64 { return float64(s.DefaultConnections) }, float64(d.DefaultConnections)},
+		{"connections high", func(s *Settings) { s.DefaultConnections = 40 }, func(s *Settings) float64 { return float64(s.DefaultConnections) }, 32},
+		{"seedRatio low", func(s *Settings) { s.SeedRatio = -5 }, func(s *Settings) float64 { return s.SeedRatio }, 0},
+		{"uploadLimit negative", func(s *Settings) { s.UploadLimit = -1 }, func(s *Settings) float64 { return float64(s.UploadLimit) }, 0},
+	}
+	for _, c := range cases {
+		s := defaultSettings()
+		c.set(&s)
+		s.normalize()
+		if got := c.get(&s); got != c.want {
+			t.Fatalf("%s: became %v, want %v", c.name, got, c.want)
+		}
+	}
+}
