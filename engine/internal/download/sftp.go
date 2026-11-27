@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -80,7 +81,17 @@ func SplitSFTP(raw, keyFile, keyPass string) (clean, user, hostport string, logi
 	if port == "" {
 		port = "22"
 	}
-	return u.String(), user, net.JoinHostPort(u.Hostname(), port), login, nil
+	return u.String(), user, net.JoinHostPort(canonHost(u.Hostname()), port), login, nil
+}
+
+// canonHost is the one spelling of a host for the keys and logins kept per
+// host:port: lower case, and an IP address in its shortest form, so Host and
+// host, or [::1] and [0:0:0:0:0:0:0:1], are one server.
+func canonHost(h string) string {
+	if a, err := netip.ParseAddr(h); err == nil {
+		return a.String()
+	}
+	return strings.ToLower(h)
 }
 
 func sftpTarget(raw string) (hostport, user, name string, err error) {
@@ -96,7 +107,7 @@ func sftpTarget(raw string) (hostport, user, name string, err error) {
 	if name == "" || strings.HasSuffix(name, "/") {
 		return "", "", "", errors.New("this link is a folder, not a file")
 	}
-	return net.JoinHostPort(u.Hostname(), port), u.User.Username(), name, nil
+	return net.JoinHostPort(canonHost(u.Hostname()), port), u.User.Username(), name, nil
 }
 
 // sftpKeyParses counts key files parsed, for the tests.
@@ -132,7 +143,7 @@ func sftpAuth(login string, keys *keyCache) ([]ssh.AuthMethod, error) {
 		}
 	}
 	file, pass, _ := strings.Cut(body, "\n")
-	pem, err := os.ReadFile(file)
+	pem, err := readKeyFile(file)
 	if err != nil {
 		return nil, errors.New("the key file can't be read: " + path.Base(strings.ReplaceAll(file, `\`, "/")))
 	}
@@ -153,6 +164,35 @@ func sftpAuth(login string, keys *keyCache) ([]ssh.AuthMethod, error) {
 		keys.m[login] = signer
 	}
 	return []ssh.AuthMethod{ssh.PublicKeys(signer)}, nil
+}
+
+// maxKeyFile is far more than any private key; a bigger file is not one.
+const maxKeyFile = 1 << 20
+
+// readKeyFile reads a private key file: a plain local file of a sane size.
+// A network path (reading it would send the user's Windows login to that
+// server) and a device name (CON, NUL) are refused, and nothing reads past maxKeyFile.
+func readKeyFile(file string) ([]byte, error) {
+	if strings.HasPrefix(file, `\\`) || strings.HasPrefix(file, "//") {
+		return nil, errors.New("a network path")
+	}
+	fi, err := os.Stat(file)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > maxKeyFile {
+		return nil, errors.New("not a key file")
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxKeyFile+1))
+	if err == nil && len(b) > maxKeyFile {
+		err = errors.New("not a key file")
+	}
+	return b, err
 }
 
 type sftpConn struct {
@@ -409,6 +449,10 @@ func (d *Download) TrustHostKey() error {
 	key, err := base64.StdEncoding.DecodeString(ask.Key)
 	if err != nil {
 		return err
+	}
+	// The user said yes to the fingerprint shown: the key stored is that one (a saved state file could carry another).
+	if pk, err := ssh.ParsePublicKey(key); err != nil || fingerprint(pk) != ask.Fingerprint {
+		return errors.New("the host key waiting for trust does not match its fingerprint")
 	}
 	if err := SFTP.TrustHostKey(ask.Host, key); err != nil {
 		return err
