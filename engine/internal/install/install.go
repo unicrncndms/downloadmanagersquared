@@ -38,9 +38,6 @@ const (
 // (build.ps1 -Repo).
 var Repo = "unicrncndms/downloadmanagersquared"
 
-// ReleasesURL is the page listing the releases.
-func ReleasesURL() string { return "https://github.com/" + Repo + "/releases/latest" }
-
 // AMOListingURL is the extension's page on addons.mozilla.org, where Firefox
 // and its forks add it from. The slug must match the one set on the AMO listing.
 func AMOListingURL() string {

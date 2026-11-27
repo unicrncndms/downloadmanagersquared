@@ -892,15 +892,6 @@ func (r *Resolver) sendRecipeHosts() {
 	}
 }
 
-// ForgetRecipe drops host's recipe.
-func (r *Resolver) ForgetRecipe(host string) error {
-	r.lock()
-	defer r.unlock()
-	err := r.Recipes.Set(host, nil)
-	r.sendRecipeHosts()
-	return err
-}
-
 func (r *Resolver) cleanup(j *job) {
 	for _, t := range j.tabs {
 		delete(r.byTab, t)
