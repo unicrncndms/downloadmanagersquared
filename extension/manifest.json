@@ -10,25 +10,28 @@
       "id": "downloadmanagersquared@dms",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": ["browsingActivity", "websiteActivity", "websiteContent"]
+        "required": ["browsingActivity"],
+        "optional": ["websiteActivity", "websiteContent"]
       }
     }
   },
   "permissions": [
     "nativeMessaging",
     "downloads",
-    "webRequest",
-    "webRequestBlocking",
-    "webNavigation",
-    "proxy",
     "contextualIdentities",
-    "cookies",
-    "tabs",
     "storage",
     "contextMenus",
     "menus",
     "notifications",
-    "theme",
+    "theme"
+  ],
+  "optional_permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "webNavigation",
+    "proxy",
+    "cookies",
+    "tabs",
     "<all_urls>"
   ],
   "background": {

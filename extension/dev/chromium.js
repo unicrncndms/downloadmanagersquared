@@ -20,8 +20,10 @@ function chromiumManifest(ff, store = false) {
   m.action = { ...ff.browser_action, default_icon: png([16, 32]) };
   m.icons = png([16, 32, 48, 128]);
   m.background = { service_worker: "background/sw.js" };
-  m.permissions = ff.permissions.filter((p) => p !== "<all_urls>" && !DROP.includes(p));
-  m.host_permissions = ["<all_urls>"];
+  m.permissions = ff.permissions.filter((p) => !DROP.includes(p));
+  // Optional, asked for by the Settings switches (lib/permissions.js). scripting registers the magnet content script.
+  m.optional_permissions = [...ff.optional_permissions.filter((p) => p !== "<all_urls>" && !DROP.includes(p)), "scripting"];
+  m.optional_host_permissions = ["<all_urls>"];
   m.content_scripts = ff.content_scripts.map((c) => ({ ...c, js: [SHIM, ...c.js] }));
   return m;
 }

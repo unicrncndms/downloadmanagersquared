@@ -15,10 +15,12 @@ test("MV3 keys, no Firefox-only permissions", () => {
   assert.equal(m.manifest_version, 3);
   assert.equal(m.background.service_worker, "background/sw.js");
   assert.ok(m.action && !m.browser_action);
-  assert.deepEqual(m.host_permissions, ["<all_urls>"]);
-  assert.ok(m.permissions.includes("contextMenus"));
-  for (const p of ["<all_urls>", "menus", "contextualIdentities", "proxy", "webRequestBlocking", "theme", "scripting"]) {
-    assert.ok(!m.permissions.includes(p), p);
+  assert.equal(m.host_permissions, undefined, "no host access at install");
+  assert.deepEqual(m.optional_host_permissions, ["<all_urls>"]);
+  assert.deepEqual(m.permissions, ["nativeMessaging", "downloads", "storage", "contextMenus", "notifications"]);
+  assert.deepEqual([...m.optional_permissions].sort(), ["cookies", "scripting", "tabs", "webNavigation", "webRequest"]);
+  for (const p of ["proxy", "webRequestBlocking", "contextualIdentities", "menus", "theme"]) {
+    assert.ok(!m.permissions.includes(p) && !m.optional_permissions.includes(p), p);
   }
   assert.equal(m.browser_specific_settings, undefined);
   assert.equal(ff.manifest_version, 2);

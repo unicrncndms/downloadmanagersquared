@@ -67,3 +67,36 @@ test("Chromium: <all_urls> stays while the other switch that needs it is on", ()
   const b = turnOff("magnet", ["logins", "magnet"], dCr);
   assert.deepEqual(b.remove, { permissions: ["scripting"], origins: [], data_collection: [] });
 });
+
+// The shipped manifests against the table.
+const fs = require("fs");
+const path = require("path");
+const { chromiumManifest } = require("../dev/chromium.js");
+const { SWITCHES } = require("../lib/permissions.js");
+const mFf = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
+const mCr = chromiumManifest(mFf);
+
+test("every permission a switch names is declared optional where the browser has it, and never also required", () => {
+  for (const m of [mFf, mCr]) {
+    const d = declaredOf(m);
+    for (const n of available(m)) {
+      const s = SWITCHES[n];
+      for (const p of s.permissions) {
+        const droppedHere = m === mCr && ["proxy", "webRequestBlocking"].includes(p);
+        assert.equal(d.permissions.includes(p), !droppedHere, `${n} ${p}`);
+      }
+      for (const o of s.origins) assert.ok(d.origins.includes(o), `${n} ${o}`);
+    }
+    for (const p of [...d.permissions, ...d.origins]) assert.ok(!m.permissions.includes(p), p);
+  }
+});
+
+test("the install asks only for the basic set; data categories split into required and optional", () => {
+  for (const p of ["nativeMessaging", "downloads", "storage", "contextMenus", "notifications"]) {
+    assert.ok(mFf.permissions.includes(p) && mCr.permissions.includes(p), p);
+  }
+  assert.ok(!mFf.permissions.includes("<all_urls>") && !mFf.permissions.includes("cookies") && !mFf.permissions.includes("tabs"));
+  const dc = mFf.browser_specific_settings.gecko.data_collection_permissions;
+  assert.deepEqual(dc.required, ["browsingActivity"]);
+  assert.deepEqual([...dc.optional].sort(), ["websiteActivity", "websiteContent"]);
+});
