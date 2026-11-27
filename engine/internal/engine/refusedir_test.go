@@ -1,0 +1,81 @@
+package engine
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func downloadCount(e *Engine) int {
+	e.updateSnapshot(0)
+	return len(e.Snapshot().Downloads)
+}
+
+func TestCleanDirRefusesDevicePathsAllowsSharesAndDrives(t *testing.T) {
+	for _, d := range []string{`\\?\C:\x`, `\\.\pipe\x`, `\\?\UNC\h\s\x`, `//./pipe/x`} {
+		if _, err := cleanDir(d); err == nil {
+			t.Errorf("cleanDir(%q) passed", d)
+		}
+	}
+	for _, d := range []string{`\\server\share\d`, filepath.Join(t.TempDir(), "d")} {
+		if _, err := cleanDir(d); err != nil {
+			t.Errorf("cleanDir(%q): %v", d, err)
+		}
+	}
+}
+
+func TestAddRefusesDevicePathDirAndNonFileSource(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	if _, err := e.Add(AddRequest{URL: "https://example.com/a.iso", Dir: `\\.\pipe\x`}); err == nil {
+		t.Error("device-path dir passed")
+	}
+	for _, f := range []string{`\\127.0.0.1\share\a.torrent`, `\\.\pipe\x`, `\\?\C:\a.torrent`, t.TempDir()} {
+		if _, err := e.Add(AddRequest{FilePath: f}); err == nil || err.Error() != "that file could not be read" {
+			t.Errorf("FilePath %q: %v", f, err)
+		}
+	}
+	if n := downloadCount(e); n != 0 {
+		t.Errorf("%d downloads added", n)
+	}
+}
+
+func TestProtectedFoldersAreRefused(t *testing.T) {
+	root := t.TempDir()
+	startup := filepath.Join(root, "Startup")
+	os.MkdirAll(filepath.Join(startup, "sub"), 0o755)
+	old := protectedFolders
+	protectedFolders = func() []string { return []string{startup} }
+	defer func() { protectedFolders = old }()
+
+	cases := []string{startup, filepath.Join(startup, "sub"), filepath.Join(startup, "new", "deeper"), filepath.Join(root, "x", "..", "STARTUP")}
+	link := filepath.Join(root, "link")
+	if os.Symlink(startup, link) == nil { // needs a privilege on Windows: skipped when not allowed
+		cases = append(cases, link, filepath.Join(link, "sub"))
+	}
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	for _, d := range cases {
+		if _, err := cleanDir(d); err == nil {
+			t.Errorf("cleanDir(%q) passed", d)
+		}
+		if checkSaveDir(d) == nil {
+			t.Errorf("checkSaveDir(%q) passed", d)
+		}
+		if _, err := e.Add(AddRequest{URL: "https://example.com/a.iso", Dir: d}); err == nil {
+			t.Errorf("Add into %q passed", d)
+		}
+	}
+	if n := downloadCount(e); n != 0 {
+		t.Errorf("%d downloads added", n)
+	}
+	if _, err := cleanDir(filepath.Join(root, "Startup2")); err != nil {
+		t.Errorf("a sibling with the same prefix: %v", err)
+	}
+}

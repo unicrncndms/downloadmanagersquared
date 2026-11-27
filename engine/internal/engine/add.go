@@ -22,6 +22,8 @@ import (
 	"downloadmanagersquared/engine/internal/metalink"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/torrent"
+
+	"golang.org/x/sys/windows"
 )
 
 func newID() string {
@@ -56,7 +58,8 @@ type AddRequest struct {
 	CookieStore string `json:"cookieStore"`
 }
 
-// cleanDir is a folder the user chose: "" (none), or an absolute path on a drive.
+// cleanDir is a folder the user chose: "" (none), or an absolute path on a
+// drive or a network share, that is not one Windows runs programs from.
 func cleanDir(dir string) (string, error) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
@@ -65,7 +68,79 @@ func cleanDir(dir string) (string, error) {
 	if !filepath.IsAbs(dir) || filepath.VolumeName(dir) == "" {
 		return "", errors.New("not a folder: " + dir)
 	}
+	if err := refuseDir(dir); err != nil {
+		return "", err
+	}
 	return filepath.Clean(dir), nil
+}
+
+// isDrivePath is whether p is an absolute path on a drive letter.
+func isDrivePath(p string) bool {
+	v := filepath.VolumeName(p)
+	return filepath.IsAbs(p) && len(v) == 2 && v[1] == ':' && (v[0]|0x20 >= 'a' && v[0]|0x20 <= 'z')
+}
+
+// isShare is whether p is on a network share (\\server\share), not a device path (\\?\, \\.\).
+func isShare(p string) bool {
+	v := filepath.VolumeName(p)
+	return strings.HasPrefix(v, `\\`) && !strings.HasPrefix(v, `\\?`) && !strings.HasPrefix(v, `\\.`)
+}
+
+// protectedFolders are the places a download must not go: a file there runs by
+// itself (Startup) or belongs to the programs. A variable so a test can stub it.
+var protectedFolders = func() []string {
+	var out []string
+	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_Startup, windows.FOLDERID_CommonStartup,
+		windows.FOLDERID_StartMenu, windows.FOLDERID_CommonStartMenu, windows.FOLDERID_ProgramFiles,
+		windows.FOLDERID_ProgramFilesX86, windows.FOLDERID_Windows} {
+		if p, err := windows.KnownFolderPath(id, 0); err == nil {
+			out = append(out, p)
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		out = append(out, filepath.Dir(exe))
+	}
+	return out
+}
+
+// resolved is p with links and junctions followed as far as it exists and the
+// rest appended as it is, so a link cannot hide where a folder really is.
+func resolved(p string) string {
+	p = filepath.Clean(p)
+	rest := ""
+	for {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return filepath.Join(p, rest)
+		}
+		rest, p = filepath.Join(filepath.Base(p), rest), parent
+	}
+}
+
+// refuseDir says why a download must not go into dir (shown to the user).
+func refuseDir(dir string) error {
+	if !filepath.IsAbs(dir) {
+		return nil
+	}
+	if isShare(dir) {
+		return nil // not resolved: that would connect to it, and a link on a share cannot reach a local folder
+	}
+	if !isDrivePath(dir) {
+		return errors.New("not a folder: " + dir)
+	}
+	d := strings.ToLower(resolved(dir))
+	for _, p := range protectedFolders() {
+		for _, q := range []string{p, resolved(p)} {
+			q = strings.TrimSuffix(strings.ToLower(filepath.Clean(q)), `\`)
+			if d == q || strings.HasPrefix(d, q+`\`) {
+				return errors.New("downloads cannot go into the Startup, Start Menu, program or Windows folders: choose another folder")
+			}
+		}
+	}
+	return nil
 }
 
 func (e *Engine) Add(r AddRequest) (string, error) {
@@ -75,6 +150,10 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		return "", err
 	}
 	if r.FilePath != "" {
+		// A browser-saved file is on a drive: a share or device path (\\.\pipe\x) would be opened at once.
+		if fi, err := os.Stat(r.FilePath); !isDrivePath(r.FilePath) || err != nil || !fi.Mode().IsRegular() {
+			return "", errors.New("that file could not be read")
+		}
 		f, err := os.Open(r.FilePath)
 		if err != nil {
 			return "", errors.New("that file could not be read")

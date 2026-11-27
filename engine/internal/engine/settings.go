@@ -418,6 +418,9 @@ func checkSaveDir(dir string) error {
 		//lint:ignore ST1005 shown to the user as is
 		return errors.New("Enter a folder")
 	}
+	if err := refuseDir(dir); err != nil {
+		return err
+	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		//lint:ignore ST1005 as above
 		return errors.New("That folder does not exist")
