@@ -15,6 +15,7 @@ const Resolver = {
   ifaceByStore: {}, // cookieStoreId -> ifaceId
   recipesSeen: 0,   // "recipes" events so far: an answer older than the last one is stale
   recipes: {},      // landing-page host -> recipe (lib/recipe.js): the engine's, which keeps every browser's; a copy in storage.local
+  posted: new Set(), // urls a POST answered in a resolver's tab: not links
   jobs: new Map(),  // "downloadId|ifaceId" -> job
   tabJobs: new Map(), // tabId -> job: the job's own tabs and the ones they opened
   newTabs: new Map(),  // tabId -> its judge (watchNewTab), for a tab a replayed click opened
@@ -467,6 +468,12 @@ const Resolver = {
   // Called by Capture for responses ownerOf gives a job: the download the
   // site starts is the link. Downloads in a finished job's tab go nowhere.
   onHeaders(d, cookie, owner) {
+    // A POST's file can't be fetched again with GET: the browser saves it, onDownload leaves it too.
+    if (d.method !== "GET") {
+      this.posted.add(d.url);
+      if (this.posted.size > 50) this.posted.delete(this.posted.values().next().value);
+      return {};
+    }
     const h = headerMap(d.responseHeaders);
     if (d.statusCode >= 300 || isPage(h) || !looksLikeDownload(h)) return {};
     const size = responseSize(h, d.statusCode);
@@ -477,6 +484,7 @@ const Resolver = {
   },
 
   async onDownload(item, owner) {
+    if (this.posted.has(item.url) || this.posted.has(item.finalUrl)) return;
     await discardDownload(item.id);
     if (owner.job) await quiet(this.finish(owner.job, item.finalUrl || item.url));
   },

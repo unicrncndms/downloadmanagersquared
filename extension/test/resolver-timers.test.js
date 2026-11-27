@@ -27,3 +27,22 @@ test("a replay that made no click keeps the recipe's download wait, and a far de
   const t = b.clock.timers[b.clock.timers.length - 1];
   assert.ok(t.at - b.clock.now <= 2 ** 31 - 1, "the delay was not clamped to the browser's limit");
 });
+
+test("a file a POST returns in a resolver's tab is left to the browser, not made a link", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  b.Engine.emit("resolve", { id: "d1", iface: "eth", ifaceName: "Ethernet", pageUrl: PAGE });
+  await b.settle();
+  const job = b.Resolver.jobs.get("d1|eth");
+  const owner = { job };
+  const url = "https://site.test/get";
+  const attachment = [{ name: "Content-Disposition", value: "attachment; filename=f.zip" }, { name: "Content-Type", value: "application/zip" }];
+  const d = { url, method: "POST", statusCode: 200, responseHeaders: attachment };
+  assert.deepEqual(b.Resolver.onHeaders(d, "", owner), {});
+  await b.Resolver.onDownload({ id: 7, url, finalUrl: url }, owner);
+  await b.settle();
+  assert.ok(!job.done);
+  assert.equal(b.engine.filter((c) => c.method === "resolved").length, 0);
+  assert.deepEqual(b.Resolver.onHeaders({ ...d, method: "GET" }, "", owner), { cancel: true });
+});
