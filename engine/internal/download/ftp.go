@@ -189,6 +189,7 @@ func (c *ftpConn) replyWithin(d time.Duration) (*ftpReply, error) {
 	c.ctl.SetDeadline(time.Now().Add(d))
 	var r ftpReply
 	var lines []string
+	done := false
 	for range 200 {
 		b, err := c.rd.ReadSlice('\n')
 		if err != nil {
@@ -208,15 +209,20 @@ func (c *ftpConn) replyWithin(d time.Duration) (*ftpReply, error) {
 			r.code = n
 			lines = append(lines, strings.TrimPrefix(line[3:], "-"))
 			if len(line) == 3 || line[3] != '-' {
+				done = true
 				break
 			}
 			continue
 		}
 		if strings.HasPrefix(line, strconv.Itoa(r.code)) && (len(line) == 3 || line[3] == ' ') {
 			lines = append(lines, strings.TrimSpace(line[min(4, len(line)):]))
+			done = true
 			break
 		}
 		lines = append(lines, strings.TrimSpace(line))
+	}
+	if !done {
+		return nil, errors.New("FTP reply too long") // else the lines left unread would be taken for the next reply
 	}
 	r.text = strings.TrimSpace(strings.Join(lines, " "))
 	return &r, nil
