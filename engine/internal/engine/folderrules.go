@@ -2,7 +2,6 @@ package engine
 
 import (
 	"net/url"
-	"path/filepath"
 	"strings"
 )
 
@@ -41,20 +40,29 @@ func cleanFolderRules(in []FolderRule) []FolderRule {
 // ruleDir is the folder the first rule that fits a download of file name from
 // link and landing page names, "" when none does.
 func (s Settings) ruleDir(link, page, name string) string {
-	ext := strings.ToLower(filepath.Ext(name))
+	lname := strings.ToLower(name)
+	siteFits := func(site string) bool {
+		for _, u := range []string{link, page} {
+			if p, err := url.Parse(u); err == nil {
+				if h := strings.ToLower(p.Hostname()); h == site || strings.HasSuffix(h, "."+site) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	for _, r := range s.FolderRules {
 		if strings.HasPrefix(r.Match, ".") {
-			if ext == r.Match {
+			// A rule with two or more dots may also be a site: "*.example.com" is kept as ".example.com".
+			// A one-dot rule (".zip") is never a site, so a ".zip" site keeps its files out of the folder.
+			if name != "" && strings.HasSuffix(lname, r.Match) ||
+				strings.Count(r.Match, ".") >= 2 && siteFits(r.Match[1:]) {
 				return r.Dir
 			}
 			continue
 		}
-		for _, u := range []string{link, page} {
-			if p, err := url.Parse(u); err == nil {
-				if h := strings.ToLower(p.Hostname()); h == r.Match || strings.HasSuffix(h, "."+r.Match) {
-					return r.Dir
-				}
-			}
+		if siteFits(r.Match) {
+			return r.Dir
 		}
 	}
 	return ""

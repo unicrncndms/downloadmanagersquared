@@ -26,6 +26,24 @@ func TestFolderRules(t *testing.T) {
 	}
 }
 
+func TestFolderRuleWithTwoDotsMatchesTheWholeEnding(t *testing.T) {
+	s := Settings{FolderRules: cleanFolderRules([]FolderRule{
+		{Match: "*.tar.gz", Dir: `D:\Tars`},
+		{Match: "*.example.com", Dir: `E:\Sites`},
+	})}
+	for _, c := range []struct{ link, name, want string }{
+		{"https://a.test/x", "a.tar.gz", `D:\Tars`},
+		{"https://a.test/x", "a.gz", ""},
+		{"https://cdn.example.com/x", "a.zip", `E:\Sites`},
+		{"https://example.com/x", "a.zip", `E:\Sites`},
+		{"https://notexample.com/x", "a.zip", ""},
+	} {
+		if got := s.ruleDir(c.link, "", c.name); got != c.want {
+			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+}
+
 func TestAddUsesFolderRuleUnlessAFolderIsGiven(t *testing.T) {
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
