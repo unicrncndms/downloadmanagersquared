@@ -33,7 +33,7 @@ func Scrub(s, data string, level Level) string {
 		s = strings.Replace(s, o, held(i), 1)
 	}
 	s = urlRE.ReplaceAllStringFunc(s, func(m string) string { return scrubURL(m, strict) })
-	s = secretRE.ReplaceAllString(s, "$1$2…")
+	s = Secrets(s)
 	if data != "" {
 		s = replaceFold(s, data+`\`, `%DATA%\`)
 	}
@@ -56,6 +56,16 @@ func Scrub(s, data string, level Level) string {
 		s = strings.Replace(s, held(i), o, 1)
 	}
 	return s
+}
+
+// Secrets takes out of s what is a secret or says who the user is: header
+// values, name=value secrets, e-mail addresses, MAC addresses. Scrub and Copy
+// diagnostics both use it.
+func Secrets(s string) string {
+	s = headerRE.ReplaceAllString(s, "$1$2…")
+	s = secretRE.ReplaceAllString(s, "$1$2…")
+	s = emailRE.ReplaceAllString(s, "<email>")
+	return macRE.ReplaceAllString(s, "<MAC>")
 }
 
 // ownPageRE is an address of DMS²'s own pages (internal/window's origin).
@@ -108,8 +118,13 @@ func scrubNames(s string) string {
 var ownFiles = map[string]bool{"engine.log": true, "crash.log": true, "settings.json": true, "recipes.json": true, "stepbacks.json": true, "speeds.json": true, "sftp.json": true}
 
 var (
-	urlRE    = regexp.MustCompile(`(?i)\b(?:https?|ftps?|sftp|wss?|magnet):(?://)?[^\s"'<>]+`)
-	secretRE = regexp.MustCompile(`(?i)\b(cookie|set-cookie|authorization|password|passwd|pass|token|access_token|api[_-]?key|key|secret|sig|signature|session|sid|auth)(\s*[=:]\s*)[^\s,;&"']+`)
+	urlRE = regexp.MustCompile(`(?i)\b(?:https?|ftps?|sftp|wss?|magnet):(?://)?[^\s"'<>]+`)
+	// A header's whole value (a Cookie's later cookies, a Bearer token after its scheme).
+	headerRE = regexp.MustCompile(`(?i)\b(cookie|set-cookie|authorization|proxy-authorization)(\s*:\s*)[^\r\n]+`)
+	// name=value, name: value, or "name":"value" (JSON).
+	secretRE = regexp.MustCompile(`(?i)\b(cookie|set-cookie|authorization|password|passwd|pass|token|access_token|api[_-]?key|key|secret|sig|signature|session|sid|auth)("?\s*[=:]\s*)(?:"[^"]*"|[^\s,;&"']+)`)
+	emailRE  = regexp.MustCompile(`[\w.+%-]+@[\w-]+(?:\.[\w-]+)+`)
+	macRE    = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b`)
 	// A path runs to the ": " an error puts after it, a quote or the line's
 	// end, so a name with spaces goes whole; rename's two paths go together.
 	// On a drive (C:\) or a network share (\\server\share).

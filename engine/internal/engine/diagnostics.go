@@ -144,7 +144,7 @@ func redactURL(raw string) string {
 	if err != nil || u.Host == "" {
 		raw, _, _ = strings.Cut(raw, "?")
 		raw, _, _ = strings.Cut(raw, "#")
-		return secretInText.ReplaceAllString(raw, "$1$2…")
+		return logprivacy.Secrets(raw)
 	}
 	if u.User != nil {
 		u.User = url.User(u.User.Username())
@@ -160,15 +160,11 @@ func redactURL(raw string) string {
 
 var urlInText = regexp.MustCompile(`(?i)\b(?:https?|ftps?|sftp)://[^\s"'<>]+`)
 
-// secretInText is a key, token, password, cookie or signature written out as
-// name=value or name: value.
-var secretInText = regexp.MustCompile(`(?i)\b(cookie|set-cookie|authorization|password|passwd|pass|token|access_token|api[_-]?key|key|secret|sig|signature|session|sid|auth)(\s*[=:]\s*)[^\s,;&"']+`)
-
 // redactText is redactURL for every URL in a line, and hides any value that
 // looks like a secret.
 func redactText(s string) string {
 	s = urlInText.ReplaceAllStringFunc(s, redactURL)
-	return secretInText.ReplaceAllString(s, "$1$2…")
+	return logprivacy.Secrets(s)
 }
 
 func prefixed(prefix, s string) string {

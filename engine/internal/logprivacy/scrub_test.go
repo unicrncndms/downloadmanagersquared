@@ -21,7 +21,7 @@ func TestScrubKeepsTheUsersOwnOutOfTheLog(t *testing.T) {
 		{`interface WLAN 2 (Intel AX211) 192.168.188.28 10.62.208.211 100.70.1.2 95.90.208.111 fe80::1 2a02:8108:1:2::5, socks port 1080`,
 			`interface WLAN 2 (Intel AX211) 192.168.188.28 10.62.208.211 100.70.1.2 <public IPv4> fe80::1 <public IPv6>, socks port 1080`},
 		{`dial tcp 141.95.207.211:443: i/o timeout`, `dial tcp <public IPv4>:443: i/o timeout`},
-		{`a cookie: sessionid=abc; password=hunter2`, `a cookie: …; password=…`},
+		{`a cookie: sessionid=abc; password=hunter2`, `a cookie: …`},
 		{`engine 1.0.0 starting`, `engine 1.0.0 starting`},
 		{`ipc: getState took 3s`, `ipc: getState took 3s`},
 		{`download ab failed: writing Mafia Game/data/Mafia.Definitive.Edition.part2.rar: There is not enough space`, `download ab failed: writing Mafia …/x.part2.rar: There is not enough space`},
@@ -35,6 +35,23 @@ func TestScrubKeepsTheUsersOwnOutOfTheLog(t *testing.T) {
 
 // Log privacy at Increased also leaves out the sites and every file name,
 // but the engine's own files.
+// Library error text carries headers, JSON bodies, e-mail and MAC addresses.
+func TestScrubTakesWholeHeadersJSONSecretsEmailsAndMACs(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{`Cookie: sid=abc; other=SECRETVAL`, `Cookie: …`},
+		{`Authorization: Bearer abc123tokenvalue`, `Authorization: …`},
+		{`body {"password":"hunter2"}`, `body {"password":…}`},
+		{`mail bob.smith@example.org failed`, `mail <email> failed`},
+		{`adapter aa:bb:cc:dd:ee:ff up`, `adapter <MAC> up`},
+	} {
+		for _, level := range []Level{Standard, Strict} {
+			if got := Scrub(c.in, "", level); got != c.want {
+				t.Errorf("level %d: Scrub(%q) = %q, want %q", level, c.in, got, c.want)
+			}
+		}
+	}
+}
+
 func TestStrictScrubLeavesOutSitesAndNames(t *testing.T) {
 	data := `C:\Users\Robin\AppData\Roaming\downloadmanagersquared`
 	for _, c := range []struct{ in, want string }{
