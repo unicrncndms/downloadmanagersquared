@@ -148,7 +148,7 @@ test("Chromium: an open settings page gets the engine's recipes as soon as they 
   await c2.settle();
   const sent = [];
   const ev = () => ({ addListener() {} });
-  c2.fire("runtime.onConnect", { name: "ui", sender: { url: "chrome-extension://x/ui/settings.html" }, postMessage: (m) => sent.push(m), onMessage: ev(), onDisconnect: ev() });
+  c2.fire("runtime.onConnect", { name: "ui", sender: { id: "dms@test", url: "moz-extension://x/ui/settings.html" }, postMessage: (m) => sent.push(m), onMessage: ev(), onDisconnect: ev() });
   c2.connect();
   await c2.settle();
   assert.ok(sent.length && sent[sent.length - 1].recipes["a.test"], "the page never heard of the recipe");

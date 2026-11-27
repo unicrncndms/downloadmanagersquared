@@ -2,12 +2,18 @@
 
 // The resolver's messages from its tabs' content script: clicks, captchas, recorded steps.
 
+const MAX_RECORDED = 50;
+// A recorded step keeps the four text fields the replay reads, clipped: nothing else the page sent.
+const cleanStep = (s) => Object.fromEntries(["tag", "id", "text", "selector"].map((k) => [k, typeof s[k] === "string" ? s[k].slice(0, 500) : ""]));
+
 Object.assign(Resolver, {
   onContentMessage(msg, sender) {
     if (!sender.tab || !msg || !msg.resolver) return;
     const job = this.tabJobs.get(sender.tab.id);
     if (!job || job.done) return;
     const steps = this.steps(job);
+    // An index is a step's place: a string or a number outside the recipe would reach steps[index].
+    if ("index" in msg && !(Number.isInteger(msg.index) && msg.index >= 0 && msg.index < (msg.type === "notFound" ? steps.length : steps.length + 1))) return;
     switch (msg.type) {
       case "clicked": {
         if (job.mode !== "replay") return;
@@ -49,7 +55,8 @@ Object.assign(Resolver, {
         // The page of your first click is the real landing page: you may have had
         // to navigate there yourself if the page DMS² opened was the wrong one.
         if (job.recordFrom === 0 && job.recorded.length === 0) job.startUrl = sender.tab.url;
-        job.recorded.push({ ...msg.step, wait: Date.now() - job.mark });
+        if (!msg.step || typeof msg.step !== "object" || job.recorded.length >= MAX_RECORDED) return;
+        job.recorded.push({ ...cleanStep(msg.step), wait: Date.now() - job.mark });
         job.mark = job.lastClick = Date.now();
         this.touch(job);
         break;

@@ -2,7 +2,7 @@
 
 // Bridges the downloads popup and the settings page to the engine.
 browser.runtime.onConnect.addListener((port) => {
-  if (port.name !== "ui") return;
+  if (port.name !== "ui" || !fromUi(port.sender)) return; // the state holds every download and the settings: not for a content script
   const send = () => port.postMessage({
     connected: Engine.connected,
     error: Engine.lastError,
@@ -64,7 +64,11 @@ Engine.on("connection", ({ connected }) => {
 });
 
 // Only this extension's own pages (ui/) may ask for these; content scripts run in web pages.
-const fromUi = (sender) => !!sender && sender.id === browser.runtime.id && String(sender.url || "").startsWith(browser.runtime.getURL("ui/"));
+// The URL is parsed first so "ui/../background/x.js" does not pass as a ui page.
+const fromUi = (sender) => {
+  if (!sender || sender.id !== browser.runtime.id) return false;
+  try { return new URL(String(sender.url)).href.startsWith(browser.runtime.getURL("ui/")); } catch (e) { return false; }
+};
 const PRIVILEGED = new Set(["call", "startEngine", "forgetRecipe", "openSettings", "pickFolderKeeping", "takeDraft"]);
 
 // The popup's Add box while Windows' folder picker is open (the popup closes
@@ -99,7 +103,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === "pickFolderKeeping") return pickFolderKeeping(msg.start, msg.draft);
   if (msg.type === "takeDraft") return takeDraft();
   if (msg.type === "forgetRecipe") return Resolver.forgetRecipe(msg.host);
-  if (msg.type === "openSettings") return openSettings(msg.hash || "");
+  if (msg.type === "openSettings") return openSettings(msg.hash);
   return undefined;
 });
 
@@ -132,7 +136,7 @@ const DOWNLOADS_URL = browser.runtime.getURL("ui/popup.html");
 
 // The settings page lives in a tab; reuse it if it's already open.
 async function openSettings(hash) {
-  const url = SETTINGS_URL + (hash || "");
+  const url = SETTINGS_URL + (typeof hash === "string" && hash.startsWith("#") ? hash : "");
   const tab = (await browser.tabs.query({})).find((t) => (t.url || "").startsWith(SETTINGS_URL));
   if (tab) {
     await browser.tabs.update(tab.id, { active: true, url });

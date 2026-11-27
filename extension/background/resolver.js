@@ -410,6 +410,9 @@ const Resolver = {
     this.clearTimer(job, "effect");
     job.clicked = null;
     this.touch(job, "the captcha wasn't solved in time");
+    // A page can toggle its captcha at will: the window is raised and the user told once a minute per job.
+    if (job.captchaTold && Date.now() - job.captchaTold < 60000) return;
+    job.captchaTold = Date.now();
     this.show(job, { drawAttention: true });
     notify("DMS² needs you to solve a captcha", `${job.host} asks for a captcha on ${job.ifaceName}. The window is open; DMS² continues once it's solved.`);
   },
