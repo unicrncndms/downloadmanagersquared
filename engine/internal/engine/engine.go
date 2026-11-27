@@ -182,8 +182,19 @@ func Open(dir string) (*Engine, error) {
 // the Downloads window's. Closing the returned end disconnects it.
 func (e *Engine) Dial() net.Conn {
 	ours, theirs := net.Pipe()
-	go ipc.ServeConn(theirs, e)
+	go ipc.ServeConn(theirs, inProcess{e})
 	return ours
+}
+
+// inProcess serves the Downloads window's connection: a page that may be
+// compromised, so its hello is never trusted to name a program to start.
+type inProcess struct{ *Engine }
+
+func (h inProcess) Connected(c *ipc.Conn) {
+	h.Engine.Connected(c)
+	h.mu.Lock()
+	h.clients[c].inProcess = true
+	h.mu.Unlock()
 }
 
 // open loads the engine kept in dir, with no interfaces yet. ln may be nil.

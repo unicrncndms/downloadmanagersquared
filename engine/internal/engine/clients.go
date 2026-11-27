@@ -21,6 +21,7 @@ type client struct {
 	unwatch   bool   // said unwatch: gets a badge event, not the whole state
 	seq       int64  // higher = connected later
 	browser   string // the exe of the browser the extension runs in, from its hello
+	inProcess bool   // the Downloads window's Dial connection: its hello never names a browser exe
 	userAgent string // that browser's, from its hello
 }
 

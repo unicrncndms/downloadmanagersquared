@@ -588,6 +588,9 @@ var changesList = map[string]bool{
 func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
 	e.mu.Lock()
 	if cl := e.clients[c]; cl != nil {
+		if cl.inProcess {
+			p.Browser = "" // only dms-host's hello may name an exe the engine starts
+		}
 		cl.extension, cl.browser, cl.userAgent = true, p.Browser, p.UserAgent
 		cl.noResolve = p.Resolves != nil && !*p.Resolves
 	}

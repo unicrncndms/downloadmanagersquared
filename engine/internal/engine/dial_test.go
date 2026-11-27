@@ -181,3 +181,31 @@ func TestAnUnchangedStateIsNotSentAgain(t *testing.T) {
 		t.Fatalf("got %d state events from an idle engine in three ticks, want the first only", n)
 	}
 }
+
+// A page in the Downloads window that says hello with a browser exe must not
+// get the engine to start it: only dms-host's hello names one.
+func TestTheWindowsHelloCannotNameABrowserExeToStart(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	w := dialWindow(t, e)
+	exe := fakeBrowserExe(t, "firefox.exe")
+	req, _ := json.Marshal(map[string]any{"id": 1, "method": "hello", "params": helloParams{Browser: exe}})
+	w.c.Write(append(req, '\n'))
+	for m := range w.lines {
+		if string(m["id"]) == "1" {
+			break
+		}
+	}
+	e.mu.Lock()
+	got := e.browser
+	for _, cl := range e.clients {
+		got += cl.browser
+	}
+	e.mu.Unlock()
+	if got != "" {
+		t.Fatalf("the window's hello set the browser exe %q", got)
+	}
+}
