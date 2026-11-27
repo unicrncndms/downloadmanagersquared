@@ -4,7 +4,9 @@ param([string]$Base = 'HEAD', [switch]$List)
 $root = $PSScriptRoot
 Push-Location $root
 
-$files = @(git diff --name-only $Base)
+# A value starting with '-' would be an option for git (--output=PATH writes a file), not a revision.
+if ($Base.StartsWith('-')) { throw "-Base '$Base' is not a revision" }
+$files = @(git diff --name-only $Base --)
 if ($LASTEXITCODE) { throw "git diff against '$Base' failed" }
 $files = @(($files + @(git ls-files --others --exclude-standard)) | Where-Object { $_ } | Sort-Object -Unique)
 
