@@ -11,6 +11,7 @@ function Set-PageRepo($file) {
     $js = (Get-Content -Raw -Encoding UTF8 $file) -replace 'github\.com/[^/"]+/[^/"]+/releases', "github.com/$Repo/releases"
     [IO.File]::WriteAllText($file, $js, (New-Object Text.UTF8Encoding $false))
 }
+if ($Repo -and $Repo -notmatch '^[\w.-]+/[\w.-]+$') { throw "-Repo '$Repo' is not owner/repo" } # it goes into the pages and the exes' ldflags
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 

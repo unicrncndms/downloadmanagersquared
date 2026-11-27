@@ -28,10 +28,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
     steps:
+      # The tag is an input: checked before it names a checkout.
+      - name: Check the tag's form
+        run: if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "'$env:TAG' is not a release tag (vX.Y.Z)" }
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
-          fetch-depth: 0 # the release notes list the commits since the previous tag
+          fetch-depth: 0 # the release notes list the commits since the previous tag; origin/main for the next step
+          persist-credentials: false
+
+      - name: Check the tag is on main
+        run: ./.github/scripts/check-tag.ps1 -Tag $env:TAG
 
       - name: Check the release is a draft
         run: |
