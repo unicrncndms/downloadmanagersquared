@@ -96,9 +96,11 @@ test("both Chromium builds ask only for an allowlist of permissions, none of the
     for (const p of built.permissions) assert.ok(INSTALL.includes(p), "at install: " + p);
     for (const p of built.optional_permissions) assert.ok(OPTIONAL.includes(p), "optional: " + p);
     for (const p of [...built.permissions, ...built.optional_permissions]) assert.ok(!FIREFOX_ONLY.includes(p), p);
+    assert.deepEqual(built.content_security_policy, { extension_pages: ff.content_security_policy });
+    assert.match(built.content_security_policy.extension_pages, /connect-src 'none'/);
     assert.deepEqual(built.optional_host_permissions, ["<all_urls>"]);
     assert.equal(built.host_permissions, undefined);
-    for (const k of ["web_accessible_resources", "externally_connectable", "content_security_policy", "content_scripts", "protocol_handlers", "update_url", "oauth2", "commands_external"]) assert.equal(built[k], undefined, k);
+    for (const k of ["web_accessible_resources", "externally_connectable", "content_scripts", "protocol_handlers", "update_url", "oauth2", "commands_external"]) assert.equal(built[k], undefined, k);
   }
 });
 

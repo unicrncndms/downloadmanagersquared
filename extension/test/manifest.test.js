@@ -16,10 +16,10 @@ const allScripts = [...files("ui"), ...files("lib"), ...files("background"), "co
 
 test("the manifest has the keys it has now and no others", () => {
   assert.deepEqual(Object.keys(ff).sort(), [
-    "background", "browser_action", "browser_specific_settings", "commands", "description", "homepage_url", "icons",
+    "background", "browser_action", "browser_specific_settings", "commands", "content_security_policy", "description", "homepage_url", "icons",
     "manifest_version", "name", "optional_permissions", "permissions", "protocol_handlers", "short_name", "version",
   ]);
-  for (const k of ["web_accessible_resources", "externally_connectable", "content_security_policy", "content_scripts", "devtools_page", "chrome_url_overrides", "sidebar_action", "options_ui", "host_permissions", "optional_host_permissions"]) {
+  for (const k of ["web_accessible_resources", "externally_connectable", "content_scripts", "devtools_page", "chrome_url_overrides", "sidebar_action", "options_ui", "host_permissions", "optional_host_permissions"]) {
     assert.equal(ff[k], undefined, k + " is a new way in or out: decide it, then edit this test");
   }
 });
@@ -61,10 +61,12 @@ test("the Firefox add-on ID is the one the engine's native host manifest allows"
   assert.equal(go.match(/\bExtensionID = "([^"]+)"/)[1], ff.browser_specific_settings.gecko.id);
 });
 
+test("extension pages may not connect anywhere: the CSP is the default plus connect-src 'none'", () => {
+  assert.equal(ff.content_security_policy, "script-src 'self'; object-src 'self'; connect-src 'none'");
+});
+
 test("no page or content script has a way to make a network request of its own", () => {
-  // The extension pages have the browser's default CSP, which allows connect-src to any host, so
-  // what keeps a page off the network is that its code never asks. A CSP of connect-src 'none'
-  // would make the browser enforce it: not set (needs a real-browser check, see ticket 21).
+  // The CSP above makes the browser enforce it; this also keeps the code from asking.
   const sinks = /\bfetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts\(\s*["']https?:|\bimport\(|<script[^>]+src=["']https?:|<link[^>]+href=["']https?:/;
   for (const f of [...files("ui"), "content/magnet.js", "resolver-content.js"]) assert.ok(!sinks.test(read(f)), f);
   for (const f of fs.readdirSync(path.join(ext, "ui")).filter((f) => f.endsWith(".html"))) assert.ok(!sinks.test(read("ui/" + f)), f);
