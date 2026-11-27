@@ -4,6 +4,9 @@
 // is. Pure functions over plain data, no browser.*: the extension loads this
 // as a background script and the Node tests require it.
 
+// hostOf is list.js's. The background loads list.js after this file, before any call.
+const listLib = typeof module !== "undefined" ? require("./list.js") : globalThis;
+
 // Lower-cased response headers as a plain object.
 function headerMap(headers) {
   const h = {};
@@ -66,13 +69,9 @@ function dispositionName(h) {
   return m ? m[1].trim() : "";
 }
 
-function hostOf(url) {
-  try { return new URL(url).hostname; } catch (e) { return ""; }
-}
-
 // Rough "same site" key: the last two labels of the host name.
 function siteOf(url) {
-  return hostOf(url).split(".").slice(-2).join(".");
+  return listLib.hostOf(url).split(".").slice(-2).join(".");
 }
 
 function isHttp(url) {
@@ -142,7 +141,7 @@ function cookieHeaderFor(cookies, host) {
 // is: what recording learned for that host (stepBacks: host -> pages back),
 // else one page.
 function stepBackFor(stepBacks, pages) {
-  const n = pages.length ? stepBacks[hostOf(pages[pages.length - 1])] : undefined;
+  const n = pages.length ? stepBacks[listLib.hostOf(pages[pages.length - 1])] : undefined;
   return Number.isInteger(n) ? n : 1;
 }
 
@@ -156,7 +155,7 @@ function learnedStepBack(pages, firstClickUrl) {
 if (typeof module !== "undefined") {
   module.exports = {
     headerMap, mediaType, isPage, isAttachment, looksLikeDownload, isTorrentFile, isMetalinkFile, responseSize,
-    dispositionName, hostOf, siteOf, isHttp, captureResponse, captureDownload, pagesFor, landingPage,
+    dispositionName, siteOf, isHttp, captureResponse, captureDownload, pagesFor, landingPage,
     stepBackFor, learnedStepBack, cookieHeaderFor,
   };
 }
@@ -174,7 +173,7 @@ if (typeof module !== "undefined") Object.assign(module.exports, { fileLikeUrl }
 // browser (settings.neverCapture, host names): the host itself or a sub-domain.
 function neverCaptured(sites, ...urls) {
   return urls.some((u) => {
-    const h = hostOf(u).toLowerCase();
+    const h = listLib.hostOf(u).toLowerCase();
     return !!h && (sites || []).some((s) => h === s || h.endsWith("." + s));
   });
 }
@@ -191,6 +190,6 @@ if (typeof module !== "undefined") Object.assign(module.exports, { neverCaptured
 // Whether "Download this page's file" can mean something on this page: its
 // address looks like a file's, or its host is one with a learned recipe.
 function pageMenuFits(url, recipes) {
-  return !!url && (fileLikeUrl(url) || (isHttp(url) && hostOf(url) in recipes));
+  return !!url && (fileLikeUrl(url) || (isHttp(url) && listLib.hostOf(url) in recipes));
 }
 if (typeof module !== "undefined") Object.assign(module.exports, { pageMenuFits });
