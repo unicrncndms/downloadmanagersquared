@@ -441,6 +441,12 @@ func (l Layout) Restore(version string) error {
 	return errors.Join(l.Register(), l.writeUninstallEntry(version))
 }
 
+// Seams for RemoveLater's tests.
+var (
+	canWrite    = winutil.CanWrite
+	runElevated = winutil.RunElevated
+)
+
 // RemoveLater deletes the install's files once this process (which runs from
 // the folder) has exited, then the folder if nothing else is left in it: a
 // cmd keeps trying while a file is still in use (see removeCommand). It runs
@@ -448,14 +454,19 @@ func (l Layout) Restore(version string) error {
 // process has exited.
 func (l Layout) RemoveLater() error {
 	cmdExe := winutil.System32Exe("cmd.exe")
-	if !winutil.CanWrite(l.Dir) {
+	if !canWrite(l.Dir) {
 		// The folder comes from a registry value any process of the user can set:
 		// never elevate a command for one that isn't an install folder, or that
 		// cmd would read differently ("%" expands, "\"" ends the quote).
 		if !strings.EqualFold(filepath.Base(l.Dir), Name) || strings.ContainsAny(l.Dir, "%\"^&") {
 			return fmt.Errorf("%s is not a DMS² install folder; delete it yourself if it is", l.Dir)
 		}
-		_, err := winutil.RunElevated(cmdExe, l.removeCommand(), false)
+		// A junction or symlink in the path could be retargeted to another
+		// administrator-only folder before the elevated delete runs.
+		if real, err := winutil.RealPath(l.Dir); err != nil || !strings.EqualFold(real, filepath.Clean(l.Dir)) {
+			return fmt.Errorf("%s is a link to another folder; delete the install folder yourself", l.Dir)
+		}
+		_, err := runElevated(cmdExe, l.removeCommand(), false)
 		return err
 	}
 	cmd := exec.Command(cmdExe)
