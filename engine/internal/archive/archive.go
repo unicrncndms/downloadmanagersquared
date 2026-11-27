@@ -680,11 +680,17 @@ func cleanName(stored string) (name string, changed bool, err error) {
 
 func isLetter(b byte) bool { return 'a' <= b|0x20 && b|0x20 <= 'z' }
 
+// isBidi: the characters that reorder how a name is drawn, so a name with
+// U+202E before "fdp.exe" shows as ending in .pdf. ZWJ and the like stay: emoji names need them.
+func isBidi(r rune) bool {
+	return r == 0x061C || r == 0x200E || r == 0x200F || 0x202A <= r && r <= 0x202E || 0x2066 <= r && r <= 0x2069
+}
+
 // CleanPart makes one path element safe for Windows.
 func CleanPart(p string) string {
 	var b strings.Builder
 	for _, r := range p {
-		if r < 32 || strings.ContainsRune(`<>:"|?*`, r) {
+		if r < 32 || strings.ContainsRune(`<>:"|?*`, r) || isBidi(r) {
 			b.WriteByte('_')
 		} else {
 			b.WriteRune(r)

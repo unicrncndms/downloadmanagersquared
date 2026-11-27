@@ -8,15 +8,16 @@ import (
 
 func TestSanitizeFilename(t *testing.T) {
 	for in, want := range map[string]string{
-		"":             "",
-		" . ":          "",
-		"a:b?.iso":     "a_b_.iso",
-		`dir\..\x.zip`: "dir_.._x.zip",
-		"COM5.iso":     "_COM5.iso",
-		"CON.tar.gz":   "_CON.tar.gz",
-		"lpt9":         "_lpt9",
-		"report.":      "report",
-		"COMPUTER.iso": "COMPUTER.iso",
+		"":                     "",
+		" . ":                  "",
+		"a:b?.iso":             "a_b_.iso",
+		`dir\..\x.zip`:         "dir_.._x.zip",
+		"COM5.iso":             "_COM5.iso",
+		"CON.tar.gz":           "_CON.tar.gz",
+		"lpt9":                 "_lpt9",
+		"report.":              "report",
+		"COMPUTER.iso":         "COMPUTER.iso",
+		"invoice\u202efdp.exe": "invoice_fdp.exe",
 	} {
 		if got := SanitizeFilename(in); got != want {
 			t.Errorf("SanitizeFilename(%q) = %q, want %q", in, got, want)
