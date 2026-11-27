@@ -15,8 +15,8 @@ const Perms = {
   // container fence is never late. The read corrects the guess.
   init() {
     this.granted = {
-      permissions: [...(browser.webRequest ? ["cookies", "webRequest", "webRequestBlocking"] : []), ...(browser.proxy ? ["proxy", "tabs", "webNavigation"] : [])],
-      origins: browser.webRequest ? ["<all_urls>"] : [],
+      permissions: [...(browser.webRequest ? ["cookies", "webRequest", "webRequestBlocking"] : []), ...(browser.proxy ? ["proxy", "tabs", "webNavigation"] : []), ...(browser.scripting ? ["scripting"] : [])],
+      origins: browser.webRequest || browser.scripting ? ["<all_urls>"] : [],
     };
     this.ready = this.refresh();
     browser.permissions.onAdded.addListener(() => this.refresh());

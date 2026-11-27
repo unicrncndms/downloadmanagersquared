@@ -129,7 +129,13 @@ function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: {
   const granted = grantedOption
     ? clone(grantedOption)
     : { permissions: names.filter((p) => !isHost(p) && (!chromium || !["proxy", "webRequestBlocking", "contextualIdentities", "theme", "menus"].includes(p))).concat(chromium ? ["scripting"] : []), origins: names.filter(isHost).concat(chromium || manifest.permissions.includes("<all_urls>") ? ["<all_urls>"] : []) };
-  const gates = { webRequest: "webRequest", webNavigation: "webNavigation", cookies: "cookies", proxy: "proxy" };
+  const registered = shared.registeredScripts || (shared.registeredScripts = new Map()); // kept by the browser across restarts
+  browser.scripting = {
+    registerContentScripts: rec("scripting.registerContentScripts", (list) => { for (const s of list) { if (registered.has(s.id)) throw new Error("Duplicate script ID " + s.id); registered.set(s.id, s); } }),
+    unregisterContentScripts: rec("scripting.unregisterContentScripts", ({ ids }) => { for (const i of ids) registered.delete(i); }),
+    getRegisteredContentScripts: ({ ids }) => Promise.resolve(ids.filter((i) => registered.has(i)).map((i) => registered.get(i))),
+  };
+  const gates = { webRequest: "webRequest", webNavigation: "webNavigation", cookies: "cookies", proxy: "proxy", scripting: "scripting" };
   const apis = Object.fromEntries(Object.keys(gates).map((k) => [k, browser[k]]));
   const applyGrant = () => {
     for (const k of Object.keys(gates)) {

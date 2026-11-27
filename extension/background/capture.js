@@ -76,6 +76,7 @@ const Capture = {
       toggle(browser.webNavigation.onCommitted, this.onNav, nav);
       toggle(browser.webNavigation.onHistoryStateUpdated, this.onNav, nav);
     }
+    this.syncMagnet();
     if (!nav) this.seeded = false;
     if (nav && !this.seeded && Perms.has("tabs")) {
       this.seeded = true; // pages already open when it was turned on
@@ -83,6 +84,24 @@ const Capture = {
         for (const t of tabs) if (isHttp(t.url) && !this.history.has(t.id)) this.recordPage(t.id, t.url);
       });
     }
+  },
+
+  // Chromium only (Firefox has protocol_handlers): while "Catch magnet and ftp links in pages" is on, a content script
+  // catches the click. Registered, and kept by the browser across restarts, so what is there is read first; one run at a time.
+  syncMagnet() {
+    if (!browser.scripting) return;
+    const want = Perms.has("scripting") && Perms.allUrls();
+    this.magnetBusy = (this.magnetBusy || Promise.resolve()).then(async () => {
+      const have = (await browser.scripting.getRegisteredContentScripts({ ids: ["dms-magnet"] })).length > 0;
+      if (want && !have) {
+        await browser.scripting.registerContentScripts([{
+          id: "dms-magnet", matches: ["<all_urls>"], js: ["lib/browser-shim.js", "content/magnet.js"],
+          allFrames: true, runAt: "document_idle", persistAcrossSessions: true,
+        }]);
+      } else if (!want && have) {
+        await browser.scripting.unregisterContentScripts({ ids: ["dms-magnet"] });
+      }
+    }).catch((e) => console.error(e));
   },
 
   createMenus() {
@@ -313,12 +332,13 @@ const Capture = {
   },
 
   // A magnet link clicked in a page (content/magnet.js caught the click).
+  // tab: the page it was clicked in, to give the link back to the browser; none for Firefox's protocol handler (ui/handler.js), where giving it back would open that handler again.
   async takeMagnet(url, tab) {
     try {
       await Engine.call("add", { url });
       this.torrentAdded();
     } catch (e) {
-      notify("DMS² couldn't take this magnet link", `${e.message}. Firefox will handle it instead.`);
+      notify("DMS² couldn't take this magnet link", tab ? `${e.message}. The browser will handle it instead.` : e.message);
       if (tab) browser.tabs.update(tab.id, { url }).catch(() => {});
     }
   },

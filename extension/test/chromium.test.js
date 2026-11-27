@@ -44,8 +44,15 @@ test("sw.js imports the shim, then background.scripts in order", () => {
   assert.deepEqual(got, ["lib/browser-shim.js", ...ff.background.scripts]);
 });
 
-test("shim comes first in content scripts and in pages", () => {
-  for (const c of m.content_scripts) assert.equal(c.js[0], "lib/browser-shim.js");
+test("no static content script and no protocol_handlers: the magnet script is registered at runtime, after the shim", () => {
+  assert.equal(m.content_scripts, undefined);
+  assert.equal(m.protocol_handlers, undefined);
+  assert.equal(ff.content_scripts, undefined);
+  assert.deepEqual(ff.protocol_handlers.map((p) => p.protocol), ["magnet", "ftp"]);
+  for (const p of ff.protocol_handlers) assert.ok(fs.existsSync(path.join(ext, p.uriTemplate.split("#")[0])), p.uriTemplate);
+});
+
+test("shim comes first in pages", () => {
   assert.match(withShim("<head>\n<script src=\"a.js\">"), /<head>\s*<script src="..\/lib\/browser-shim.js">/);
   for (const f of fs.readdirSync(path.join(ext, "ui")).filter((f) => f.endsWith(".html"))) {
     assert.ok(fs.readFileSync(path.join(ext, "ui", f), "utf8").includes("<head>"), f);

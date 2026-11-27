@@ -104,6 +104,47 @@ test("a grant that survives the update starts everything at once, as before", as
   assert.equal(b.Resolver.active, true);
 });
 
+test("Chromium: the magnet content script is registered while its switch is on, once, in every frame, and removed with it", async () => {
+  const basic = { permissions: ["downloads"], origins: [] };
+  const b = load({ chromium: true, granted: basic });
+  await b.settle();
+  assert.equal(b.shared.registeredScripts.size, 0);
+  await b.grant({ permissions: ["scripting"], origins: ["<all_urls>"] });
+  await b.settle();
+  const s = b.shared.registeredScripts.get("dms-magnet");
+  assert.deepEqual([...s.js], ["lib/browser-shim.js", "content/magnet.js"]);
+  assert.equal(s.allFrames, true);
+  assert.equal(s.runAt, "document_idle");
+  // A restart of the worker finds it there and doesn't register it twice.
+  const b2 = load({ chromium: true, shared: b.shared, granted: { permissions: ["downloads", "scripting"], origins: ["<all_urls>"] } });
+  await b2.settle();
+  assert.equal(b2.calls.filter((c) => c[0] === "scripting.registerContentScripts").length, 0);
+  // Host access taken away: unregistered.
+  await b2.revoke({ origins: ["<all_urls>"] });
+  await b2.settle();
+  assert.equal(b2.shared.registeredScripts.size, 0);
+});
+
+test("Firefox never registers a content script: magnet and ftp links go through protocol_handlers", async () => {
+  const b = load();
+  await b.settle();
+  assert.equal(named(b, "scripting.registerContentScripts").length, 0);
+});
+
+test("a magnet link from Firefox's handler page is taken without giving it back to the tab; a content script's is given back", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  b.Engine.call = () => Promise.reject(new Error("no engine"));
+  const UI = { id: "dms@test", url: "moz-extension://x/ui/handler.html", tab: { id: 8 } };
+  await Promise.all(b.fire("runtime.onMessage", { type: "magnet", url: "magnet:?xt=urn:btih:abc", handler: true }, UI));
+  await Promise.all(b.fire("runtime.onMessage", { type: "magnet", url: "magnet:?xt=urn:btih:def" }, { tab: { id: 9 } }));
+  await b.settle();
+  const updated = named(b, "tabs.update");
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0][1], 9);
+});
+
 test("Chromium with Logged-in downloads: headers are read, nothing blocks", async () => {
   const b = load({ chromium: true, granted: { permissions: ["downloads", "cookies", "webRequest"], origins: ["<all_urls>"] } });
   await b.settle();

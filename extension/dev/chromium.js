@@ -24,7 +24,7 @@ function chromiumManifest(ff, store = false) {
   // Optional, asked for by the Settings switches (lib/permissions.js). scripting registers the magnet content script.
   m.optional_permissions = [...ff.optional_permissions.filter((p) => p !== "<all_urls>" && !DROP.includes(p)), "scripting"];
   m.optional_host_permissions = ["<all_urls>"];
-  m.content_scripts = ff.content_scripts.map((c) => ({ ...c, js: [SHIM, ...c.js] }));
+  delete m.protocol_handlers; // Chromium has no such key: the magnet content script is registered at runtime (background/capture.js)
   return m;
 }
 

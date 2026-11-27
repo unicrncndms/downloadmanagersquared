@@ -50,12 +50,6 @@ test("only a 200 or 206 response is capture's: a redirect or an error with a big
   assert.equal(engineCalls(b, "add").length, 1);
 });
 
-test("the magnet content script waits for the page to be idle but stays in every frame", () => {
-  const m = require("../manifest.json").content_scripts.find((c) => c.js.includes("content/magnet.js"));
-  assert.equal(m.run_at, "document_idle");
-  assert.equal(m.all_frames, true);
-});
-
 test("the magnet content script takes only the user's own clicks, never a page's a.click()", () => {
   const vm = require("node:vm");
   const src = require("node:fs").readFileSync(require.resolve("../content/magnet.js"), "utf8");
