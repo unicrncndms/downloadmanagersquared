@@ -520,10 +520,10 @@ func (d *Download) run(ctx context.Context) {
 		}
 	default:
 		d.st.Status, d.st.Finished, d.st.Remaining, finished = StatusCompleted, time.Now(), nil, true
-		// Nothing left to resume: the site's cookies and the FTP login needn't stay on disk.
+		// Nothing left to resume: the site's cookies and the login needn't stay on disk.
 		d.st.Cookie, d.st.Login = "", ""
 		for _, l := range d.st.Links {
-			l.Cookie = ""
+			l.Cookie, l.Login = "", ""
 		}
 	}
 	d.speed = 0
