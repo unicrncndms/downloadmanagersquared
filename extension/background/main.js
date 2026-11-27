@@ -18,7 +18,7 @@ browser.runtime.onConnect.addListener((port) => {
   const watching = syncWatch();
   // The downloads list shows what needs the user: that clears the "!" for it.
   // The state the engine sends on watch is newer than the cached one, so it is marked again then.
-  if (String(port.sender && port.sender.url || "").endsWith("/popup.html")) {
+  if (/\/popup\.html(\?|#|$)/.test(String(port.sender && port.sender.url || ""))) {
     const opened = () => {
       seen = seenAfter(Engine.state && Engine.state.downloads, seen, true);
       paintBadge(Engine.state && Engine.state.downloads);

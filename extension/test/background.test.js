@@ -377,6 +377,19 @@ test("the toolbar badge counts running downloads, shows ! when one needs you, an
   assert.deepEqual(text(), ["2", "!", ""]);
 });
 
+test("the fallback Downloads window (popup.html?window) clears the ! for the downloads it shows", () => {
+  const b = load();
+  b.connect();
+  b.Engine.emit("state", { downloads: [{ id: 1, status: "paused", section: "needs" }] });
+  const text = () => b.calls.filter((c) => c[0] === "browserAction.setBadgeText").map((c) => c[1].text);
+  assert.deepEqual(text().pop(), "!");
+  b.fire("runtime.onConnect", {
+    name: "ui", sender: { url: "moz-extension://x/ui/popup.html?window" },
+    postMessage() {}, onDisconnect: { addListener() {} },
+  });
+  assert.equal(text().pop(), "");
+});
+
 test("the page menu item shows only on a file's address or a learned site", async () => {
   const b = load();
   await b.settle();
