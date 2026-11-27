@@ -1,0 +1,76 @@
+name: Fuzz
+
+# Weekly: every fuzz target of the engine runs for a few minutes (a new target is found by
+# .github/scripts/fuzz-all.ps1, no edit here), once plain and once with the race detector. A failing input is
+# uploaded as an artifact; commit it under testdata/fuzz/ of its package to make it a regression test.
+# The same schedule checks that the commit-pinned Go dependencies are still at the upstream tag we noted.
+# Budget: about 3 minutes per target per job; lower `time` if the runner minutes get tight.
+
+on:
+  schedule:
+    - cron: '23 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      time:
+        description: Fuzz time per target (Go duration)
+        default: 3m
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: Fuzz every target
+        env:
+          FUZZ_TIME: ${{ inputs.time || '3m' }}
+        run: ./.github/scripts/fuzz-all.ps1 -Time $env:FUZZ_TIME
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failing-input
+          path: engine/**/testdata/fuzz/**
+
+  fuzz-race:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CGO_ENABLED: "1" # -race needs cgo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: Fuzz every target with the race detector
+        run: ./.github/scripts/fuzz-all.ps1 -Race -Time 1m
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-race-failing-input
+          path: engine/**/testdata/fuzz/**
+
+  pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Commit-pinned dependencies against upstream tags
+        shell: pwsh
+        run: ./.github/scripts/pins-check.ps1
