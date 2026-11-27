@@ -81,12 +81,16 @@ func TestTwoLinesAreTwoPeersOfOneRemoteAndBothGetPieces(t *testing.T) {
 		t.Fatalf("%d lines carry the torrent", len(lts))
 	}
 	for _, lt := range lts {
+		// A piece reaches the other line a moment after it seeds, so wait for it there.
+		waitFor(t, "line "+lt.is.ID+" to have every byte", 10*time.Second, func() bool {
+			return lt.at.BytesCompleted() == int64(len(sw.data))
+		})
 		st := lt.at.Stats()
 		if st.BytesReadUsefulData.Int64() == 0 {
 			t.Errorf("line %s fetched no piece", lt.is.ID)
 		}
-		if lt.at.Info() == nil || lt.at.BytesCompleted() != int64(len(sw.data)) {
-			t.Errorf("line %s sees %d of %d bytes done", lt.is.ID, lt.at.BytesCompleted(), len(sw.data))
+		if lt.at.Info() == nil {
+			t.Errorf("line %s has no info", lt.is.ID)
 		}
 	}
 	if lts[0].is.cl.PeerID() == lts[1].is.cl.PeerID() {
