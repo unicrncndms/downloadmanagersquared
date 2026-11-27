@@ -97,6 +97,16 @@ func New(dir string, loaded []Entry) *Queue {
 		return len(saved)
 	}
 	sort.SliceStable(loaded, func(i, j int) bool { return rank(loaded[i]) < rank(loaded[j]) })
+	if b, err := os.ReadFile(q.windowPath()); err == nil {
+		var ids []string
+		json.Unmarshal(b, &ids)
+		for _, id := range ids {
+			if q.winPaused == nil {
+				q.winPaused = map[string]bool{}
+			}
+			q.winPaused[id] = true
+		}
+	}
 	for _, e := range loaded {
 		q.byID[e.ID()] = e
 		q.order = append(q.order, e.ID())
@@ -246,6 +256,10 @@ func (q *Queue) StartNow(id string) error {
 
 func (q *Queue) orderPath() string { return filepath.Join(q.dir, "order.json") }
 
+// windowPath holds the ids the closed window paused, so a restart while it is
+// closed still lets the next opening resume them.
+func (q *Queue) windowPath() string { return filepath.Join(q.dir, "window.json") }
+
 // startIfListed starts e unless Remove has taken it out of the queue: a
 // Schedule snapshot can still hold an entry being removed.
 func (q *Queue) startIfListed(e Entry) {
@@ -311,9 +325,7 @@ func (q *Queue) Pause(id string) error {
 	if err != nil {
 		return err
 	}
-	q.mu.Lock()
-	delete(q.winPaused, id) // paused by the user now: the window no longer resumes it
-	q.mu.Unlock()
+	q.unwinPause(id) // paused by the user now: the window no longer resumes it
 	e.Stop(download.StatusPaused)
 	return nil
 }
@@ -339,8 +351,8 @@ func (q *Queue) byHand(id string) {
 		}
 		q.now[id] = true
 	}
-	delete(q.winPaused, id)
 	q.mu.Unlock()
+	q.unwinPause(id)
 }
 
 func (q *Queue) PauseAll() {

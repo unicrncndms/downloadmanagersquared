@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -76,5 +77,40 @@ func TestResumeByHandWhileClosed(t *testing.T) {
 	q.Schedule(4, lo)
 	if !e.running {
 		t.Fatal("a resume by hand outside the window runs")
+	}
+}
+
+func TestWindowPausedSurviveRestart(t *testing.T) {
+	run, mine := queued(false), queued(false)
+	q := newQueue(t, run, mine)
+	run.Start()
+	mine.Stop(download.StatusPaused) // paused by the user
+	q.SetWindow(false)
+	q.Save()
+	// The engine restarts while the window is closed: both load as Paused.
+	run2 := &fake{id: run.id, status: download.StatusPaused, added: run.added}
+	mine2 := &fake{id: mine.id, status: download.StatusPaused, added: mine.added}
+	q2 := New(q.dir, []Entry{run2, mine2})
+	q2.SetWindow(false)
+	q2.SetWindow(true)
+	if run2.status != download.StatusQueued || mine2.status != download.StatusPaused {
+		t.Fatalf("opening: window-paused %v, user-paused %v", run2.status, mine2.status)
+	}
+	if _, err := os.Stat(q2.windowPath()); err == nil {
+		t.Fatal("window.json should be gone once the window has resumed its entries")
+	}
+}
+
+func TestWindowPausedUserTakesOver(t *testing.T) {
+	run := queued(false)
+	q := newQueue(t, run)
+	run.Start()
+	q.SetWindow(false)
+	q.Pause(run.id) // the user pauses it for good
+	run2 := &fake{id: run.id, status: download.StatusPaused, added: run.added}
+	q2 := New(q.dir, []Entry{run2})
+	q2.SetWindow(true)
+	if run2.status != download.StatusPaused {
+		t.Fatalf("the user's pause was undone: %v", run2.status)
 	}
 }

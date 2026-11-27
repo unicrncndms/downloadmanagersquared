@@ -1,9 +1,13 @@
 package queue
 
 import (
+	"log"
 	"maps"
+	"os"
+	"slices"
 	"time"
 
+	"downloadmanagersquared/engine/internal/atomicfile"
 	"downloadmanagersquared/engine/internal/download"
 )
 
@@ -68,16 +72,24 @@ func (q *Queue) SetWindow(open bool) {
 	was := !q.closed
 	q.closed = !open
 	now := maps.Clone(q.now)
+	left := len(q.winPaused) > 0 // read from disk at start: the engine began inside an open window
 	q.mu.Unlock()
-	if open == was {
+	if open == was && !(open && left) {
 		return
+	}
+	defer q.saveWinPaused()
+	if open {
+		defer func() { // all used up: ids of entries gone or no longer paused go too
+			q.mu.Lock()
+			q.winPaused = nil
+			q.mu.Unlock()
+		}()
 	}
 	for _, e := range q.List() {
 		id := e.ID()
 		if open {
 			q.mu.Lock()
 			wp := q.winPaused[id]
-			delete(q.winPaused, id)
 			q.mu.Unlock()
 			if wp && e.Status() == download.StatusPaused {
 				e.Resume()
@@ -91,5 +103,30 @@ func (q *Queue) SetWindow(open bool) {
 			q.mu.Unlock()
 			e.Stop(download.StatusPaused)
 		}
+	}
+}
+
+// saveWinPaused writes the ids the window paused, beside order.json.
+func (q *Queue) saveWinPaused() {
+	q.mu.Lock()
+	ids := slices.Sorted(maps.Keys(q.winPaused))
+	q.mu.Unlock()
+	if len(ids) == 0 {
+		os.Remove(q.windowPath())
+		return
+	}
+	if err := atomicfile.WriteJSON(q.windowPath(), ids); err != nil {
+		log.Printf("saving the entries the window paused: %v", err)
+	}
+}
+
+// unwinPause stops the window resuming id, as the user took it over.
+func (q *Queue) unwinPause(id string) {
+	q.mu.Lock()
+	had := q.winPaused[id]
+	delete(q.winPaused, id)
+	q.mu.Unlock()
+	if had {
+		q.saveWinPaused()
 	}
 }
