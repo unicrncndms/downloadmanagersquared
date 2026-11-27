@@ -336,11 +336,25 @@ func (v *view) serve(req *edge.ICoreWebView2WebResourceRequest, args *edge.ICore
 	if body == nil || err != nil {
 		resp, err = env.CreateWebResourceResponse(nil, 404, "Not Found", "")
 	} else {
-		resp, err = env.CreateWebResourceResponse(body, 200, "OK", "Content-Type: "+contentType(name)+"\r\nCache-Control: no-store")
+		resp, err = env.CreateWebResourceResponse(body, 200, "OK", headers(name))
 	}
 	if err == nil {
 		args.PutResponse(resp)
 	}
+}
+
+// csp lets a page run only its own scripts and talk to nothing: the pages need
+// no network (the engine is reached through the bridge), so a page that gets
+// script cannot also reach the internet outside every line.
+const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// headers are the response headers of the page name.
+func headers(name string) string {
+	h := "Content-Type: " + contentType(name) + "\r\nCache-Control: no-store"
+	if path.Ext(name) == ".html" {
+		h += "\r\nContent-Security-Policy: " + csp
+	}
+	return h
 }
 
 func contentType(name string) string {
