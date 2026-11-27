@@ -28,38 +28,69 @@ const Resolver = {
   COLORS: ["blue", "turquoise", "green", "yellow", "orange", "red", "pink", "purple"],
   PREFIX: "DMS² · ", // every DMS² container's name starts so
 
-  // Registers every listener before anything is awaited (an MV3 worker only
-  // gets the event that woke it if they are), then reads the state back.
+  // Registers what needs no permission before anything is awaited (an MV3 worker only
+  // gets the event that woke it if they are), then follows the grant: the resolver runs
+  // only while Per-IP links is on (lib/permissions.js) and the browser has proxies and containers.
   init() {
     // The recipes are the engine's (it keeps every browser's): kept in step here for replays and the settings page.
     Engine.on("recipes", (r) => { this.recipesSeen++; this.setRecipes(r); });
     Engine.on("connection", ({ connected }) => { if (connected) this.syncRecipes().catch(() => {}); });
-    // A resolve needs a proxy per request and containers: without them (Chromium) none is ever sent, so nothing is registered.
-    if (!browser.proxy?.onRequest || !browser.contextualIdentities) {
-      this.loaded = true;
-      return (this.ready = Promise.resolve());
-    }
+    Engine.on("resolve", (r) => this.ready.then(() => this.active && this.request(r)).catch((e) => console.error(e)));
+    this.ready = new Promise((resolve) => { this.markReady = resolve; });
+    Perms.watch(() => this.sync());
+  },
+
+  // Whether this browser, with what it has been granted, can run a resolve.
+  canResolve() {
+    return !!(browser.proxy?.onRequest && browser.contextualIdentities && Perms.has("proxy", "tabs", "cookies", "webRequest", "webRequestBlocking") && Perms.allUrls());
+  },
+
+  sync() {
+    const can = this.canResolve();
+    if (can === this.active) return;
+    const first = this.active === undefined;
+    this.active = can;
+    if (can) this.start();
+    else this.stop();
+    if (first && !can) { this.loaded = true; this.markReady(); }
+    // The engine is told whether this browser resolves, in hello.
+    if (!first && Engine.connected) Engine.sayHello().catch(() => {});
+  },
+
+  start() {
     // They start registered: until the state is read back nobody knows whether
     // a container is left. Once it is, fence() drops them if none is.
+    this.loaded = false;
     this.fence();
-    // Without the engine no resolve can finish: fail them and close their windows.
-    Engine.on("connection", ({ connected }) => {
-      if (!connected) for (const job of [...this.jobs.values()]) this.fail(job, "the engine went away");
-    });
-    browser.proxy.onError.addListener((e) => console.warn("DMS² proxy:", e.message));
-    browser.contextualIdentities.onRemoved.addListener(({ contextualIdentity }) => {
-      for (const [iface, store] of Object.entries(this.containers)) {
-        if (store === contextualIdentity.cookieStoreId) delete this.containers[iface];
-      }
-      this.saveContainers();
-    });
-    browser.tabs.onUpdated.addListener((id, info, tab) => this.onTabUpdated(id, info, tab));
-    browser.tabs.onCreated.addListener((tab) => this.onTabCreated(tab));
-    browser.windows.onRemoved.addListener((wid) => this.onWindowRemoved(wid));
-    browser.runtime.onMessage.addListener((msg, sender) => this.onContentMessage(msg, sender));
-    Engine.on("resolve", (r) => this.ready.then(() => this.request(r)).catch((e) => console.error(e)));
-    this.ready = this.load();
-    return this.ready;
+    if (!this.listening) {
+      this.listening = true;
+      // Without the engine no resolve can finish: fail them and close their windows.
+      Engine.on("connection", ({ connected }) => {
+        if (!connected) for (const job of [...this.jobs.values()]) this.fail(job, "the engine went away");
+      });
+      browser.proxy.onError.addListener((e) => console.warn("DMS² proxy:", e.message));
+      browser.contextualIdentities.onRemoved.addListener(({ contextualIdentity }) => {
+        for (const [iface, store] of Object.entries(this.containers)) {
+          if (store === contextualIdentity.cookieStoreId) delete this.containers[iface];
+        }
+        this.saveContainers();
+      });
+      browser.tabs.onUpdated.addListener((id, info, tab) => this.onTabUpdated(id, info, tab));
+      browser.tabs.onCreated.addListener((tab) => this.onTabCreated(tab));
+      browser.windows.onRemoved.addListener((wid) => this.onWindowRemoved(wid));
+      browser.runtime.onMessage.addListener((msg, sender) => this.onContentMessage(msg, sender));
+    }
+    const done = this.load();
+    this.ready = done;
+    done.then(this.markReady);
+  },
+
+  // Per-IP links turned off: its jobs end, its containers go. A container the browser won't remove now is swept at the next start.
+  stop() {
+    for (const job of [...this.jobs.values()]) this.fail(job, "Per-IP links was turned off");
+    this.sweep();
+    this.fence();
+    this.loaded = true;
   },
 
   // The proxy listener and the blocking cancel listener, for every URL: they
@@ -71,7 +102,8 @@ const Resolver = {
   // user's own manual or PAC proxy). Sync, so no container request slips
   // through before they are there.
   fence() {
-    const want = !this.loaded || this.needsState();
+    if (!browser.proxy?.onRequest || !browser.webRequest) return; // revoked: the browser took the listeners with the API
+    const want = this.active && (!this.loaded || this.needsState());
     const all = { urls: ["<all_urls>"] };
     this.onProxy = this.onProxy || ((d) => this.proxyFor(d));
     this.onCancel = this.onCancel || ((d) => this.cancelUnrouted(d));

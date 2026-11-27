@@ -168,6 +168,7 @@ browser.runtime.onInstalled.addListener(({ reason }) => {
 });
 
 // Every listener is registered now, before anything is awaited.
+Perms.init(); // first: the features below follow it
 SentCookies.init();
 Resolver.init();
 Capture.init();

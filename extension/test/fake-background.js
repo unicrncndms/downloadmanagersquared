@@ -31,7 +31,7 @@ function storageArea(data) {
 // shared: what outlives a restart of the background (storage, open windows).
 // cookieJar: the cookies each store holds, by store id; cookies.getAll hands
 // out the asked store's (the real browser also filters them by URL).
-function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: { v: 100 } }, scripts, session = true, now = 1000000, cookieJar = {}, chromium = false } = {}) {
+function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: { v: 100 } }, scripts, session = true, now = 1000000, cookieJar = {}, chromium = false, granted: grantedOption } = {}) {
   const listeners = {};
   const calls = [];
   const specs = {}; // webRequest extraInfoSpec each event was given
@@ -122,6 +122,43 @@ function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: {
     strict("downloads.download", (q) => "cookieStoreId" in q);
     browser.webRequest.OnSendHeadersOptions = { EXTRA_HEADERS: "extraHeaders" };
   }
+  // What the user has granted: by default everything the manifest names, required or optional. A test passes
+  // `granted` to start with less, and grants or revokes later (the APIs a permission gates appear and vanish with it).
+  const names = [...(manifest.permissions || []), ...(manifest.optional_permissions || []), ...(manifest.optional_host_permissions || [])];
+  const isHost = (p) => p === "<all_urls>" || p.includes("://");
+  const granted = grantedOption
+    ? clone(grantedOption)
+    : { permissions: names.filter((p) => !isHost(p) && (!chromium || !["proxy", "webRequestBlocking", "contextualIdentities", "theme", "menus"].includes(p))).concat(chromium ? ["scripting"] : []), origins: names.filter(isHost).concat(chromium || manifest.permissions.includes("<all_urls>") ? ["<all_urls>"] : []) };
+  const gates = { webRequest: "webRequest", webNavigation: "webNavigation", cookies: "cookies", proxy: "proxy" };
+  const apis = Object.fromEntries(Object.keys(gates).map((k) => [k, browser[k]]));
+  const applyGrant = () => {
+    for (const k of Object.keys(gates)) {
+      if (granted.permissions.includes(gates[k]) && apis[k]) browser[k] = apis[k];
+      else {
+        delete browser[k];
+        for (const name of Object.keys(listeners)) if (name.startsWith(k + ".")) delete listeners[name]; // the browser drops them with the API
+      }
+    }
+  };
+  applyGrant();
+  browser.permissions = {
+    getAll: () => Promise.resolve(clone(granted)),
+    onAdded: ev("permissions.onAdded"), onRemoved: ev("permissions.onRemoved"),
+  };
+  const change = (name, p, add) => {
+    for (const k of ["permissions", "origins"]) {
+      const list = granted[k];
+      for (const x of p[k] || []) {
+        const i = list.indexOf(x);
+        if (add && i < 0) list.push(x);
+        if (!add && i >= 0) list.splice(i, 1);
+      }
+    }
+    applyGrant();
+    return Promise.all((listeners[name] || []).map((f) => f(clone(p)))).then(() => settle());
+  };
+  const grant = (p) => change("permissions.onAdded", p, true);
+  const revoke = (p) => change("permissions.onRemoved", p, false);
   const ctx = vm.createContext({
     browser, console: { log() {}, warn() {}, error() {}, info() {} }, URL, URLSearchParams, Promise,
     navigator: { userAgent: "test" }, screen: { availWidth: 1920, availHeight: 1080, availLeft: 0, availTop: 0 },
@@ -142,6 +179,7 @@ function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: {
   const stepBacks = (shared.engineStepBacks = shared.engineStepBacks || {});
   E.call = (method, params) => {
     engine.push({ method, params: clone(params) });
+    if (method === "hello") return new Promise(() => {}); // never answered here: tests connect() by hand
     if (method === "recipes") return Promise.resolve(clone(recipes));
     // Each change goes to every client as a "recipes" event, after the answer.
     const changed = () => { Promise.resolve().then(() => E.emit("recipes", clone(recipes))); return Promise.resolve(null); };
@@ -180,7 +218,7 @@ function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: {
     clock.now = until;
   };
 
-  return { browser, listeners, specs, calls, engine, clock, shared, fire, settle, advance, get, connect, Engine: E, Resolver: get("Resolver"), Capture: get("Capture") };
+  return { grant, revoke, browser, listeners, specs, calls, engine, clock, shared, fire, settle, advance, get, connect, Engine: E, Resolver: get("Resolver"), Capture: get("Capture") };
 }
 
 module.exports = { load };

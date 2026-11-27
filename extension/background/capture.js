@@ -10,25 +10,7 @@ const Capture = {
   bypass: new Set(),   // URLs we handed back to Firefox after the engine refused them
 
   init() {
-    if (canBlock()) {
-      browser.webRequest.onHeadersReceived.addListener(
-        (d) => this.onHeaders(d),
-        { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] },
-        ["blocking", "responseHeaders"],
-      );
-    }
     browser.downloads.onCreated.addListener((item) => this.onDownload(item));
-    // Every page a tab shows, including ones served from cache, Back/Forward and
-    // in-page navigation; network responses alone miss those.
-    const onNav = (d) => {
-      if (d.frameId === 0 && isHttp(d.url)) this.recordPage(d.tabId, d.url);
-    };
-    browser.webNavigation.onCommitted.addListener(onNav);
-    browser.webNavigation.onHistoryStateUpdated.addListener(onNav);
-    // Pages already open when the extension starts.
-    browser.tabs.query({}).then((tabs) => {
-      for (const t of tabs) if (isHttp(t.url) && !this.history.has(t.id)) this.recordPage(t.id, t.url);
-    });
     browser.tabs.onRemoved.addListener((id) => { this.history.delete(id); this.saveHistory(); });
     // Chromium's background sleeps after 30 s idle and wakes with no history: it
     // outlives that in storage.session. What was seen since waking goes after it.
@@ -67,11 +49,40 @@ const Capture = {
     else this.createMenus();
     browser.contextMenus.onClicked.addListener((info, tab) => {
       if (info.menuItemId === "dms-link") {
-        this.handOff({ url: info.linkUrl, pageUrl: tab.url, cookieStoreId: tab.cookieStoreId });
+        this.handOff({ url: info.linkUrl, pageUrl: tab.url || info.pageUrl, cookieStoreId: tab.cookieStoreId });
       } else if (info.menuItemId === "dms-page") {
-        this.handOff({ url: tab.url, pageUrl: tab.url, cookieStoreId: tab.cookieStoreId });
+        const url = tab.url || info.pageUrl; // a tab's url is hidden without tabs or host access
+        this.handOff({ url, pageUrl: url, cookieStoreId: tab.cookieStoreId });
       }
     });
+    // The header hook and the page history need what the Settings switches grant: they follow it.
+    Perms.watch(() => this.syncPerms());
+  },
+
+  // Header-time capture while Logged-in downloads is on (never on Chromium MV3). Page history while Per-IP links is on:
+  // every page a tab shows, including ones served from cache, Back/Forward and in-page navigation; network responses alone miss those.
+  syncPerms() {
+    this.onHeadersListener = this.onHeadersListener || ((d) => this.onHeaders(d));
+    this.onNav = this.onNav || ((d) => {
+      if (d.frameId === 0 && isHttp(d.url)) this.recordPage(d.tabId, d.url);
+    });
+    const block = canBlock();
+    if (block || browser.webRequest) {
+      // May throw while the grant is only guessed and part of it was revoked: the read corrects it.
+      toggle(browser.webRequest.onHeadersReceived, this.onHeadersListener, block, { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] }, ["blocking", "responseHeaders"]);
+    }
+    const nav = Perms.has("webNavigation") && !!browser.webNavigation;
+    if (nav || browser.webNavigation) {
+      toggle(browser.webNavigation.onCommitted, this.onNav, nav);
+      toggle(browser.webNavigation.onHistoryStateUpdated, this.onNav, nav);
+    }
+    if (!nav) this.seeded = false;
+    if (nav && !this.seeded && Perms.has("tabs")) {
+      this.seeded = true; // pages already open when it was turned on
+      browser.tabs.query({}).then((tabs) => {
+        for (const t of tabs) if (isHttp(t.url) && !this.history.has(t.id)) this.recordPage(t.id, t.url);
+      });
+    }
   },
 
   createMenus() {
@@ -252,7 +263,7 @@ const Capture = {
   async pageInfo({ id, pageUrl, cookieStore }) {
     await this.stored;
     let cookies = [];
-    if (cookieStore !== "1" && cookieStore !== "firefox-private") {
+    if (Perms.cookies() && cookieStore !== "1" && cookieStore !== "firefox-private") {
       const q = { url: pageUrl, ...(cookieStore && { storeId: cookieStore }) };
       try {
         cookies = await browser.cookies.getAll({ ...q, partitionKey: {} });
@@ -267,7 +278,7 @@ const Capture = {
   // cookie: the header the browser sent with the download's request; without
   // a request (context menu, browser downloads) the container's cookies.
   async handOff({ url, pageUrl, pages, filename, cookieStoreId, cookie, tabId, closeBlankTab, torrent, metalink }) {
-    await this.stored;
+    await Promise.all([this.stored, Perms.ready]); // the cookie lookup below needs the grant read
     pages = pages || (pageUrl ? [pageUrl] : []);
     if (pageUrl === undefined) pageUrl = this.landingPage(pages);
     const referer = pages[pages.length - 1] || pageUrl;

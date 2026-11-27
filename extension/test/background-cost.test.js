@@ -46,6 +46,7 @@ test("only a 200 or 206 response is capture's: a redirect or an error with a big
   assert.deepEqual(await fire({ ...resp(200), responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }] }), {});
   assert.equal(engineCalls(b, "add").length, 0);
   assert.deepEqual(await fire(resp(200)), { cancel: true });
+  await b.settle();
   assert.equal(engineCalls(b, "add").length, 1);
 });
 

@@ -53,9 +53,8 @@ const Engine = {
       this.retryDelay = Math.min(this.retryDelay * 2, this.retryCap);
     };
     port.onDisconnect.addListener((p) => lost((p.error && p.error.message) || ""));
-    // A resolve needs a proxied hidden window with its own container: only some browsers can.
-    const resolves = !!(browser.proxy?.onRequest && browser.contextualIdentities);
-    this.call("hello", { userAgent: navigator.userAgent, version: browser.runtime.getManifest().version, resolves })
+    // The grant is read first: hello says whether this browser can resolve, which depends on it.
+    (Perms.ready || Promise.resolve()).then(() => this.sayHello())
       .then((h) => {
         this.settings = h.settings;
         this.state = h.state;
@@ -68,6 +67,11 @@ const Engine = {
       // No answer to hello leaves the port open but useless: start over.
       // (Our own disconnect() fires no onDisconnect.)
       .catch((e) => { if (this.port === port) { port.disconnect(); lost(e.message); } });
+  },
+
+  // A resolve needs a proxied hidden window with its own container: only some browsers can, and only while Per-IP links is on.
+  sayHello() {
+    return this.call("hello", { userAgent: navigator.userAgent, version: browser.runtime.getManifest().version, resolves: Resolver.canResolve() });
   },
 
   onMessage(msg) {
