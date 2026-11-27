@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_call:
 
+permissions:
+  contents: read # nothing here writes; release.yml, which calls this, grants its own jobs more
+
 jobs:
   check:
     runs-on: windows-latest
@@ -23,6 +26,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+
+      - name: gofmt
+        working-directory: engine
+        shell: bash
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+      - name: go mod verify
+        working-directory: engine
+        run: go mod verify
 
       - name: go vet
         working-directory: engine

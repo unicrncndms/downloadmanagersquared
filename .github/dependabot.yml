@@ -1,6 +1,8 @@
 # One grouped PR a month per ecosystem. govulncheck in CI still fails on a
 # vulnerability the engine reaches in between. Tools pinned in `run:` lines
-# (web-ext, govulncheck, go-licenses, staticcheck) are updated by hand.
+# (web-ext, govulncheck, go-licenses, staticcheck) are updated by hand, in step
+# across the workflows and the pre-push hook (extension/test/ci-workflows.test.js
+# checks it). Dependencies pinned to a commit are in .github/pseudo-versions.json.
 version: 2
 updates:
   - package-ecosystem: gomod

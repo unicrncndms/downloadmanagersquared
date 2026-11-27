@@ -1,0 +1,21 @@
+{
+  "_": "Every direct dependency in engine/go.mod that is pinned to a commit, not a release. extension/test/ci-workflows.test.js fails when go.mod holds one that is not listed. lastUpstreamTag is what was seen on the day it was written; .github/scripts/pins-check.ps1 compares it with upstream.",
+  "github.com/anacrolix/torrent": {
+    "reason": "a commit after v1.61.0 with the fix for GO-2026-6894 (the bencode decoder), see commit b9b583d",
+    "repo": "https://github.com/anacrolix/torrent",
+    "lastUpstreamTag": "v1.63.0",
+    "checked": "2026-11-27"
+  },
+  "github.com/jchv/go-webview2": {
+    "reason": "the Downloads window host (ADR 0004); upstream tags only v0.0.20201121, so go.mod can only name a commit",
+    "repo": "https://github.com/jchv/go-webview2",
+    "lastUpstreamTag": "v0.0.20201121",
+    "checked": "2026-11-27"
+  },
+  "golang.zx2c4.com/wireguard": {
+    "reason": "the userspace WireGuard tunnels per interface; wireguard-go publishes dated tags, go.mod names the commit",
+    "repo": "https://git.zx2c4.com/wireguard-go",
+    "lastUpstreamTag": "0.0.20250522",
+    "checked": "2026-11-27"
+  }
+}
