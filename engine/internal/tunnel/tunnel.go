@@ -136,8 +136,12 @@ func ParseConf(text string) (Config, error) {
 		case "peer.allowedips":
 			for _, a := range list(v) {
 				p, perr := netip.ParsePrefix(a)
-				if perr != nil {
-					return Config{}, fmt.Errorf("allowed IPs %q: %w", a, perr)
+				if perr != nil { // a bare address is that one host
+					addr, aerr := netip.ParseAddr(a)
+					if aerr != nil {
+						return Config{}, fmt.Errorf("allowed IPs %q: %w", a, perr)
+					}
+					p = netip.PrefixFrom(addr, addr.BitLen())
 				}
 				if p.Addr().Is4() {
 					cfg.AllowedIPs = append(cfg.AllowedIPs, p)

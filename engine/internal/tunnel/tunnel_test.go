@@ -226,6 +226,19 @@ func TestBadConfIsRefused(t *testing.T) {
 	}
 }
 
+func TestABareAddressInAllowedIPsIsOneHost(t *testing.T) {
+	key, _, _ := GenerateKey()
+	_, pub, _ := GenerateKey()
+	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nDNS = 10.8.0.1\n[Peer]\nPublicKey = %s\nAllowedIPs = 10.2.0.1, 0.0.0.0/0\nEndpoint = 1.2.3.4:51820\n", key, pub)
+	cfg, err := ParseConf(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.AllowedIPs) != 2 || cfg.AllowedIPs[0].String() != "10.2.0.1/32" {
+		t.Fatalf("allowed IPs %v, want 10.2.0.1/32 and 0.0.0.0/0", cfg.AllowedIPs)
+	}
+}
+
 func TestAnMTUOutsideItsRangeIsRefused(t *testing.T) {
 	key, _, _ := GenerateKey()
 	_, pub, _ := GenerateKey()
