@@ -6,12 +6,13 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"time"
 )
 
 // Short matches only (under 258 bytes, within 32 KiB) read the same in Deflate
 // and Deflate64, so Go's own compressor makes known streams: stored, fixed and
 // dynamic Huffman blocks.
-func deflated(t *testing.T, level int, data []byte) []byte {
+func deflated(t testing.TB, level int, data []byte) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	w, _ := flate.NewWriter(&b, level)
@@ -73,13 +74,18 @@ func TestInflateRefusesBadInput(t *testing.T) {
 	}
 }
 
-// Any bytes at all end in output or an error: never a panic, never without end.
-// Run longer with: go test ./internal/archive/deflate64/ -fuzz FuzzInflate
+// Any bytes at all end in output or an error: never a panic, never without end,
+// and within a second for what a 64 MiB limit lets out.
+// Run longer with: go test ./internal/archive/deflate64/ -run=^$ -fuzz FuzzInflate
 func FuzzInflate(f *testing.F) {
-	f.Add(deflated(&testing.T{}, flate.BestCompression, words()[:2000]))
-	f.Add([]byte{0x07})
-	f.Add([]byte{0x01, 0x05, 0x00, 0x00, 0x00, 'x'})
+	for _, s := range seeds(f) {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, in []byte) {
+		start := time.Now()
 		io.Copy(io.Discard, io.LimitReader(NewReader(bytes.NewReader(in)), 64<<20))
+		if took := time.Since(start); took > time.Second {
+			t.Fatalf("took %v", took)
+		}
 	})
 }
