@@ -201,6 +201,41 @@ test("the page access switches over browser.permissions: turning on asks for the
   delete globalThis.PermissionSwitches;
 });
 
+test("the Firefox handler page sends a magnet link at once, but an ftp link only after the user confirms", async () => {
+  const vm = require("node:vm");
+  const src = require("node:fs").readFileSync(require.resolve("../ui/handler.js"), "utf8");
+  const run = (hash) => {
+    const sent = [], removed = [], els = {};
+    const get = (id) => els[id] || (els[id] = { hidden: true, textContent: "" });
+    const ctx = {
+      location: { hash }, decodeURIComponent, document: { getElementById: get },
+      browser: { runtime: { sendMessage: async (m) => { sent.push(m); } }, tabs: { getCurrent: async () => ({ id: 5 }), remove: (id) => removed.push(id) } },
+    };
+    vm.runInNewContext(src, ctx);
+    return { sent, removed, els };
+  };
+  const tick = () => new Promise((r) => setImmediate(r));
+  const m = run("#" + encodeURIComponent("magnet:?xt=urn:btih:abc"));
+  await tick();
+  assert.equal(m.sent.length, 1);
+  assert.deepEqual(m.removed, [5]);
+  const f = run("#" + encodeURIComponent("ftp://host.test/big.iso"));
+  await tick();
+  assert.equal(f.sent.length, 0, "nothing reaches the engine before the confirm");
+  assert.equal(f.els.ask.hidden, false);
+  assert.equal(f.els.link.textContent, "ftp://host.test/big.iso");
+  f.els.go.onclick();
+  await tick();
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0].type, "ftp");
+  const c = run("#" + encodeURIComponent("ftp://host.test/x"));
+  await tick();
+  c.els.cancel.onclick();
+  await tick();
+  assert.equal(c.sent.length, 0);
+  assert.deepEqual(c.removed, [5]);
+});
+
 test("Chromium with Logged-in downloads: headers are read, nothing blocks", async () => {
   const b = load({ chromium: true, granted: { permissions: ["downloads", "cookies", "webRequest"], origins: ["<all_urls>"] } });
   await b.settle();

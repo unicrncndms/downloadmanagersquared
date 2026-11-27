@@ -2,10 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DMS²</title>
+  <link rel="stylesheet" href="ui.css">
 </head>
 <body>
-  <p>Sending the link to DMS²…</p>
+  <main style="max-width: 640px; margin: 0 auto; padding: var(--s4);">
+    <p id="msg">Sending the link to DMS²…</p>
+    <div id="ask" hidden>
+      <p><code id="link" style="word-break: break-all;"></code></p>
+      <button class="primary" id="go">Download with DMS²</button>
+      <button id="cancel">Cancel</button>
+    </div>
+  </main>
   <script src="handler.js"></script>
 </body>
 </html>

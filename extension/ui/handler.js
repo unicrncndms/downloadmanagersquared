@@ -2,13 +2,31 @@
 
 // The page Firefox opens for a magnet: or ftp: link (protocol_handlers in manifest.json, which needs no permission):
 // hands the link to DMS² and closes its tab. Chromium has no such key: there content/magnet.js catches the click.
+// A magnet link waits in DMS² for its files to be chosen. An ftp: link would start downloading, and a page can
+// navigate here by script, so it waits for the user's confirm first.
 const link = decodeURIComponent(location.hash.slice(1));
 const kind = /^magnet:/i.test(link) ? "magnet" : /^ftps?:/i.test(link) ? "ftp" : "";
 
-(async () => {
-  try {
-    if (kind) await browser.runtime.sendMessage({ type: kind, url: link, handler: true });
-  } catch (e) { /* the background tells the user */ }
+async function close() {
   const tab = await browser.tabs.getCurrent();
   if (tab) browser.tabs.remove(tab.id);
-})();
+}
+
+async function send() {
+  try {
+    await browser.runtime.sendMessage({ type: kind, url: link, handler: true });
+  } catch (e) { /* the background tells the user */ }
+  await close();
+}
+
+if (kind === "ftp") {
+  document.getElementById("msg").textContent = "A page asked to download this with DMS²:";
+  document.getElementById("link").textContent = link;
+  document.getElementById("ask").hidden = false;
+  document.getElementById("go").onclick = send;
+  document.getElementById("cancel").onclick = close;
+} else if (kind) {
+  send();
+} else {
+  close();
+}

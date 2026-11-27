@@ -32,5 +32,5 @@ An update from a version that asked for everything at install: Firefox and Chrom
 
 - A user who never turns a switch on has a working basic DMS² with a short install prompt. Firefox downloads then start in the browser and are cancelled a moment later.
 - Page access is changed in the browser's own Settings page. The engine's Downloads window can't ask the browser and says so.
-- The Firefox protocol handler takes a link from any page that navigates to a `magnet:` or `ftp:` URL, not only from the user's own click as the old content script did. A torrent still waits for the user to choose its files; whether Firefox itself asks before opening a handler for a script-triggered navigation is unchecked.
+- The Firefox protocol handler takes a link from any page that navigates to a `magnet:` or `ftp:` URL, not only from the user's own click as the old content script did. A torrent still waits for the user to choose its files, and an `ftp:` link waits on the handler page for the user's confirm ("Download with DMS²" / "Cancel") before anything reaches the engine. Whether Firefox itself asks before opening a handler for a script-triggered navigation is unchecked.
 - A new permission-heavy feature goes into the table in `lib/permissions.js`, with its own tests, instead of the manifest's required list.
