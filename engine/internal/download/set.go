@@ -703,6 +703,9 @@ func (s *Set) release(run *setRun, members map[int]partInfo) {
 		if !ok || run.released[i] || run.files[i] == nil || !m.completed {
 			continue
 		}
+		if !s.rar && (i == 0 || i == run.parts.Len()-1) {
+			continue // a new run reads a 7z's or ZIP's layout and list of files from these two: finish deletes them
+		}
 		m.d.mu.Lock()
 		freed := slices.Clone(m.d.st.Folder.Freed)
 		m.d.mu.Unlock()
