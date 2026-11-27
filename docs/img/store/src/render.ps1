@@ -18,3 +18,6 @@ try {
     }
   }
 } finally { Stop-Process -Id $server.Id -Force }
+# The committed set the check in extension/test/devtools.test.js compares the PNGs with: a changed picture shows in review.
+$png = Get-ChildItem $out -Recurse -Filter *.png | Where-Object { $_.FullName -notlike '*\src\*' } | Sort-Object { $_.FullName.Substring($out.Length + 1).Replace('\', '/') }
+[IO.File]::WriteAllText("$out\sha256.txt", (($png | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.FullName.Substring($out.Length + 1).Replace('\', '/'))`n" }) -join ''))

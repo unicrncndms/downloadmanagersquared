@@ -8,6 +8,7 @@
 #   .\bench.ps1 -Tool IDM -Seconds 84             speed: a row for a tool you timed by hand
 #   .\bench.ps1 -Disk E: -Tool "DMS² as folder"   disk: watches free space on E: until you press Enter
 param(
+  [ValidateScript({ $_ -match '^https?://[^\s]+$' })] # http and https only: it goes to other programs' command lines
   [string]$Url = 'https://mirrors.edge.kernel.org/archlinux/iso/latest/archlinux-x86_64.iso',
   [string]$Tool,
   [double]$Seconds,
@@ -207,7 +208,7 @@ function Wait-File($path, $size, $t0) {
 }
 
 # The file name the other tools save to, from the link: they all get the same one.
-function Get-BenchName { $n = [IO.Path]::GetFileName(([uri]$Url).AbsolutePath); if ($n) { $n } else { 'dms-bench.bin' } }
+function Get-BenchName { $n = [IO.Path]::GetFileName(([uri]$Url).AbsolutePath); if ($n -and $n -notmatch '^\.+$' -and $n -notmatch '[\\/:]') { $n } else { 'dms-bench.bin' } }
 
 # One timed aria2 run. Returns the seconds, or $null if the file did not come out whole.
 # $lines: how many lines it spreads over, for $Requests on each.
@@ -238,11 +239,18 @@ function Invoke-IDM($size) {
   $t0 = Get-Date
   Start-Meter
   if ($IDMViaTask) {
+    # cmd.exe reads the file: these characters in the link would end the command or start another.
+    if ($Url -match '[&|%"^<>]') { throw "-Url holds a character a .cmd file cannot carry safely (& | % `" ^ < >); use a plainer link or leave out -IDMViaTask" }
     $cmd = Join-Path $env:TEMP 'dms-bench-idm.cmd'
-    Set-Content $cmd -Encoding ASCII -Value "@`"$exe`" /d $Url /p `"$dir`" /f $name /n"
-    schtasks /create /tn dms-bench-idm /tr $cmd /sc once /st 23:59 /f | Out-Null
-    schtasks /run /tn dms-bench-idm | Out-Null
-    Wait-Meter 2; schtasks /delete /tn dms-bench-idm /f | Out-Null # IDM has the link by now
+    try {
+      Set-Content $cmd -Encoding ASCII -Value "@`"$exe`" /d $Url /p `"$dir`" /f $name /n"
+      schtasks /create /tn dms-bench-idm /tr $cmd /sc once /st 23:59 /f | Out-Null
+      schtasks /run /tn dms-bench-idm | Out-Null
+      Wait-Meter 2 # IDM has the link by now
+    } finally {
+      schtasks /delete /tn dms-bench-idm /f 2>$null | Out-Null
+      Remove-Item $cmd -Force -ErrorAction SilentlyContinue
+    }
   } else { & $exe /d $Url /p $dir /f $name /n | Out-Null }
   $secs = Wait-File "$dir\$name" $size $t0
   Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue

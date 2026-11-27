@@ -1,7 +1,7 @@
 """A landing page to test resolving against, standing in for a public file host
 that gives each IP its own download link.
 
-    python extension/dev/landing.py 8780
+    python extension/dev/landing.py 8780 --lan
     http://<this PC's LAN address, e.g. 192.168.1.20>:8780/
 
 Not 127.0.0.1 for a real resolve: DMS² binds each connection to an interface,
@@ -30,12 +30,15 @@ Two clicks lead to the file: "Free download" on the start page, then
 The start page sets a session cookie. The download URL's token is bound to the
 client's IP and that cookie, so it works only through the interface, and in
 the container, that opened the page. The file is served with range support.
-It listens on every local address, so a token can be fetched over two
+It listens on loopback only. For a real resolve, give --lan after the port:
+it then listens on every local address, so a token can be fetched over two
 interfaces of the same machine.
 Behind `cloudflared tunnel --url http://localhost:8780` it binds tokens to the
-visitor IP from the CF-Connecting-IP header instead.
+visitor IP from the CF-Connecting-IP header instead, trusted only from a
+connection that itself comes from loopback.
 """
 import html
+import json
 import http.server
 import re
 import secrets
@@ -47,6 +50,12 @@ TOKENS = {}  # token -> (client ip, session cookie, size, MB/s cap or 0)
 COOKIE = "dms_fixture"
 LOGINS = set()  # login cookie values handed out by /login
 LOGIN_COOKIE = "dms_login"
+MAX_TOKENS = 10000  # a dev fixture: refuse past this instead of growing without end
+
+
+def js(value):
+    # A JS string literal that cannot close a <script> element.
+    return json.dumps(value).replace("<", "\\u003c")
 
 
 def page(title, body):
@@ -66,7 +75,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
-        qs = ("?" + url.query) if url.query else ""
+        # Re-encoded, so it can go into an attribute and a script string as it is.
+        qs = ("?" + urllib.parse.quote(url.query, safe="=&%+:/,")) if url.query else ""
         m = re.fullmatch(r"/(instant|timed)/(start|wait|get)", url.path)
         if url.path == "/":
             return self.index()
@@ -99,6 +109,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         nxt = q.get("next", "/")
         if not nxt.startswith("/") or nxt.startswith("//"):
             nxt = "/"
+        if len(LOGINS) >= MAX_TOKENS:
+            return self.send_error(503, "too many logins")
         token = secrets.token_hex(8)
         LOGINS.add(token)
         self.send_response(302)
@@ -118,7 +130,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 <a id="login" class="btn" href="/login?next={nxt}">Log in</a>"""))
         popup = ""
         if q.get("popup") == "1":
-            host = self.headers.get("Host", "")
+            host = html.escape(self.headers.get("Host", ""), quote=True)
             other = host.replace("127.0.0.1", "localhost") if "127.0.0.1" in host else host.replace("localhost", "127.0.0.1")
             popup = f"""<script>
 document.getElementById("go").addEventListener("click", function once() {{
@@ -126,7 +138,7 @@ document.getElementById("go").addEventListener("click", function once() {{
   window.open("http://{other}/ad", "_blank");
 }});
 </script>"""
-        body = f"""<h1>fixture.bin</h1><p>{q.get('size', '200')} MB</p>
+        body = f"""<h1>fixture.bin</h1><p>{html.escape(q.get('size', '200'))} MB</p>
 <a id="go" class="btn" href="/{variant}/wait{qs}">Free download</a>{popup}"""
         cookie = self.cookie() or secrets.token_hex(8)
         self.send_page(page("Start", body), {"Set-Cookie": f"{COOKIE}={cookie}; Path=/; SameSite=Lax"})
@@ -155,8 +167,8 @@ const tick = setInterval(() => {{
   if (left > 0) return;
   clearInterval(tick);
   dl.classList.remove("wait");
-  if ({ready!r} === "href") dl.setAttribute("href", {get!r});
-  else if ({ready!r} === "pointer") dl.style.pointerEvents = "";
+  if ({js(ready)} === "href") dl.setAttribute("href", {js(get)});
+  else if ({js(ready)} === "pointer") dl.style.pointerEvents = "";
   else dl.disabled = false;
   const c = document.getElementById("cover");
   if (c) c.remove();
@@ -171,6 +183,8 @@ const tick = setInterval(() => {{
             return self.send_error(403, "no session: open the start page first")
         if q.get("login") == "1" and not self.logged_in():
             return self.send_error(403, "not logged in")
+        if len(TOKENS) >= MAX_TOKENS:
+            return self.send_error(503, "too many tokens")
         token = secrets.token_hex(12)
         TOKENS[token] = (self.client_ip(), session, int(q.get("size", "200")) << 20, float(q.get("rate", "0")))
         self.send_response(302)
@@ -227,7 +241,10 @@ const tick = setInterval(() => {{
 
     def client_ip(self):
         # Behind a Cloudflare tunnel every request comes from 127.0.0.1; the visitor's IP is in this header.
-        return self.headers.get("CF-Connecting-IP") or self.client_address[0]
+        # Believed only when the connection is the tunnel's own, from loopback: a LAN client cannot pick its identity.
+        if self.client_address[0] in ("127.0.0.1", "::1"):
+            return self.headers.get("CF-Connecting-IP") or self.client_address[0]
+        return self.client_address[0]
 
     def cookie(self, name=COOKIE):
         for part in self.headers.get("Cookie", "").split(";"):
@@ -249,6 +266,11 @@ const tick = setInterval(() => {{
             self.wfile.write(b)
 
 
+def bind_host(args):
+    return "0.0.0.0" if "--lan" in args else "127.0.0.1"
+
+
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8780
-    http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    port = int(args[0]) if args else 8780
+    http.server.ThreadingHTTPServer((bind_host(sys.argv[1:]), port), Handler).serve_forever()

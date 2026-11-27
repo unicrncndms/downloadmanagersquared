@@ -12,6 +12,7 @@ fixtures.js). Everything else is served as it is in the extension folder.
 import http.server
 import os
 import sys
+import urllib.parse
 
 EXTENSION = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INJECT = b'<script src="/dev/fake-browser.js"></script><script src="/dev/fixtures.js"></script>\n'
@@ -22,9 +23,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=EXTENSION, **kwargs)
 
     def do_GET(self):
+        # DNS rebinding: a web page can aim its own name at 127.0.0.1; only our own names are served.
+        if urllib.parse.urlsplit("//" + self.headers.get("Host", "")).hostname not in ("127.0.0.1", "localhost"):
+            return self.send_error(403)
         path = self.path.split("?", 1)[0]
         if path.startswith("/ui/") and path.endswith(".html"):
-            file = os.path.join(EXTENSION, path.lstrip("/"))
+            file = os.path.realpath(os.path.join(EXTENSION, urllib.parse.unquote(path).lstrip("/")))
+            if os.path.commonpath([file, os.path.realpath(EXTENSION)]) != os.path.realpath(EXTENSION):
+                return self.send_error(404)
             try:
                 with open(file, "rb") as f:
                     page = f.read()
