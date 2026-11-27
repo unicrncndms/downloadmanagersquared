@@ -19,6 +19,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # build.ps1 reads the version from the latest tag
 
+      - name: Commits carry no agent files and no Claude co-author
+        shell: pwsh
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          $range = if ($env:BASE_REF) { "origin/$env:BASE_REF..HEAD" } elseif ($env:BEFORE -and $env:BEFORE -notmatch '^0+$') { "$env:BEFORE..HEAD" } else { 'origin/main..HEAD' }
+          ./.github/scripts/check-history.ps1 -Range $range
+
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: engine/go.mod

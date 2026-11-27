@@ -35,7 +35,7 @@ test("CI checks the release packages and the engine exe's strings after the buil
 
 // ---- P-ENV-PPROF ----
 
-test("dms-engine links neither net/http/pprof nor envpprof, which opens a listener for GOPPROF", { skip: hasGo || "bug: anacrolix/torrent's internal/testutil pulls envpprof into dms-engine.exe, so GOPPROF=http=... opens a pprof listener; see .scratch/followups-2026-11-27/issues/st-39-envpprof-in-engine.md" }, () => {
+test("dms-engine links neither net/http/pprof nor envpprof, which opens a listener for GOPPROF", { skip: hasGo || "bug: anacrolix/torrent's internal/testutil pulls envpprof into dms-engine.exe, so GOPPROF=http=... opens a pprof listener; see .scratch/followups-2026-11-27/issues/st-28-pprof-in-engine-deps.md" }, () => {
   const deps = goDeps("./cmd/dms-engine");
   assert.deepEqual(deps.filter((d) => d === "net/http/pprof" || d === "github.com/anacrolix/envpprof"), []);
 });

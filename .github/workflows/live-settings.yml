@@ -1,0 +1,30 @@
+name: Live settings
+
+# Weekly: are the GitHub protections the release path relies on still in place? (The release environment has a
+# required reviewer and deploys only from v* tags, the default workflow token is read-only, v* tags are immutable,
+# nobody but the owner can write.) See .github/scripts/live-settings.ps1.
+# GITHUB_TOKEN cannot read environment protection rules, so this uses the repo secret SETTINGS_READ_TOKEN:
+# a fine-grained token with Administration: read and Metadata: read on this repo only.
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the live settings
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.SETTINGS_READ_TOKEN }}
+        run: |
+          if (-not $env:GH_TOKEN) { throw 'The repo secret SETTINGS_READ_TOKEN is not set: this check cannot read the settings.' }
+          ./.github/scripts/live-settings.ps1 -Repo $env:GITHUB_REPOSITORY -Owner $env:GITHUB_REPOSITORY_OWNER

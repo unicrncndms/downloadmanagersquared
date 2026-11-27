@@ -88,3 +88,38 @@ test("pins-check.ps1 passes when the upstream tags are as listed and fails on a 
   assert.equal(r.status, 1);
   assert.match(r.stdout.toString(), /upstream is at v9\.9\.9/);
 });
+
+test("check-history.ps1 passes a clean range and refuses CLAUDE.md, docs/agents and a Claude co-author", { skip: !ps && "no PowerShell" }, () => {
+  const os = require("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dms-hist-"));
+  const g = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...a], { cwd: dir }); assert.equal(r.status, 0, r.stderr.toString()); };
+  const commit = (file, msg) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), String(Math.random())); g("add", "-A"); g("commit", "-q", "-m", msg); };
+  g("init", "-q", "-b", "main");
+  commit("a.txt", "base");
+  g("tag", "base");
+  const run = (range) => spawnSync(ps, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(GH, "scripts", "check-history.ps1"), "-Range", range], { cwd: dir });
+  commit("b.txt", "clean\n\nCo-Authored-By: A Person <a@example.test>");
+  assert.equal(run("base..HEAD").status, 0);
+  g("tag", "clean");
+  commit("CLAUDE.md", "notes");
+  assert.equal(run("clean..HEAD").status, 1);
+  g("tag", "c2");
+  commit("docs/agents/x.md", "notes");
+  assert.equal(run("c2..HEAD").status, 1);
+  g("tag", "c3");
+  commit("d.txt", "x\n\nCo-Authored-By: Claude Sonnet <noreply@anthropic.com>");
+  const r = run("c3..HEAD");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout.toString(), /credits Claude/);
+  assert.notEqual(run("--all").status, 0, "an option is not a range");
+  assert.match(ci, /check-history\.ps1 -Range/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("live-settings.yml runs weekly and by hand, with the read token from the SETTINGS_READ_TOKEN secret", () => {
+  const w = read(".github", "workflows", "live-settings.yml");
+  assert.match(w, /schedule:\n\s+- cron:/);
+  assert.match(w, /workflow_dispatch:/);
+  assert.match(w, /GH_TOKEN: \$\{\{ secrets\.SETTINGS_READ_TOKEN \}\}/);
+  assert.match(w, /live-settings\.ps1 -Repo \$env:GITHUB_REPOSITORY -Owner \$env:GITHUB_REPOSITORY_OWNER/);
+});
