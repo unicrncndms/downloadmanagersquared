@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/nwaples/rardecode/v2"
+
+	"downloadmanagersquared/engine/internal/winutil"
 )
 
 var (
@@ -44,6 +46,7 @@ func rarVersion(r io.ReaderAt) int {
 
 var (
 	errNotRar  = &Unsupported{Reason: "It isn't a RAR file, or its first files can't be read"}
+	errNoRoom  = unsupported("There is not enough room on the drive for what it unpacks to")
 	errRarDict = unsupported("It was packed with a dictionary over %d MB, more than DMS² extracts with", rarMaxDict>>20)
 )
 
@@ -160,6 +163,34 @@ type rarState struct {
 	files atomic.Int64
 	seen  map[string]bool      // folded names of the files extracted
 	dirs  map[string]time.Time // folders made, by path, with their times
+	made  []string             // paths of the files put in place, removed if the drive fills
+}
+
+// freeSpace is winutil.FreeSpace; tests set it to say how much room there is.
+var freeSpace = winutil.FreeSpace
+
+// rarReserve is the room a RAR's extraction leaves free on the drive.
+var rarReserve int64 = 256 << 20
+
+// roomReader fails with errNoRoom once the drive under dir has less than
+// rarReserve free. A RAR gives no sizes up front (a hostile one claims any),
+// so the room is looked at every FreeStep bytes written, across its files.
+type roomReader struct {
+	r       io.Reader
+	dir     string
+	written *int64
+}
+
+func (g roomReader) Read(p []byte) (int, error) {
+	n, err := g.r.Read(p)
+	was := *g.written / FreeStep
+	*g.written += int64(n)
+	if err == nil && *g.written/FreeStep != was {
+		if free, ferr := freeSpace(g.dir); ferr == nil && free < rarReserve {
+			return n, errNoRoom
+		}
+	}
+	return n, err
 }
 
 func newRarExtractor(x *Extractor, done []int64) (*Extractor, error) {
@@ -217,9 +248,16 @@ func (x *Extractor) extractRar(ctx context.Context, missing []Range) (Result, er
 // checked by the decoder and put in place. bad is why its bytes are wrong.
 func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error) {
 	s := x.z.rar
+	var written int64
 	defer func() {
 		if bad != "" || err != nil {
 			x.fl.wait(0) // files already handed over finish before the caller goes on
+		}
+		if errors.Is(err, errNoRoom) {
+			for _, p := range s.made {
+				os.Remove(p) // the drive is full: what it got is junk
+			}
+			s.made = nil
 		}
 	}()
 	var rr interface {
@@ -285,7 +323,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 		if h.UnKnownSize {
 			e.Size = 1<<63 - 2
 		}
-		bad, err := copyEntry(ctx, e, rr, out)
+		bad, err := copyEntry(ctx, e, roomReader{rr, x.dir, &written}, out)
 		if h.UnKnownSize && strings.HasPrefix(bad, "it came out") {
 			bad = "" // no size to check it by: the decoder's checksum did
 		}
@@ -299,6 +337,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 			return bad, err
 		}
 		x.fl.finish(0, e, out, path, x.Mark)
+		s.made = append(s.made, path)
 		if !s.seen[key] {
 			s.seen[key] = true
 			s.files.Add(1)

@@ -733,7 +733,7 @@ func finish(e Entry, out *os.File, path string, mark func(string)) error {
 // fileError: err came from reading the archive file, not from its bytes being
 // wrong. The decompressors pass those on as they are.
 func fileError(err error) bool {
-	if errors.Is(err, errStopped) {
+	if errors.Is(err, errStopped) || errors.Is(err, errNoRoom) {
 		return true
 	}
 	var pe *os.PathError

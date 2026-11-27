@@ -2,6 +2,7 @@ package archive
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"math/rand"
 	"os"
@@ -152,6 +153,40 @@ func TestALargeRarIsExtractedInOrderAndFreedBehind(t *testing.T) {
 			t.Fatalf("%s: %d steps freed bytes early; of unknown while running: %v", name, early, unknown)
 		}
 		checkRar(t, name, out)
+	}
+}
+
+// A RAR's sizes are only known as it is decompressed, so the drive's room is
+// looked at as it is written: once short, the extraction stops and what it
+// wrote is gone.
+func TestARarStopsAndRemovesItsFilesWhenTheDriveFills(t *testing.T) {
+	var total int64
+	for _, data := range want7z(t, testdata7z(t, "solid.7z")) {
+		total += int64(len(data))
+	}
+	was, wasStep, wasReserve := freeSpace, FreeStep, rarReserve
+	t.Cleanup(func() { freeSpace, FreeStep, rarReserve = was, wasStep, wasReserve })
+	FreeStep, rarReserve = total/3, 1<<30
+	freeSpace = func(string) (int64, error) { return 0, nil }
+	for _, name := range rars {
+		d, a := rarDownload(t, name)
+		d.arrive(0, int64(len(d.data)))
+		out := t.TempDir()
+		x := extractor(t, a, d.f, out)
+		defer x.Close()
+		if _, err := x.Extract(context.Background(), d.missing); !errors.Is(err, errNoRoom) {
+			t.Fatalf("%s: %v, want errNoRoom", name, err)
+		}
+		var left []string
+		filepath.WalkDir(out, func(p string, e os.DirEntry, err error) error {
+			if err == nil && !e.IsDir() {
+				left = append(left, p)
+			}
+			return nil
+		})
+		if len(left) > 0 {
+			t.Fatalf("%s: left %v", name, left)
+		}
 	}
 }
 
