@@ -454,6 +454,10 @@ func copyFile(ctx context.Context, src, dst string, fi fs.FileInfo) error {
 	if err != nil {
 		return err
 	}
+	// The Mark of the Web is a stream of its own: copying the data leaves it behind.
+	if mark, err := os.ReadFile(src + ":Zone.Identifier"); err == nil {
+		os.WriteFile(dst+":Zone.Identifier", mark, 0o666) // a volume without streams: no mark to keep
+	}
 	os.Chtimes(dst, fi.ModTime(), fi.ModTime())
 	if fi.Mode().Perm()&0o200 == 0 {
 		os.Chmod(dst, 0o444) // read-only
