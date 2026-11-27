@@ -67,3 +67,10 @@ test("rowFill: full squares, one partly filled, then empty; out-of-range shares 
   assert.deepEqual(rowFill(140, 2), [1, 1]);
   assert.deepEqual(rowFill(undefined, 2), [0, 0]);
 });
+
+test("stripSpeed: rounds before it picks the G form, so no 1000 or 100.0 in the strip", () => {
+  setSpeedUnit("MBps");
+  assert.equal(stripSpeed(999.6e6), "1.0G");
+  assert.equal(stripSpeed(99.96e6), "100");
+  assert.equal(stripSpeed(87.4e6), "87.4");
+});

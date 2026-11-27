@@ -17,7 +17,9 @@ function shortName(name) {
 // for the strip: 4.4, 87, and from 1000 on 1.2G. The first chip names the unit.
 function stripSpeed(bps) {
   const mb = uiLib.speedToUnit(bps);
-  return mb >= 1000 ? (mb / 1000).toFixed(1) + "G" : mb.toFixed(mb < 100 ? 1 : 0);
+  // Rounded first, so 999.6 shows as 1.0G and 99.96 as 100, not 1000 and 100.0.
+  const shown = mb < 100 ? +mb.toFixed(1) : Math.round(mb);
+  return shown >= 1000 ? (mb / 1000).toFixed(1) + "G" : shown.toFixed(shown < 100 ? 1 : 0);
 }
 
 // unitField is a speed limit as a field shows it: in the chosen unit, "" for none.
