@@ -241,6 +241,8 @@ func (p *imported) withKey(ifaceID, conf string) string {
 // starts it. A config is refused if it isn't a usable WireGuard one, or if
 // another interface's imported tunnel has its key.
 func (t *Tunnels) Import(ifaceID, conf string) error {
+	t.importMu.Lock()
+	defer t.importMu.Unlock()
 	if other := t.imported.withKey(ifaceID, conf); other != "" {
 		return fmt.Errorf("%s already uses this config. Each connection needs its own: the VPN server "+
 			"keeps one location per key, so two tunnels with one key take each other's traffic. "+

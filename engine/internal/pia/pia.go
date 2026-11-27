@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // PIA's own CA, which signs its WireGuard and port forwarding servers
@@ -76,7 +77,7 @@ func (a API) Token(ctx context.Context, c *http.Client, user, pass string) (stri
 		return "", err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	resp, err := c.Do(req)
+	resp, err := httpsOnly(c).Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -119,6 +120,40 @@ type Region struct {
 // WG are the region's WireGuard servers.
 func (r Region) WG() []Server { return r.Servers.WG }
 
+// maxRegions bounds a server list: PIA has about a hundred regions.
+const maxRegions = 1000
+
+// clean is a name from the server list as the settings page may show it: no
+// control characters, and not longer than a name needs to be.
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > 64 {
+		s = string(r[:64])
+	}
+	return s
+}
+
+// httpsOnly is c, but a reply may not send it from https to plain http: the
+// login and the server list are not for a line anyone can read.
+func httpsOnly(c *http.Client) *http.Client {
+	cc := *c
+	cc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+			return errors.New("refusing a redirect from https to " + req.URL.Scheme)
+		}
+		return nil
+	}
+	return &cc
+}
+
 // Regions reads the server list. Only its first line is JSON; a signature
 // follows, which PIA's own scripts don't check either.
 func (a API) Regions(ctx context.Context, c *http.Client) ([]Region, error) {
@@ -126,7 +161,7 @@ func (a API) Regions(ctx context.Context, c *http.Client) ([]Region, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.Do(req)
+	resp, err := httpsOnly(c).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -144,9 +179,13 @@ func (a API) Regions(ctx context.Context, c *http.Client) ([]Region, error) {
 	if err := json.Unmarshal(line, &list); err != nil {
 		return nil, fmt.Errorf("reading PIA's server list: %w", err)
 	}
+	if len(list.Regions) > maxRegions {
+		return nil, errors.New("PIA's server list is far longer than PIA's real one")
+	}
 	var out []Region
 	for _, r := range list.Regions {
 		if len(r.Servers.WG) > 0 {
+			r.ID, r.Name, r.Country = clean(r.ID), clean(r.Name), clean(r.Country)
 			out = append(out, r)
 		}
 	}
@@ -251,6 +290,9 @@ type Key struct {
 func (a API) client(dial Dial, ip string, srvName string) *http.Client {
 	return &http.Client{
 		Timeout: 15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { // PIA's servers answer in place
+			return http.ErrUseLastResponse
+		},
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				_, port, _ := net.SplitHostPort(addr)
@@ -271,6 +313,14 @@ func (a API) AddKey(ctx context.Context, dial Dial, srv Server, token, pub strin
 	}
 	if k.ServerKey == "" || k.PeerIP == "" || k.ServerPort < 1 || k.ServerPort > 65535 {
 		return Key{}, errors.New("PIA's server sent an incomplete key reply")
+	}
+	// These go into a .conf as text: only an address or a key may.
+	bad := net.ParseIP(k.PeerIP) == nil || len(k.ServerKey) != 44 || strings.ContainsAny(k.ServerKey, "\r\n \t")
+	for _, d := range k.DNS {
+		bad = bad || net.ParseIP(d) == nil
+	}
+	if bad {
+		return Key{}, errors.New("PIA's server sent a key reply that is not an address and a key")
 	}
 	return k, nil
 }

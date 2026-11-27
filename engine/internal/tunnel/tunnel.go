@@ -56,10 +56,20 @@ var amneziaKeys = map[string]bool{
 var ErrNoDNS = errors.New("the config has no DNS server: add a DNS = line with an IPv4 resolver " +
 	"(your VPN provider's, or a public one). IPv6 DNS servers aren't used")
 
+// maxConf and maxAllowedIPs bound what a config may hold: a real one is under
+// 2 KiB with a handful of prefixes, and more would only cost memory.
+const (
+	maxConf       = 64 << 10
+	maxAllowedIPs = 1024
+)
+
 // ParseConf reads a WireGuard .conf file. IPv6 addresses are left out. A config
 // that is complete but for an IPv4 DNS server comes back with ErrNoDNS, so one
 // saved before that was required can still be shown.
 func ParseConf(text string) (Config, error) {
+	if len(text) > maxConf {
+		return Config{}, fmt.Errorf("the config is over %d KiB: not a WireGuard config", maxConf>>10)
+	}
 	cfg := Config{MTU: 1420}
 	var section string
 	var haveKey, havePeer, haveAddr bool
@@ -128,6 +138,9 @@ func ParseConf(text string) (Config, error) {
 		case "peer.presharedkey":
 			var psk [32]byte
 			psk, err = parseKey(v)
+			if err == nil && psk == [32]byte{} {
+				err = errors.New("an all-zero key is no key: WireGuard would run without one") // it reads zero as none
+			}
 			cfg.PresharedKey = &psk
 		case "peer.endpoint":
 			if _, _, err = net.SplitHostPort(v); err == nil {
@@ -144,6 +157,9 @@ func ParseConf(text string) (Config, error) {
 					p = netip.PrefixFrom(addr, addr.BitLen())
 				}
 				if p.Addr().Is4() {
+					if len(cfg.AllowedIPs) >= maxAllowedIPs {
+						return Config{}, fmt.Errorf("more than %d allowed IPs", maxAllowedIPs)
+					}
 					cfg.AllowedIPs = append(cfg.AllowedIPs, p)
 				}
 			}
@@ -155,6 +171,9 @@ func ParseConf(text string) (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("%s: %w", k, err)
 		}
+	}
+	if err := sc.Err(); err != nil { // a line over the scanner's limit
+		return Config{}, fmt.Errorf("reading the config: %w", err)
 	}
 	switch {
 	case !haveKey:

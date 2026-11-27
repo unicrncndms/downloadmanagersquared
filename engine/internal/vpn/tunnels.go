@@ -67,6 +67,8 @@ type Tunnels struct {
 	cancel context.CancelFunc
 	jobs   sync.WaitGroup
 
+	importMu sync.Mutex // one Import at a time: its key check and its save must not interleave
+
 	// The providers. Their state is under mu.
 	imported *imported
 	pia      *piaProvider

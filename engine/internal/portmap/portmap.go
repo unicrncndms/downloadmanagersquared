@@ -66,6 +66,9 @@ func mapNATPMP(ctx context.Context, gw Gateway, port int, lifetime time.Duration
 			return 0, fmt.Errorf("router mapped external port %d instead", m.Public)
 		}
 		granted = min(granted, m.Lifetime)
+		if m.Lifetime <= 0 { // a lifetime of 0 answers a delete, not a mapping
+			return 0, errors.New("router granted no lifetime")
+		}
 	}
 	return granted, nil
 }
@@ -139,6 +142,12 @@ func pmpExchange(ctx context.Context, gw Gateway, req []byte) ([]byte, error) {
 	return pmpRequest(ctx, pc, &net.UDPAddr{IP: gw.IP, Port: gw.pmpPort}, req)
 }
 
+func sameUDPAddr(a, b net.Addr) bool {
+	x, ok1 := a.(*net.UDPAddr)
+	y, ok2 := b.(*net.UDPAddr)
+	return ok1 && ok2 && x.IP.Equal(y.IP) && x.Port == y.Port
+}
+
 func pmpRequest(ctx context.Context, pc net.PacketConn, to net.Addr, req []byte) ([]byte, error) {
 	want := 16 // a mapping's answer; an address answer is 12
 	if req[1] == 0 {
@@ -155,9 +164,12 @@ func pmpRequest(ctx context.Context, pc net.PacketConn, to net.Addr, req []byte)
 		}
 		pc.SetReadDeadline(time.Now().Add(wait))
 		for {
-			n, _, err := pc.ReadFrom(buf)
+			n, from, err := pc.ReadFrom(buf)
 			if err != nil {
 				break // timed out, or the router refused the packet: try again
+			}
+			if !sameUDPAddr(from, to) { // another host on the network, answering for the router
+				continue
 			}
 			if n < want || buf[0] != 0 || buf[1] != 128+req[1] {
 				continue
@@ -229,13 +241,21 @@ func discover(ctx context.Context, gw Gateway) (string, error) {
 	}
 }
 
+// inPlace is c, but it doesn't follow a redirect: a router answers where it
+// is asked, and a redirect would take the request to a host the router chose.
+func inPlace(c *http.Client) *http.Client {
+	cc := *c
+	cc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &cc
+}
+
 // controlURL reads the router's description for its WAN connection service.
 func controlURL(ctx context.Context, gw Gateway, loc string) (ctl, service string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, loc, nil)
 	if err != nil {
 		return "", "", err
 	}
-	resp, err := gw.HTTP.Do(req)
+	resp, err := inPlace(gw.HTTP).Do(req)
 	if err != nil {
 		return "", "", err
 	}
@@ -270,7 +290,11 @@ func controlURL(ctx context.Context, gw Gateway, loc string) (ctl, service strin
 					if err != nil {
 						return "", "", err
 					}
-					return base.ResolveReference(rel).String(), typ, nil
+					ctl := base.ResolveReference(rel)
+					if ctl.Host != base.Host || ctl.Scheme != base.Scheme { // the router's own address only
+						return "", "", fmt.Errorf("the UPnP router's control URL %q is not on the router", path)
+					}
+					return ctl.String(), typ, nil
 				}
 			}
 		}
@@ -305,7 +329,7 @@ func addPortMappingFor(ctx context.Context, gw Gateway, ctl, service, proto stri
 	}
 	req.Header.Set("Content-Type", `text/xml; charset="utf-8"`)
 	req.Header.Set("SOAPAction", `"`+service+`#AddPortMapping"`)
-	resp, err := gw.HTTP.Do(req)
+	resp, err := inPlace(gw.HTTP).Do(req)
 	if err != nil {
 		return err
 	}
