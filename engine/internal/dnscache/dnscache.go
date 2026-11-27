@@ -6,6 +6,7 @@ package dnscache
 import (
 	"context"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -34,6 +35,7 @@ type entry struct {
 // connections that ask together. Each answer starts at the next address, so
 // connections spread over a host's addresses. Failures are not kept.
 func (c *Cache) Lookup(ctx context.Context, key string, look func(context.Context) ([]net.IP, error)) ([]net.IP, error) {
+	key = strings.TrimSuffix(strings.ToLower(key), ".") // "Files.Example." is "files.example"
 	for {
 		c.mu.Lock()
 		if c.hits == nil {
@@ -41,9 +43,12 @@ func (c *Cache) Lookup(ctx context.Context, key string, look func(context.Contex
 		}
 		e := c.hits[key]
 		switch {
-		case e == nil || (e.done == nil && c.now().Sub(e.at) > TTL):
+		case e == nil || (e.done == nil && c.expired(e)):
 			if len(c.hits) >= c.sweepAt {
 				c.sweep()
+			}
+			if len(c.hits) >= maxEntries { // a flood of names, all fresh: start again
+				c.dropDone()
 			}
 			e = &entry{done: make(chan struct{})}
 			c.hits[key] = e
@@ -80,13 +85,31 @@ func (c *Cache) Lookup(ctx context.Context, key string, look func(context.Contex
 // sweep drops the expired answers, so hosts never looked up again do not stay
 // in memory. The next sweep comes once the map has doubled again.
 func (c *Cache) sweep() {
-	now := c.now()
 	for k, e := range c.hits {
-		if e.done == nil && now.Sub(e.at) > TTL {
+		if e.done == nil && c.expired(e) {
 			delete(c.hits, k)
 		}
 	}
 	c.sweepAt = max(256, 2*len(c.hits))
+}
+
+// maxEntries bounds the cache however many names are asked within the TTL.
+const maxEntries = 4096
+
+func (c *Cache) dropDone() {
+	for k, e := range c.hits {
+		if e.done == nil {
+			delete(c.hits, k)
+		}
+	}
+	c.sweepAt = 256
+}
+
+// expired: older than the TTL, or from the future (the clock was set back,
+// which would otherwise keep an answer until the clock catches up).
+func (c *Cache) expired(e *entry) bool {
+	d := c.now().Sub(e.at)
+	return d > TTL || d < 0
 }
 
 // answer is a copy of e's addresses, rotated by one more than the last answer.

@@ -154,13 +154,23 @@ func (s *Server) untrack(conns ...net.Conn) {
 	}
 }
 
+// maxConns is how many connections a server handles at once: a page load
+// opens dozens, so this is far above use, and a flood costs a closed socket.
+const maxConns = 1024
+
 func (s *Server) serve() {
+	slots := make(chan struct{}, maxConns)
 	for {
 		c, err := s.ln.Accept()
 		if err != nil {
 			return
 		}
-		go s.handle(c)
+		select {
+		case slots <- struct{}{}:
+			go func() { defer func() { <-slots }(); s.handle(c) }()
+		default:
+			c.Close()
+		}
 	}
 }
 

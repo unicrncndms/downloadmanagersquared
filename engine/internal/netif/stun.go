@@ -67,7 +67,11 @@ func parseStunResponse(b []byte, txid [12]byte) (net.IP, error) {
 			}
 			mapped = ip
 		}
-		a = a[4+(l+3)&^3:] // attributes are padded to 4 bytes
+		step := 4 + (l+3)&^3 // attributes are padded to 4 bytes
+		if step > len(a) {   // the last one may come unpadded
+			break
+		}
+		a = a[step:]
 	}
 	if mapped != nil {
 		return mapped, nil
