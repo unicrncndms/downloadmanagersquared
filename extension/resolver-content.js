@@ -30,7 +30,8 @@
   let pendingSince = 0;
 
   const norm = (s) => (s || "").replace(/\s+/g, " ").trim().slice(0, 80);
-  const textOf = (el) => norm(el.innerText || el.value || el.getAttribute("aria-label") || el.title || "");
+  // A value is a button's label only; a text or password field's value is what the user typed and is never recorded.
+  const textOf = (el) => norm(el.innerText || (/^(submit|button|image|reset)$/.test(el.type) ? el.value : "") || el.getAttribute("aria-label") || el.title || "");
 
   function visible(el) {
     if (!el || !el.isConnected) return false;
