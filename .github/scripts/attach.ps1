@@ -8,8 +8,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = $env:GITHUB_REPOSITORY
 $version = $Tag.TrimStart('v')
-$dir = Join-Path ([IO.Path]::GetTempPath()) "dms-attach-$version"
+# A folder of this run's own: a *.zip left by an earlier run would be listed in the notes.
+$dir = Join-Path ([IO.Path]::GetTempPath()) "dms-attach-$version-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $dir | Out-Null
+& (Join-Path $PSScriptRoot 'xpi-check.ps1') -Xpi $Xpi -Version $version
 
 $asset = Join-Path $dir 'downloadmanagersquared.xpi'
 Copy-Item $Xpi $asset -Force
@@ -22,7 +24,7 @@ if ($LASTEXITCODE) { throw 'uploading the extension failed' }
 gh release download $Tag --pattern '*.zip' --dir $dir --clobber --repo $repo
 if ($LASTEXITCODE) { throw 'downloading the zips failed' }
 $notes = Join-Path $dir 'notes.md'
-$zips = @(Get-ChildItem (Join-Path $dir '*.zip') | ForEach-Object FullName)
+$zips = @(Get-ChildItem (Join-Path $dir '*.zip') | Where-Object { $_.Name -like 'downloadmanagersquared-*.zip' } | ForEach-Object FullName)
 $text = & (Join-Path $PSScriptRoot 'release-notes.ps1') -Tag $Tag -Files ($zips + $asset)
 [IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))
 # Two calls: GitHub refuses --latest on a release that is still a draft (HTTP 422),
@@ -31,4 +33,5 @@ gh release edit $Tag --notes-file $notes --draft=false --prerelease=false --repo
 if ($LASTEXITCODE) { throw 'publishing the release failed' }
 gh release edit $Tag --latest --repo $repo
 if ($LASTEXITCODE) { throw 'marking the release latest failed' }
+Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Attached the AMO-signed extension to $Tag and published it"

@@ -14,6 +14,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $last = '0.12.0'
+if ($Tag -notmatch '^v\d+\.\d+\.\d+$') { throw "'$Tag' is not a release tag (vX.Y.Z)" }
 $version = $Tag.TrimStart('v')
 New-Item -ItemType Directory -Force $Dir | Out-Null
 $json = Join-Path $Dir 'updates.json'
@@ -38,4 +39,15 @@ if ($Xpi) {
     # No previous updates.json (or no release) is not an error: nothing to carry.
     & { $ErrorActionPreference = 'Continue'; gh release download --pattern updates.json --dir $Dir --clobber --repo $env:GITHUB_REPOSITORY 2>$null }
     $global:LASTEXITCODE = 0
+    # What came from the previous release is copied into the new one: only if it is what it should be.
+    if (Test-Path $json) {
+        try {
+            $u = (Get-Content -Raw $json | ConvertFrom-Json).addons.'downloadmanagersquared@dms'.updates
+            if (-not $u) { throw 'no updates for downloadmanagersquared@dms' }
+            foreach ($x in $u) {
+                $l = [uri]$x.update_link
+                if ($l.Scheme -ne 'https' -or $l.Host -ne 'github.com' -or -not $l.AbsolutePath.StartsWith("/$env:GITHUB_REPOSITORY/releases/download/")) { throw "update_link $($x.update_link) is not a release file of $env:GITHUB_REPOSITORY" }
+            }
+        } catch { Remove-Item $json; throw "the previous updates.json is not carried: $_" }
+    }
 }

@@ -30,3 +30,4 @@ $text = ($report -join "`n") +
 [IO.File]::WriteAllText($out, $text, (New-Object Text.UTF8Encoding $false))
 $mpl = ($report | Select-String '^License: MPL-2.0').Count
 Write-Host "Wrote $out ($mpl MPL-2.0 modules)"
+if (-not $mpl) { throw 'the report lists no MPL-2.0 module, though some are linked: the template or the report changed, so the notices may be incomplete' }

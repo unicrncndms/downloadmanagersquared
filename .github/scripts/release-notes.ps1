@@ -7,6 +7,7 @@ param(
     [string[]]$Files = @()
 )
 $ErrorActionPreference = 'Stop'
+if ($Tag -notmatch '^v\d+\.\d+\.\d+$') { throw "'$Tag' is not a release tag (vX.Y.Z)" }
 
 $curated = Join-Path $PSScriptRoot "..\..\docs\releases\$Tag.md"
 if (-not (Test-Path $curated)) {
