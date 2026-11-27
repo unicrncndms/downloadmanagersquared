@@ -498,7 +498,7 @@ var methods = map[string]handler{
 	// Settings' "Keep all connected": Windows asks for administrator rights.
 	"keepAllConnections": bare(func(e *Engine) (any, error) {
 		if !keepAllBusy.CompareAndSwap(false, true) {
-			return nil, errors.New("Windows is already asking for administrator rights")
+			return nil, errors.New("another administrator prompt is already open")
 		}
 		defer keepAllBusy.Store(false)
 		if err := keepAllConnections(); err != nil {

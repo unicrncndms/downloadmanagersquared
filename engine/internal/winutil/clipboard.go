@@ -3,6 +3,7 @@ package winutil
 import (
 	"slices"
 	"strings"
+	"unicode"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -52,6 +53,9 @@ func Links(text string) []string {
 	var out []string
 	for _, w := range strings.Fields(text) {
 		l := strings.ToLower(w)
+		if strings.ContainsFunc(w, unicode.IsControl) { // a NUL or escape next to a word: not a link someone copied on purpose
+			continue
+		}
 		if strings.HasPrefix(l, "magnet:?") || strings.HasPrefix(l, "http://") && len(l) > 7 || strings.HasPrefix(l, "https://") && len(l) > 8 || slices.ContainsFunc([]string{"ftp://", "ftps://", "sftp://"}, func(p string) bool { return strings.HasPrefix(l, p) && len(l) > len(p) }) {
 			out = append(out, w)
 		}
