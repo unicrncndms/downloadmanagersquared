@@ -24,6 +24,7 @@ import (
 )
 
 func main() {
+	winutil.RestrictDllSearch()
 	// Started by hand (stdin is a console, not the browser's pipe): explain instead of relaying.
 	var mode uint32
 	if windows.GetConsoleMode(windows.Handle(os.Stdin.Fd()), &mode) == nil {

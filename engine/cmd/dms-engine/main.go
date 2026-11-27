@@ -34,6 +34,7 @@ const (
 )
 
 func main() {
+	winutil.RestrictDllSearch()
 	self, err := os.Executable()
 	if err != nil {
 		fail(err)
