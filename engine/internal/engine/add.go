@@ -15,7 +15,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"downloadmanagersquared/engine/internal/download"
@@ -104,6 +106,28 @@ var protectedFolders = func() []string {
 	return out
 }
 
+// ownDirs are the data folders of the engines opened: settings, state and
+// the browser profiles (webview\, resolver-profile\) live in them, so a
+// download must not go there either.
+var (
+	ownMu   sync.Mutex
+	ownDirs []string
+)
+
+func addOwnDir(dir string) {
+	ownMu.Lock()
+	defer ownMu.Unlock()
+	ownDirs = append(ownDirs, dir)
+}
+
+func removeOwnDir(dir string) {
+	ownMu.Lock()
+	defer ownMu.Unlock()
+	if i := slices.Index(ownDirs, dir); i >= 0 {
+		ownDirs = slices.Delete(ownDirs, i, i+1)
+	}
+}
+
 // resolved is p with links and junctions followed as far as it exists and the
 // rest appended as it is, so a link cannot hide where a folder really is.
 func resolved(p string) string {
@@ -138,6 +162,17 @@ func refuseDir(dir string) error {
 			q = strings.TrimSuffix(strings.ToLower(filepath.Clean(q)), `\`)
 			if d == q || strings.HasPrefix(d, q+`\`) {
 				return errors.New("downloads cannot go into the Startup, Start Menu, program or Windows folders: choose another folder")
+			}
+		}
+	}
+	ownMu.Lock()
+	own := slices.Clone(ownDirs)
+	ownMu.Unlock()
+	for _, p := range own {
+		for _, q := range []string{p, resolved(p)} {
+			q = strings.TrimSuffix(strings.ToLower(filepath.Clean(q)), `\`)
+			if d == q || strings.HasPrefix(d, q+`\`) {
+				return errors.New("downloads cannot go into DMS²'s own data folder: choose another folder")
 			}
 		}
 	}

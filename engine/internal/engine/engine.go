@@ -200,6 +200,7 @@ func (h inProcess) Connected(c *ipc.Conn) {
 
 // open loads the engine kept in dir, with no interfaces yet. ln may be nil.
 func open(dir string, ln net.Listener) (*Engine, error) {
+	addOwnDir(dir)
 	os.MkdirAll(filepath.Join(dir, "downloads"), 0o755)
 	os.MkdirAll(filepath.Join(dir, "torrents"), 0o755)
 	atomicfile.RemoveStale(dir)
@@ -431,6 +432,7 @@ func (e *Engine) QuitByUser() {
 // pipe to be free finds the state on disk.
 func (e *Engine) Shutdown() {
 	e.quitOnce.Do(func() {
+		defer removeOwnDir(e.dir)
 		close(e.quit)
 		e.stop()
 		if e.running.Load() {

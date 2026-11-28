@@ -60,14 +60,17 @@ func TestFoldersWhereFilesRunAreRefusedByEveryRPC(t *testing.T) {
 	}
 }
 
-// The folders the engine and the browsers keep their own files in are not on the list (pinned): C:\, the data folder, a browser profile.
+// The engine's own data folder (settings, state) and the browser profiles in it (webview, resolver-profile)
+// are refused as download folders; a drive root is still allowed.
 func TestDataFolderAndDriveRootAreNotRefused(t *testing.T) {
 	e := openTemp(t)
 	if _, err := cleanDir(`C:\`); err != nil {
-		t.Skip("bug: a download folder of C:\\ is refused now: pin changed")
+		t.Errorf("a download folder of C:\\ is refused: %v", err)
 	}
-	if cleanDir2, err := cleanDir(e.dir); err == nil && cleanDir2 != "" {
-		t.Skip("bug: downloads may go into the engine's own data folder (settings.json, state), see st-03-data-and-profile-folders.md")
+	for _, d := range []string{e.dir, filepath.Join(e.dir, "webview"), filepath.Join(e.dir, "resolver-profile"), filepath.Join(e.dir, "downloads")} {
+		if _, err := cleanDir(d); err == nil {
+			t.Errorf("cleanDir(%s) passed", d)
+		}
 	}
 }
 
