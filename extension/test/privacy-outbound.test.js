@@ -40,9 +40,7 @@ test("the STUN check is started only by a click, from the popup and the settings
   assert.match(settings, /\$\("checkLines"\)\.onclick\s*=[^]{0,400}call\("checkLines"/);
 });
 
-// SECURITY.md and PRIVACY.md are rewritten when threat-model decisions 7, 8 and 11 land (same-user
-// programs, a compromised renderer, release signing). Until then the text lacks them, so this stays skipped.
-test.skip("SECURITY.md and PRIVACY.md name the decisions that landed (signing, libraries scope, govulncheck)", () => {
+test("SECURITY.md and PRIVACY.md name the decisions that landed (signing, libraries scope, govulncheck)", () => {
   const text = fs.readFileSync(path.join(root, "SECURITY.md"), "utf8") + fs.readFileSync(path.join(root, "PRIVACY.md"), "utf8");
   for (const word of [/govulncheck/i, /signed|signature/i, /librar/i]) assert.match(text, word);
 });
