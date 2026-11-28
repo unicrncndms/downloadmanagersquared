@@ -18,7 +18,7 @@ Fixing each `log.Printf` doesn't hold: most of this comes from error strings the
   - *Increased*: Standard, and the hosts and every remaining name with a file type or a host's ending (`x.rar`, `x.com`).
 - **Standard keeps the sites.** Most problems are one site's (it refuses ranges, it throttles, its links expire), and they can't be found without its name. Someone who wants to post a log in public picks *Increased*.
 - **DMS²'s own code stays readable at every level**: its pages' addresses (`https://dms.invalid/ui/card.js:120` in a script error) and Go source files (`set.go:412` in a crash). They say nothing about the user, and without them a page error or a crash can't be found.
-- **Copy diagnostics follows the same level**: its report goes through `Scrub` and the file's name keeps only its type. At *Off* it keeps what it always left out (passwords, query strings, cookies).
+- **Copy diagnostics follows the same level**: its report goes through `Scrub` and the file's name keeps only its type. At *Off* it keeps only what it always left out and no more: a URL is written as its scheme and host (`https://files.example/…`), without password, path, query string or fragment, and cookies and secret-looking values go.
 - **The level is an atomic** (`logprivacy.Set`/`Get`), not read from the engine's settings: the writer can run while the engine holds its lock.
 
 ## Consequences

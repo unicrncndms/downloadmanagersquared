@@ -137,8 +137,9 @@ func (e *Engine) logLinesAbout(id string) []string {
 	return out
 }
 
-// redactURL keeps what tells where a URL goes and drops what may be a secret:
-// the password, the query string and the fragment.
+// redactURL keeps the scheme, the user name and the host and drops the rest,
+// which may be a secret: the password, the path (a token can sit in it), the
+// query string and the fragment.
 func redactURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
@@ -149,11 +150,11 @@ func redactURL(raw string) string {
 	if u.User != nil {
 		u.User = url.User(u.User.Username())
 	}
-	q := u.RawQuery != ""
-	u.RawQuery, u.Fragment, u.RawFragment = "", "", ""
+	more := u.EscapedPath() != "" && u.EscapedPath() != "/" || u.RawQuery != ""
+	u.Path, u.RawPath, u.RawQuery, u.Fragment, u.RawFragment = "", "", "", "", ""
 	s := u.String()
-	if q {
-		s += "?…"
+	if more {
+		s += "/…"
 	}
 	return s
 }
