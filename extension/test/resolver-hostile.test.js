@@ -266,9 +266,12 @@ test("X-RESOLVER-POPUP: siteOf keeps different hosts of one family apart and an 
   assert.equal(C.siteOf(""), "");
 });
 
-test.skip("bug: siteOf takes the last two labels, so evil.co.uk and good.co.uk, or x.github.io and y.github.io, are one site; see followups st-16-siteof-public-suffix.md", () => {
+test("X-RESOLVER-POPUP: siteOf splits sites under a public suffix (co.uk, github.io), keeps a site's own subdomains together", () => {
   assert.notEqual(C.siteOf("https://evil.co.uk/"), C.siteOf("https://good.co.uk/"));
   assert.notEqual(C.siteOf("https://x.github.io/"), C.siteOf("https://y.github.io/"));
+  assert.equal(C.siteOf("https://www.good.co.uk/"), C.siteOf("https://cdn.good.co.uk/"));
+  assert.notEqual(C.siteOf("https://a.s3.amazonaws.com/"), C.siteOf("https://b.s3.amazonaws.com/"));
+  assert.equal(C.siteOf("https://co.uk/"), "co.uk");
 });
 
 test("X-RESOLVER-POPUP: a tab another site opens in the job's window is closed after the grace; the same site's is kept", async () => {
