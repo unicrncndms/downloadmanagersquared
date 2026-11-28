@@ -62,7 +62,7 @@ Check "old engine reports $From" { (Call version @{}) -like "*$($From.TrimStart(
 $ids = @{}
 Check 'seed: running' { $ids.run = (Call add @{ url = $BigUrl }).id; $ids.run }
 Check 'seed: paused' { $ids.pause = (Call add @{ url = $BigUrl; filename = 'paused.dat' }).id; Call pause @{ id = $ids.pause } | Out-Null; $true }
-Check 'seed: done' { $ids.done = (Call add @{ url = 'https://proof.ovh.net/files/1Mb.dat' }).id; Start-Sleep 20; [bool](@((Call getState @{}).downloads) | Where-Object { $_.id -eq $ids.done -and $_.status -eq 'done' }) }
+Check 'seed: completed' { $ids.done = (Call add @{ url = 'https://proof.ovh.net/files/1Mb.dat' }).id; Start-Sleep 20; [bool](@((Call getState @{}).downloads) | Where-Object { $_.id -eq $ids.done -and $_.status -eq 'completed' }) }
 Check 'seed: failed' { $ids.fail = (Call add @{ url = 'https://example.invalid/none.bin' }).id; Start-Sleep 15; $true }
 Check 'seed: Download as folder half done' { $ids.folder = (Call add @{ url = $BigUrl; filename = 'folder.zip'; folder = $true }).id; $true }
 if ($Magnet) { Check 'seed: torrent' { $ids.tor = (Call add @{ url = $Magnet }).id; $true } }
@@ -89,8 +89,8 @@ foreach ($way in $ways) {
     Check "[$way] tunnels unchanged" { Test-Kept $before.Tunnels $after.Tunnels }
     Check "[$way] recipes unchanged" { $after.Recipes -eq $before.Recipes }
     Check "[$way] every download is still there" { foreach ($j in $before.Jobs) { if (-not ($after.Jobs | Where-Object Id -eq $j.Id)) { throw "lost $($j.Name)" } } }
-    Check "[$way] done and failed stay as they were" { foreach ($j in $before.Jobs | Where-Object { $_.Status -in 'done', 'failed' }) { if (($after.Jobs | Where-Object Id -eq $j.Id).Status -ne $j.Status) { throw "$($j.Name) changed" } } }
-    Check "[$way] the others resume or stay as they were" { foreach ($j in $before.Jobs | Where-Object { $_.Status -notin 'done', 'failed' }) { $a = $after.Jobs | Where-Object Id -eq $j.Id; if ($a.Done -lt $j.Done) { throw "$($j.Name) went back from $($j.Done) to $($a.Done)" } } }
+    Check "[$way] done and failed stay as they were" { foreach ($j in $before.Jobs | Where-Object { $_.Status -in 'completed', 'failed' }) { if (($after.Jobs | Where-Object Id -eq $j.Id).Status -ne $j.Status) { throw "$($j.Name) changed" } } }
+    Check "[$way] the others resume or stay as they were" { foreach ($j in $before.Jobs | Where-Object { $_.Status -notin 'completed', 'failed' }) { $a = $after.Jobs | Where-Object Id -eq $j.Id; if ($a.Done -lt $j.Done) { throw "$($j.Name) went back from $($j.Done) to $($a.Done)" } } }
     if ($RecipeJson) { Check "[$way] the learned site replays" { $r = Get-Content -Raw $RecipeJson | ConvertFrom-Json; $null = Call add @{ url = $r.testUrl }; $true } }
     if ($way -ne $ways[-1]) { Stop-Engine; Install-Zip $oldZip }
 }
