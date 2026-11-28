@@ -651,6 +651,19 @@ var (
 	recycleFile = winutil.Recycle
 )
 
+// programExts are the types Windows runs when they are opened.
+var programExts = map[string]bool{".exe": true, ".msi": true, ".bat": true, ".cmd": true, ".ps1": true, ".vbs": true, ".js": true,
+	".hta": true, ".scr": true, ".lnk": true, ".url": true, ".com": true, ".pif": true, ".jar": true, ".wsf": true, ".cpl": true}
+
+// runsAsProgram says whether opening path would run it.
+func runsAsProgram(path string) bool { return programExts[strings.ToLower(filepath.Ext(path))] }
+
+// confirmRun asks before a program is opened; tests set it. OK is "Run" (a message box cannot rename it).
+var confirmRun = func(name string) bool {
+	return winutil.Dialog(winutil.AppName, name+" is a program. Run it?\n\nOK runs it, Cancel does not.",
+		windows.MB_OKCANCEL|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2) == winutil.IDOK
+}
+
 // markTorrent writes the Mark of the Web on every file under path, the
 // torrent's file or folder. No URL: a torrent's files come from peers.
 func markTorrent(id, path string) {

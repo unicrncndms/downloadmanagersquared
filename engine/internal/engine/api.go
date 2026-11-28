@@ -290,6 +290,9 @@ var methods = map[string]handler{
 		if !j.Summary().Actions.Open {
 			return nil, errors.New("only a finished download can be opened")
 		}
+		if runsAsProgram(j.Path()) && !confirmRun(filepath.Base(j.Path())) {
+			return nil, nil
+		}
 		return nil, openFile(j.Path())
 	}),
 	"deleteFile": jobCall(func(e *Engine, j queue.Entry, p idParams) (any, error) {
