@@ -207,3 +207,13 @@ func TestATorrentLargerThanTheFreeSpaceIsRefused(t *testing.T) {
 		t.Errorf("a 512 MiB torrent on 1 GiB free: %q", msg)
 	}
 }
+
+// A torrent from a private window has no state file: Saved gives the queue no kind.
+func TestAPrivateTorrentIsNotSaved(t *testing.T) {
+	if kind, _ := (&Torrent{st: State{ID: "t", Private: true}}).Saved(); kind != "" {
+		t.Fatalf("private torrent saved as %q", kind)
+	}
+	if kind, _ := (&Torrent{st: State{ID: "t"}}).Saved(); kind != "torrents" {
+		t.Fatalf("torrent saved as %q", kind)
+	}
+}

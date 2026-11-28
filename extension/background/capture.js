@@ -224,7 +224,8 @@ const Capture = {
     const saved = await state();
     if (saved.state !== "complete") return;
     try {
-      await Engine.call("add", { filePath: saved.filename, userAgent: navigator.userAgent, cookieStore: item.cookieStoreId || "" });
+      const priv = !!(item.incognito || item.cookieStoreId === "firefox-private" || item.cookieStoreId === "1");
+      await Engine.call("add", { filePath: saved.filename, userAgent: navigator.userAgent, cookieStore: item.cookieStoreId || "", ...(priv && { private: true }) });
       if (torrent) this.torrentAdded();
     } catch (e) {
       notify("DMS² couldn't take this file", `${e.message}. Firefox saved it as ${saved.filename}.`);

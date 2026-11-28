@@ -40,6 +40,7 @@ type State struct {
 	ID       string          `json:"id"`
 	Magnet   download.Secret `json:"magnet"`         // sealed: its trackers can carry a private tracker's passkey
 	Info     []byte          `json:"info,omitempty"` // bencoded info dict, once known
+	Private  bool            `json:"-"`              // from a private browser window: never saved, gone after a restart
 	Dir      string          `json:"dir"`
 	Choose   bool            `json:"choose,omitempty"` // the user picks files and folder before it downloads
 	AskVPN   bool            `json:"askVpn,omitempty"` // the user picks VPN or not before it joins the swarm
@@ -1047,7 +1048,13 @@ func (t *Torrent) SourceURL() string {
 func (t *Torrent) Added() time.Time { return t.st.Added } // fixed when added: no lock needed
 
 // Saved is the torrent's kind and the state that resumes it after a restart.
-func (t *Torrent) Saved() (string, any) { return "torrents", t.State() }
+func (t *Torrent) Saved() (string, any) {
+	st := t.State()
+	if st.Private {
+		return "", st // no state file: the queue saves nothing for it
+	}
+	return "torrents", st
+}
 
 // VPN is the torrent's VPN mode.
 func (t *Torrent) VPN() paths.Mode { return t.st.VPN } // fixed for this Torrent: no lock needed
