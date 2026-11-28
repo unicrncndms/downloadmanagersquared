@@ -20,9 +20,13 @@ import (
 // loadDownloads restores both kinds, in the order they were added. Unreadable
 // state files are set aside, with one balloon for all of them.
 func (e *Engine) loadDownloads() {
+	if id := setAsideCrashed(e.dir); id != "" {
+		notify("A download was set aside", "The engine stopped while restoring it. Its state is kept as "+id+".json.broken; the rest are restored.", nil)
+	}
 	var all []queue.Entry
 	states, broken := readStates[download.State](filepath.Join(e.dir, "downloads"))
 	for _, st := range states {
+		markLoading(e.dir, "downloads", st.ID)
 		if st.Status == download.StatusRunning || st.Status == download.StatusVerifying {
 			st.Status = download.StatusQueued
 		}
@@ -42,6 +46,7 @@ func (e *Engine) loadDownloads() {
 			st.Status = download.StatusQueued
 		}
 		st.VPN = paths.ParseMode(string(st.VPN), paths.Off)
+		markLoading(e.dir, "torrents", st.ID)
 		t, err := e.session(st.VPN).Add(st)
 		if err != nil {
 			log.Printf("skipping torrent %s: %v", st.ID, err)
@@ -49,6 +54,7 @@ func (e *Engine) loadDownloads() {
 		}
 		all = append(all, t)
 	}
+	os.Remove(filepath.Join(e.dir, loadingFile)) // all loaded: a later crash is not a state's fault
 	e.queue = queue.New(e.dir, all)
 	for _, st := range tstates {
 		if st.HasPlainMagnet() {
@@ -60,6 +66,36 @@ func (e *Engine) loadDownloads() {
 			e.queue.MarkDirty(st.ID) // saved encrypted at the next tick, not left readable
 		}
 	}
+}
+
+// loadingFile names the saved state being loaded ("downloads/<id>"). One left at
+// start means that state stopped the engine while loading.
+const loadingFile = "loading"
+
+func markLoading(dir, kind, id string) {
+	os.WriteFile(filepath.Join(dir, loadingFile), []byte(kind+"/"+id), 0o600)
+}
+
+// setAsideCrashed moves the state named by a leftover loading file to
+// <id>.json.broken, so it can't crash every start. It returns that id, or "".
+func setAsideCrashed(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, loadingFile))
+	if err != nil {
+		return ""
+	}
+	os.Remove(filepath.Join(dir, loadingFile))
+	kind, id, _ := strings.Cut(string(b), "/")
+	if kind != "downloads" && kind != "torrents" || !plainID.MatchString(id) {
+		return ""
+	}
+	f := filepath.Join(dir, kind, id+".json")
+	st, err := readCapped(f, maxStateFile)
+	if err != nil {
+		return ""
+	}
+	log.Printf("state %s was loading when the engine stopped: set aside", f)
+	setAsideWithoutCookies(f, st)
+	return id
 }
 
 // readStates reads every saved state in dir that has an ID. The others are

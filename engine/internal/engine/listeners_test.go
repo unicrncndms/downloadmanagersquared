@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,5 +30,22 @@ func TestTheEngineListensOnNoWildcardAddress(t *testing.T) {
 // A state that crashes the engine on load would crash it again at every start. The marker
 // says the last start did not end cleanly; nothing sets the state aside on it yet.
 func TestACrashLoopIsBrokenAfterTheFirstCrash(t *testing.T) {
-	t.Skip("bug: no state is set aside after an unclean stop, so a state that panics on load or resume loops; needs a decision, see st-30-crash-loop-state.md")
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "downloads"), 0o755)
+	bad := filepath.Join(dir, "downloads", "d1.json")
+	os.WriteFile(bad, []byte(`{"id":"d1"}`), 0o600)
+	markLoading(dir, "downloads", "d1") // as a crash during its load leaves it
+	if id := setAsideCrashed(dir); id != "d1" {
+		t.Fatalf("set aside %q", id)
+	}
+	if _, err := os.Stat(bad + ".broken"); err != nil {
+		t.Fatalf("not set aside: %v", err)
+	}
+	if id := setAsideCrashed(dir); id != "" {
+		t.Fatalf("told twice: %q", id)
+	}
+	markLoading(dir, "downloads", "../x")
+	if id := setAsideCrashed(dir); id != "" {
+		t.Fatalf("a path in the marker was used: %q", id)
+	}
 }
