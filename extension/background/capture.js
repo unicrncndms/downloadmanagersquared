@@ -329,8 +329,9 @@ const Capture = {
     if (pageUrl === undefined) pageUrl = this.landingPage(pages);
     referer = refererFor(referer, pages[pages.length - 1] || pageUrl);
     if (cookie === undefined) cookie = await cookieHeader(url, cookieStoreId);
+    const priv = !!(incognito || cookieStoreId === "firefox-private" || cookieStoreId === "1");
     try {
-      const r = await Engine.call("add", { url, pageUrl, filename, cookie, referer, userAgent: navigator.userAgent, torrent: !!torrent, metalink: !!metalink, cookieStore: cookieStoreId || "", checkDup: true, ask: true });
+      const r = await Engine.call("add", { url, pageUrl, filename, cookie, referer, userAgent: navigator.userAgent, torrent: !!torrent, metalink: !!metalink, cookieStore: cookieStoreId || "", checkDup: true, ask: true, ...(priv && { private: true }) });
       if (r.skipped) {
         notify("DMS² didn't add this download", r.skipped);
       } else if (r.ask) {
@@ -340,7 +341,7 @@ const Capture = {
       } else if (torrent) {
         this.torrentAdded();
       } else {
-        this.rememberPages(r.id, pages, incognito || cookieStoreId === "firefox-private" || cookieStoreId === "1"); // no notice: the toolbar button shows it running, and the engine speaks when it ends
+        this.rememberPages(r.id, pages, priv); // no notice: the toolbar button shows it running, and the engine speaks when it ends
       }
     } catch (e) {
       // Don't lose the download: give it back to Firefox.

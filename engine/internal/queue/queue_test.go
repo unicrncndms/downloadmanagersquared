@@ -197,6 +197,25 @@ func TestASaveAsksTheEntryForItsStateOnce(t *testing.T) {
 	}
 }
 
+type private struct{ *fake }
+
+func (private) Saved() (string, any) { return "", nil }
+
+// A private-window download ("" kind) gets no state file from Save or SaveNow.
+func TestAnEntryWithNoKindIsNotSaved(t *testing.T) {
+	dir := t.TempDir()
+	q := New(dir, nil)
+	p := private{queued(false)}
+	q.Add(p)
+	q.Save()
+	if err := q.SaveNow(p.id); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "*", "*.json")); len(files) != 0 {
+		t.Fatalf("saved %v", files)
+	}
+}
+
 func TestLoadedEntriesComeBackInTheOrderAdded(t *testing.T) {
 	a, b, c := queued(false), queued(true), queued(false)
 	q := New(t.TempDir(), []Entry{c, a, b})

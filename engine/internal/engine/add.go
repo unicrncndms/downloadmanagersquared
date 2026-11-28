@@ -59,6 +59,7 @@ type AddRequest struct {
 	Answered  string `json:"answered"` // set by the engine when a held question is answered: "rename" or "replace" (the file is already there), "again"
 	// CookieStore is the browser's cookie store (container) the download came from.
 	CookieStore string `json:"cookieStore"`
+	Private     bool   `json:"private"` // from a private window: kept in memory only, no state file
 }
 
 // cleanDir is a folder the user chose: "" (none), or an absolute path on a
@@ -266,7 +267,7 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		VPN: paths.ParseMode(r.VPN, e.settings.VPNHTTP),
 		ID:  newID(), URL: r.URL, PageURL: strings.TrimSpace(r.PageURL),
 		Cookie: download.Secret(r.Cookie), Login: login, Referer: r.Referer, UserAgent: r.UserAgent, Browser: r.Browser,
-		CookieStore: r.CookieStore, Dir: cmp.Or(r.Dir, e.settings.ruleDir(r.URL, r.PageURL, nameOf(r)), e.settings.SaveDir), Filename: download.SanitizeFilename(r.Filename),
+		CookieStore: r.CookieStore, Private: r.Private, Dir: cmp.Or(r.Dir, e.settings.ruleDir(r.URL, r.PageURL, nameOf(r)), e.settings.SaveDir), Filename: download.SanitizeFilename(r.Filename),
 		Size: -1, Status: download.StatusQueued, Added: time.Now(), SHA256: sha, MD5: md,
 	}
 	if name := nameOf(r); r.Answered == "replace" && name != "" && plainLink(r) {

@@ -102,6 +102,9 @@ func (d *Download) Saved() (string, any) {
 	if f != nil {
 		f.Sync() // FlushFileBuffers; fails harmlessly if the download closed it meanwhile
 	}
+	if st.Private {
+		return "", st // no state file: the queue saves nothing for it
+	}
 	return "downloads", st
 }
 

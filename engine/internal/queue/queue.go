@@ -49,6 +49,7 @@ type Entry interface {
 	// queue; once it fetches again it holds one, and the newest give theirs back.
 	Retrying() bool
 	// Saved is the entry's kind, which names its state directory, and its state.
+	// Kind "" is an entry kept in memory only: nothing is written for it.
 	Saved() (kind string, state any)
 }
 
@@ -523,6 +524,9 @@ func (q *Queue) Save() {
 	q.mu.Unlock()
 	for _, e := range changed {
 		kind, st := e.Saved()
+		if kind == "" {
+			continue // kept in memory only
+		}
 		if err := atomicfile.WriteJSON(q.statePath(kind, e.ID()), st); err != nil {
 			log.Printf("saving %s: %v", e.ID(), err)
 			q.MarkDirty(e.ID()) // the next Save tries again
@@ -556,6 +560,9 @@ func (q *Queue) SaveNow(id string) error {
 		return nil
 	}
 	kind, st := e.Saved()
+	if kind == "" {
+		return nil
+	}
 	return atomicfile.WriteJSON(q.statePath(kind, e.ID()), st)
 }
 

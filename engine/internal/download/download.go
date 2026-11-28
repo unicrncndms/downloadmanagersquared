@@ -68,6 +68,7 @@ type State struct {
 	Limit       int64            `json:"limit,omitempty"` // download speed cap, bytes per second; 0 = none
 	UserAgent   string           `json:"userAgent,omitempty"`
 	Browser     string           `json:"browser,omitempty"`     // exe of the browser that handed it over; its pages open there
+	Private     bool             `json:"-"`                     // from a private window: never saved, gone after a restart
 	CookieStore string           `json:"cookieStore,omitempty"` // that browser's cookie store (container) it came from; resolving starts with its cookies
 	Dir         string           `json:"dir"`
 	Filename    string           `json:"filename"`

@@ -122,8 +122,16 @@ test("P-XFER-HISTORY: the landing-page chains are capped at 50, the oldest first
   assert.ok(!keys.includes("d2") && keys.includes("d61"));
 });
 
-test.skip("bug: the engine is not told a download is private and keeps downloads\\<id>.json for it; see followups st-23-private-download-state-file.md", () => {
-  // The engine side of P-XFER-PRIVATE: add carries a private flag, the state file is not written, or is dropped on completion.
+test("P-XFER-PRIVATE: a download from a private window tells the engine so, which keeps it in memory only", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  b.Capture.handOff({ url: "https://cdn.test/p.bin", pageUrl: "https://site.test/p", incognito: true });
+  b.Capture.handOff({ url: "https://cdn.test/n.bin", pageUrl: "https://site.test/n" });
+  await b.settle();
+  const adds = engineCalls(b, "add");
+  assert.equal(adds.find((a) => a.url.endsWith("p.bin")).private, true);
+  assert.equal(adds.find((a) => a.url.endsWith("n.bin")).private, undefined);
 });
 
 // ---- X-NAV ----
