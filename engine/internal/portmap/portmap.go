@@ -315,20 +315,29 @@ var errPermanentOnly = errors.New("router takes only permanent leases")
 
 func addPortMappingFor(ctx context.Context, gw Gateway, ctl, service, proto string, port int, lifetime time.Duration) error {
 	p := strconv.Itoa(port)
+	err := soapCall(ctx, gw, ctl, service, "AddPortMapping",
+		`<NewRemoteHost></NewRemoteHost><NewExternalPort>`+p+`</NewExternalPort><NewProtocol>`+proto+`</NewProtocol>`+
+			`<NewInternalPort>`+p+`</NewInternalPort><NewInternalClient>`+gw.Local.String()+`</NewInternalClient>`+
+			`<NewEnabled>1</NewEnabled><NewPortMappingDescription>DMS2</NewPortMappingDescription>`+
+			`<NewLeaseDuration>`+strconv.Itoa(int(lifetime/time.Second))+`</NewLeaseDuration>`)
+	if err != nil && !errors.Is(err, errPermanentOnly) {
+		return fmt.Errorf("router refused the %s mapping: %w", proto, err)
+	}
+	return err
+}
+
+// soapCall sends one UPnP action with args as its body to the router.
+func soapCall(ctx context.Context, gw Gateway, ctl, service, action, args string) error {
 	body := `<?xml version="1.0"?>` +
 		`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>` +
-		`<u:AddPortMapping xmlns:u="` + html.EscapeString(service) + `">` + // the router's text, escaped for the attribute
-		`<NewRemoteHost></NewRemoteHost><NewExternalPort>` + p + `</NewExternalPort><NewProtocol>` + proto + `</NewProtocol>` +
-		`<NewInternalPort>` + p + `</NewInternalPort><NewInternalClient>` + gw.Local.String() + `</NewInternalClient>` +
-		`<NewEnabled>1</NewEnabled><NewPortMappingDescription>DMS2</NewPortMappingDescription>` +
-		`<NewLeaseDuration>` + strconv.Itoa(int(lifetime/time.Second)) + `</NewLeaseDuration>` +
-		`</u:AddPortMapping></s:Body></s:Envelope>`
+		`<u:` + action + ` xmlns:u="` + html.EscapeString(service) + `">` + // the router's text, escaped for the attribute
+		args + `</u:` + action + `></s:Body></s:Envelope>`
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ctl, strings.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", `text/xml; charset="utf-8"`)
-	req.Header.Set("SOAPAction", `"`+service+`#AddPortMapping"`)
+	req.Header.Set("SOAPAction", `"`+service+`#`+action+`"`)
 	resp, err := inPlace(gw.HTTP).Do(req)
 	if err != nil {
 		return err
@@ -339,7 +348,44 @@ func addPortMappingFor(ctx context.Context, gw Gateway, ctl, service, proto stri
 		return errPermanentOnly
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("router refused the %s mapping: %s", proto, resp.Status)
+		return errors.New(resp.Status)
+	}
+	return nil
+}
+
+// Remove undoes Map as far as the router lets it: it stops forwarding port
+// now, not when the lease ends. NAT-PMP first (a lifetime of 0), then UPnP.
+func Remove(ctx context.Context, gw Gateway, port int) error {
+	if gw.ssdpPort == 0 {
+		gw.ssdpPort = 1900
+	}
+	if gw.pmpPort == 0 {
+		gw.pmpPort = 5351
+	}
+	var pmpErr error
+	for _, proto := range []Proto{UDP, TCP} {
+		if _, err := MapPMP(ctx, gw, proto, port, 0, 0); err != nil {
+			pmpErr = err
+			break
+		}
+	}
+	if pmpErr == nil {
+		return nil
+	}
+	loc, err := discover(ctx, gw)
+	if err == nil {
+		var ctl, service string
+		if ctl, service, err = controlURL(ctx, gw, loc); err == nil {
+			for _, proto := range []string{"TCP", "UDP"} {
+				if e := soapCall(ctx, gw, ctl, service, "DeletePortMapping",
+					`<NewRemoteHost></NewRemoteHost><NewExternalPort>`+strconv.Itoa(port)+`</NewExternalPort><NewProtocol>`+proto+`</NewProtocol>`); e != nil {
+					err = e
+				}
+			}
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("NAT-PMP: %v; UPnP: %v", pmpErr, err)
 	}
 	return nil
 }

@@ -404,6 +404,16 @@ func TestInterfacesShowWhetherPeersCanConnectIn(t *testing.T) {
 	if len(asked) == n {
 		t.Error("a changed torrent port was not mapped at once")
 	}
+	// Quitting takes the mapping back from the router that holds it, and only that one.
+	var removed []string
+	e.unmapPort = func(_ context.Context, gw portmap.Gateway, port int) error {
+		removed = append(removed, gw.IP.String())
+		return nil
+	}
+	e.unmapPorts()
+	if !slices.Equal(removed, []string{"192.168.1.1"}) {
+		t.Errorf("on quit the mapping was removed from %v, want only 192.168.1.1", removed)
+	}
 }
 
 func torrentState(magnet string, m paths.Mode, dir string) torrent.State {

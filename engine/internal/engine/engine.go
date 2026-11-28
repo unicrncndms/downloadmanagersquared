@@ -100,8 +100,9 @@ type Engine struct {
 	updInstall  bool         // an update is being downloaded; under mu
 	updErr      string       // why the last install failed; under mu
 
-	mapPort func(ctx context.Context, gw portmap.Gateway, port int, lifetime time.Duration) (time.Duration, error)
-	vpn     *vpn.Tunnels
+	mapPort   func(ctx context.Context, gw portmap.Gateway, port int, lifetime time.Duration) (time.Duration, error)
+	unmapPort func(ctx context.Context, gw portmap.Gateway, port int) error
+	vpn       *vpn.Tunnels
 
 	// unclean: the engine last stopped without Shutdown (a crash, a power
 	// cut), so what it saved may be behind what was on disk.
@@ -227,6 +228,7 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 		pageInfos:   map[string][]chan pageInfo{},
 		started:     map[string]time.Time{},
 		mapPort:     portmap.Map,
+		unmapPort:   portmap.Remove,
 		quit:        make(chan struct{}),
 		ctx:         ctx,
 		stop:        stop,
@@ -437,6 +439,7 @@ func (e *Engine) Shutdown() {
 			<-e.ran
 		}
 		e.maps.Wait()
+		e.unmapPorts()
 		e.setsMu.Lock()
 		for _, s := range e.sets {
 			s.Stop() // first: what they freed is saved with the parts

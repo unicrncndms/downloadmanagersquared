@@ -86,7 +86,11 @@ func newRouter(t *testing.T, natpmp, upnp bool) *router {
 				if refuse {
 					binary.BigEndian.PutUint16(resp[2:], 2) // not authorized
 				} else {
-					r.record(fmt.Sprintf("%s %d->%d for 127.0.0.1", proto, external, internal))
+					if life == 0 {
+						r.record(fmt.Sprintf("%s %d deleted", proto, internal))
+					} else {
+						r.record(fmt.Sprintf("%s %d->%d for 127.0.0.1", proto, external, internal))
+					}
 				}
 				binary.BigEndian.PutUint16(resp[8:], internal)
 				binary.BigEndian.PutUint16(resp[10:], external)
@@ -105,6 +109,11 @@ func newRouter(t *testing.T, natpmp, upnp bool) *router {
 			case "/ctl/IPConn":
 				body, _ := io.ReadAll(req.Body)
 				b := string(body)
+				if strings.Contains(req.Header.Get("SOAPAction"), "#DeletePortMapping") {
+					r.record(fmt.Sprintf("%s %s deleted", tag(b, "NewProtocol"), tag(b, "NewExternalPort")))
+					fmt.Fprint(w, `<s:Envelope><s:Body><u:DeletePortMappingResponse/></s:Body></s:Envelope>`)
+					return
+				}
 				if !strings.Contains(req.Header.Get("SOAPAction"), "#AddPortMapping") {
 					http.Error(w, "bad action", 500)
 					return

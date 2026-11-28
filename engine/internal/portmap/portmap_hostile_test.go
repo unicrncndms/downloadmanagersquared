@@ -244,6 +244,15 @@ func TestARedirectFromTheRouterIsNotFollowed(t *testing.T) {
 	}
 }
 
-func TestQuittingRemovesTheMapping(t *testing.T) {
-	t.Skip("bug: no code removes a mapping on quit; the router keeps it until the 1 hour lease ends, see followups st-24-portmap-no-remove-on-quit.md")
+func TestRemoveDeletesTheMappingOverNATPMPOrUPnP(t *testing.T) {
+	for name, r := range map[string]*router{"NAT-PMP": newRouter(t, true, false), "UPnP": newRouter(t, false, true)} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		if err := Remove(ctx, r.gw, 6881); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		cancel()
+		if m := strings.Join(r.mappings(), ", "); !strings.Contains(m, "TCP 6881 deleted") || !strings.Contains(m, "UDP 6881 deleted") {
+			t.Errorf("%s: router did %q, want TCP and UDP 6881 deleted", name, m)
+		}
+	}
 }

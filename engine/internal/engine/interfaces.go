@@ -35,8 +35,9 @@ type ifaceEntry struct {
 type incoming struct {
 	checked    time.Time // last port mapping attempt; zero: not tried on this address yet
 	reachable  bool
-	port       int           // the port the attempt was for: another one is due at once
-	renewAfter time.Duration // how long after checked the mapping is renewed; 0: portRenewAfter
+	port       int             // the port the attempt was for: another one is due at once
+	renewAfter time.Duration   // how long after checked the mapping is renewed; 0: portRenewAfter
+	gw         portmap.Gateway // the router that holds the mapping, to remove it on quit
 }
 
 const (
@@ -285,9 +286,41 @@ func (e *Engine) refreshPortMaps(now time.Time) {
 		if ent := e.ifaces[j.id]; ent != nil && !ent.incoming.checked.IsZero() {
 			ent.incoming.reachable = err == nil
 			ent.incoming.renewAfter = granted / 2 // the router may grant less than asked
+			ent.incoming.gw = j.gw
 		}
 		e.mu.Unlock()
 	}
+}
+
+// unmapPorts asks each router that holds the torrent port to drop it now, so
+// quitting does not leave it open until the lease runs out. Best effort: a
+// router that is gone or deaf is skipped after a few seconds.
+func (e *Engine) unmapPorts() {
+	type job struct {
+		gw   portmap.Gateway
+		port int
+	}
+	var jobs []job
+	e.mu.Lock()
+	for _, ent := range e.ifaces {
+		if in := ent.incoming; in.reachable && in.gw.Listen != nil {
+			jobs = append(jobs, job{in.gw, in.port})
+		}
+	}
+	e.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, j := range jobs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := e.unmapPort(ctx, j.gw, j.port); err != nil {
+				log.Printf("torrent port: not removed from the router: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // pathSource is the engine as paths.Open reaches interfaces and tunnels.
