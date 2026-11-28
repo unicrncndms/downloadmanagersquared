@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 func plantState(t *testing.T, dir, kind, name, js string) string {
@@ -202,7 +204,22 @@ func TestJunctionAtDownloadsIsMovedAside(t *testing.T) {
 	}
 }
 
-// Not covered, each with the reason; see the ticket's comments.
-func TestStateFilesThroughALinkOrWithHugeFields(t *testing.T) {
-	t.Skip("bug: the data folder's ACL is the profile's own: see .scratch/followups-2026-11-27/issues/st-22-state-folder-links-recipes-and-acl.md")
+// The data folder gets a protected DACL for the user and SYSTEM only, set once.
+func TestDataFolderIsOwnerOnly(t *testing.T) {
+	dir := t.TempDir()
+	ownerOnly(dir)
+	sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctl, _, _ := sd.Control(); ctl&windows.SE_DACL_PROTECTED == 0 {
+		t.Fatal("DACL not protected")
+	}
+	if s := sd.String(); strings.Contains(s, ";;;BU)") || strings.Contains(s, ";;;WD)") || strings.Contains(s, ";;;AU)") {
+		t.Fatalf("others still have access: %s", s)
+	}
+	f := filepath.Join(dir, "x.json")
+	if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
+		t.Fatalf("the user can't write in it: %v", err)
+	}
 }

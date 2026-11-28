@@ -211,6 +211,7 @@ func realSubdir(path string) {
 // open loads the engine kept in dir, with no interfaces yet. ln may be nil.
 func open(dir string, ln net.Listener) (*Engine, error) {
 	addOwnDir(dir)
+	ownerOnly(dir)
 	for _, sub := range []string{"downloads", "torrents", "webview"} {
 		realSubdir(filepath.Join(dir, sub))
 	}
