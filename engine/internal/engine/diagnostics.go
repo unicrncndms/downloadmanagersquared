@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -47,6 +48,7 @@ func (e *Engine) Diagnostics(id string) (string, error) {
 	var b strings.Builder
 	line := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
 	line("DMS² %s diagnostics, %s", Version, time.Now().Format("2006-01-02 15:04:05 -0700"))
+	line("Engine: %d goroutines", runtime.NumGoroutine()) // the soak test (test/vm/soak) logs it
 	line("")
 	level := logprivacy.Get()
 	name := s.Filename

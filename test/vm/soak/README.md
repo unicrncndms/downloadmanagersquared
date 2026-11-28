@@ -1,0 +1,17 @@
+# Soak test (DMSTEST)
+
+Runs DMS² for hours with a steady mix of work and logs the engine's resources every minute. Leaks show only over hours. Not run in CI.
+
+```
+powershell -ExecutionPolicy Bypass -File test\vm\soak\run.ps1 -Hours 6 -Url <big file> -Magnet <magnet> -FolderUrl <zip> `
+  -Adapter Ethernet2 -ResolveUrl <per-IP page> -Tunnel <iface id> -TunnelConf C:\dmst\tun.conf
+```
+
+Every option is optional; leave one out and that part of the mix is skipped. `-Adapter` must not be the one ssh uses. Needs `C:\dmst\e2e\lib.ps1`.
+
+- Load: three large HTTP downloads (replaced as they finish), a torrent (downloads, then seeds), a Download as folder, a resolve every 30 minutes, the adapter off and on every 10-20 minutes at random, the tunnel removed and imported again every hour.
+- `soak-<time>.csv`: minutes, working set, private bytes, CPU %, handles, threads, goroutines (from the `Engine: N goroutines` line of the `diagnostics` call), Firefox working set.
+- `soak-<time>.summary.txt`: start, peak, end and slope per hour of each value. A value that keeps growing gets its own ticket with the CSV attached.
+- `-SummarizeOnly file.csv` prints the summary of an earlier CSV, on any machine.
+
+Not covered: the extension's popup is not opened every 5 minutes (a script can't open it); the engine's Downloads window is opened instead (`openManager`). The resolve needs a browser with the extension to answer it. The 6 h run itself is not done: Robin must run it and paste the summary into the ticket.

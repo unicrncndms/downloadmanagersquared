@@ -47,7 +47,7 @@ func TestDiagnosticsCarryNoSecrets(t *testing.T) {
 				t.Errorf("level %d: the report has %q:\n%s", level, secret, r)
 			}
 		}
-		for _, want := range append(wants, "Connections:", "engine.log (last 2 lines about it):") {
+		for _, want := range append(wants, "Engine: ", " goroutines", "Connections:", "engine.log (last 2 lines about it):") {
 			if !strings.Contains(r, want) {
 				t.Errorf("level %d: the report lacks %q:\n%s", level, want, r)
 			}
