@@ -673,6 +673,10 @@ func TestTheRulesAgreeWithTheExtension(t *testing.T) {
 	if siteOf("https://dl.host.example/x") != "host.example" || siteOf("bad url\x00") != "" {
 		t.Error("siteOf")
 	}
+	if siteOf("https://evil.co.uk/") == siteOf("https://good.co.uk/") || siteOf("https://x.github.io/") == siteOf("https://y.github.io/") ||
+		siteOf("https://www.good.co.uk/") != siteOf("https://cdn.good.co.uk/") || siteOf("http://10.0.0.1/") == siteOf("http://192.168.0.1/") {
+		t.Error("siteOf under a public suffix or an IP")
+	}
 }
 
 func TestARecipeThatCantBeWrittenIsSaidSo(t *testing.T) {

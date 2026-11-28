@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"log"
+	"net"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"downloadmanagersquared/engine/internal/cdp"
 	"downloadmanagersquared/engine/internal/resolver"
 	"downloadmanagersquared/engine/internal/winutil"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 // The engine's own resolver (docs/adr/0011): a Chromium the engine drives
@@ -215,8 +218,14 @@ func pageCookies(header, downloadURL, pageURL string) []resolver.Cookie {
 	return out
 }
 
-// siteOf: rough "same site", the last two labels of the host.
+// siteOf: "same site", the name under the host's public suffix (evil.co.uk and
+// good.co.uk are two); an IP address or a bare suffix is its own site.
 func siteOf(host string) string {
-	labels := strings.Split(host, ".")
-	return strings.Join(labels[max(0, len(labels)-2):], ".")
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	if s, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return s
+	}
+	return host
 }

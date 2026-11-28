@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"sort"
@@ -14,6 +15,8 @@ import (
 	"unicode"
 
 	"downloadmanagersquared/engine/internal/atomicfile"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 // The rules of extension/lib/recipe.js, route.js and ready.js the loop needs.
@@ -133,10 +136,17 @@ func hostOf(u string) string {
 	return p.Hostname()
 }
 
-// siteOf: rough "same site", the last two labels of the host.
+// siteOf: "same site", the name under the host's public suffix (evil.co.uk and
+// good.co.uk are two); an IP address or a bare suffix is its own site.
 func siteOf(u string) string {
-	labels := strings.Split(hostOf(u), ".")
-	return strings.Join(labels[max(0, len(labels)-2):], ".")
+	host := hostOf(u)
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	if s, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return s
+	}
+	return host
 }
 
 // isWebPage: an absolute http or https address with a host.
