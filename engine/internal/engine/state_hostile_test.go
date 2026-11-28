@@ -2,7 +2,9 @@ package engine
 
 import (
 	"downloadmanagersquared/engine/internal/download"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -180,7 +182,27 @@ func TestHugeStepBacksFileIsNotRead(t *testing.T) {
 	}
 }
 
+// A junction at downloads\ is moved aside, so the target's files are never touched as state.
+func TestJunctionAtDownloadsIsMovedAside(t *testing.T) {
+	dir, target := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(target, "x.json"), []byte("{}"), 0o644)
+	link := filepath.Join(dir, "downloads")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		t.Skipf("mklink: %v %s", err, out)
+	}
+	realSubdir(link)
+	if fi, err := os.Lstat(link); err != nil || !fi.IsDir() || fi.Mode()&fs.ModeIrregular != 0 {
+		t.Fatalf("downloads is not a plain folder: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "x.json")); err != nil {
+		t.Fatalf("target's file gone: %v", err)
+	}
+	if _, err := os.Lstat(link + ".link"); err != nil {
+		t.Fatalf("not set aside: %v", err)
+	}
+}
+
 // Not covered, each with the reason; see the ticket's comments.
 func TestStateFilesThroughALinkOrWithHugeFields(t *testing.T) {
-	t.Skip("bug: a junction at downloads\\ or webview\\ is followed, and the data folder's ACL is the profile's own: see .scratch/followups-2026-11-27/issues/st-22-state-folder-links-recipes-and-acl.md")
+	t.Skip("bug: the data folder's ACL is the profile's own: see .scratch/followups-2026-11-27/issues/st-22-state-folder-links-recipes-and-acl.md")
 }

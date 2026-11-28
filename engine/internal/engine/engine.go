@@ -198,11 +198,22 @@ func (h inProcess) Connected(c *ipc.Conn) {
 	h.mu.Unlock()
 }
 
+// realSubdir makes path a plain folder: a junction or symlink there, which would
+// send state writes and deletes elsewhere, is moved aside as <name>.link first.
+func realSubdir(path string) {
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		log.Printf("%s is a link, not a folder: moved aside as %s.link", filepath.Base(path), filepath.Base(path))
+		os.Rename(path, path+".link")
+	}
+	os.MkdirAll(path, 0o755)
+}
+
 // open loads the engine kept in dir, with no interfaces yet. ln may be nil.
 func open(dir string, ln net.Listener) (*Engine, error) {
 	addOwnDir(dir)
-	os.MkdirAll(filepath.Join(dir, "downloads"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "torrents"), 0o755)
+	for _, sub := range []string{"downloads", "torrents", "webview"} {
+		realSubdir(filepath.Join(dir, sub))
+	}
 	atomicfile.RemoveStale(dir)
 	download.SFTP = download.OpenSFTPStore(filepath.Join(dir, "sftp.json"))
 	settings, broken := loadSettings(filepath.Join(dir, "settings.json"))
