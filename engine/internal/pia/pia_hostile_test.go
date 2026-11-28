@@ -62,9 +62,8 @@ func TestARegionNameOfAMegabyteOrWithControlCharactersIsBoundedAndClean(t *testi
 
 // The server list is not signed-checked (PIA's own scripts don't either) and
 // its IPs are dialled on the line asked for. Fakes here live on loopback, so
-// the code can't refuse it without a switch: a bug ticket asks for one.
+// the switch AllowLocal is for those fakes.
 func TestAServerIPOnLoopbackOrTheLANIsRefused(t *testing.T) {
-	t.Skip("bug: a region's server IP of 127.0.0.1 or 192.168.x.x is kept and dialled, see followups st-24-pia-server-ip-not-public.md")
 	body := `{"regions":[{"id":"a","name":"A","servers":{"meta":[{"ip":"127.0.0.1","cn":"m"}],"wg":[{"ip":"192.168.1.5","cn":"c"}]}}]}`
 	if _, err := listServer(t, body).Regions(t.Context(), http.DefaultClient); err == nil {
 		t.Fatal("a server on a private address was accepted")

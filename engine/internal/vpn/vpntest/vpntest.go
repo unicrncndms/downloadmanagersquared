@@ -197,7 +197,7 @@ func NewPIA(t testing.TB, forwards bool, n int) *PIA {
 		}
 	}()
 	_, mport, _ := net.SplitHostPort(meta.Addr().String())
-	f.API = pia.API{TokenURL: web.URL + "/token", ServerListURL: web.URL + "/servers", CA: ca, KeyPort: atoi(kport), MetaPort: atoi(mport), PFPort: 19999}
+	f.API = pia.API{TokenURL: web.URL + "/token", ServerListURL: web.URL + "/servers", CA: ca, KeyPort: atoi(kport), MetaPort: atoi(mport), PFPort: 19999, AllowLocal: true}
 
 	pfLn, err := f.VPN.T.Listen(19999) // inside the tunnel, as on PIA's servers
 	if err != nil {

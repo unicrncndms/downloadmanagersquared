@@ -43,9 +43,10 @@ type API struct {
 	TokenURL      string
 	ServerListURL string
 	CA            *x509.CertPool
-	KeyPort       int // addKey on WireGuard servers
-	MetaPort      int // what Fastest times a connection to
-	PFPort        int // port forwarding, inside the tunnel
+	KeyPort       int  // addKey on WireGuard servers
+	MetaPort      int  // what Fastest times a connection to
+	PFPort        int  // port forwarding, inside the tunnel
+	AllowLocal    bool // keep servers on loopback or the LAN: for test fakes only
 }
 
 var Default = API{
@@ -183,6 +184,9 @@ func (a API) Regions(ctx context.Context, c *http.Client) ([]Region, error) {
 		return nil, errors.New("PIA's server list is far longer than PIA's real one")
 	}
 	var out []Region
+	for i := range list.Regions {
+		list.Regions[i].Servers.Meta, list.Regions[i].Servers.WG = a.public(list.Regions[i].Servers.Meta), a.public(list.Regions[i].Servers.WG)
+	}
 	for _, r := range list.Regions {
 		if len(r.Servers.WG) > 0 {
 			r.ID, r.Name, r.Country = clean(r.ID), clean(r.Name), clean(r.Country)
@@ -416,4 +420,17 @@ func (a API) BindPort(ctx context.Context, dial Dial, gw Server, s Signature) er
 		RawQuery: url.Values{"payload": {s.Payload}, "signature": {s.Signature}}.Encode()}
 	var r struct{}
 	return a.get(ctx, a.client(dial, gw.IP, gw.CN), u.String(), &r)
+}
+
+// public is the servers whose IP is on the internet: the list is not signed,
+// and an entry on loopback or the LAN would make the engine dial there.
+func (a API) public(in []Server) []Server {
+	var out []Server
+	for _, s := range in {
+		ip := net.ParseIP(s.IP)
+		if ip != nil && (a.AllowLocal || ip.IsGlobalUnicast() && !ip.IsPrivate()) {
+			out = append(out, s)
+		}
+	}
+	return out
 }

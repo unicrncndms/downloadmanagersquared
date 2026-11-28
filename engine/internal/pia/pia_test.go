@@ -66,7 +66,7 @@ func newFakePIA(t *testing.T) *fakePIA {
 	pool.AddCert(keySrv.Certificate())
 	_, port, _ := net.SplitHostPort(keySrv.Listener.Addr().String())
 	keyPort, _ := strconv.Atoi(port)
-	f.api = API{TokenURL: web.URL + "/token", ServerListURL: web.URL + "/servers", CA: pool, KeyPort: keyPort}
+	f.api = API{TokenURL: web.URL + "/token", ServerListURL: web.URL + "/servers", CA: pool, KeyPort: keyPort, AllowLocal: true}
 	f.server = Server{IP: "127.0.0.1", CN: "example.com"} // the test certificate's name
 	return f
 }
