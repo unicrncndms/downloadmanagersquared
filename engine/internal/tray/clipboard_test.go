@@ -17,7 +17,7 @@ func TestAClipboardLinkWithALoginIsNamedWithoutIt(t *testing.T) {
 		}
 	}
 	text := "my bank password is hunter2 and the iso is\nhttps://me:hunter2@files.example/f.iso please\nnote: 4111 1111 1111 1111"
-	got := winutil.Links(text)
+	got, _ := winutil.Links(text)
 	if len(got) != 1 || got[0] != "https://me:hunter2@files.example/f.iso" {
 		t.Fatalf("links %v", got)
 	}

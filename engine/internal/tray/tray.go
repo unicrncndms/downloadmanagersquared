@@ -216,9 +216,13 @@ func openDownloads(e *engine.Engine) { e.OpenWindow("") }
 // addFromClipboard adds the links on the clipboard, or says there are none.
 // A link already in the list is not added again; the balloon opens the window.
 func addFromClipboard(e *engine.Engine) {
-	links := winutil.Links(winutil.ClipboardText())
+	links, skipped := winutil.Links(winutil.ClipboardText())
 	if len(links) == 0 {
-		winutil.Notify(winutil.AppName, "No link on the clipboard")
+		msg := "No link on the clipboard"
+		if skipped > 0 {
+			msg = fmt.Sprintf("%d links skipped: a link over %d KiB", skipped, winutil.MaxLinkLen>>10)
+		}
+		winutil.Notify(winutil.AppName, msg)
 		return
 	}
 	added, known, name := 0, 0, ""
@@ -247,6 +251,9 @@ func addFromClipboard(e *engine.Engine) {
 		msg = fmt.Sprintf("Added %d from the clipboard", added)
 	default:
 		msg = fmt.Sprintf("Added %d, %d already in the list", added, known)
+	}
+	if skipped > 0 {
+		msg += fmt.Sprintf(" (%d skipped: more than %d links or a link over %d KiB)", skipped, winutil.MaxClipboardLinks, winutil.MaxLinkLen>>10)
 	}
 	winutil.NotifyClick(winutil.AppName, msg, func() { go openDownloads(e) })
 }

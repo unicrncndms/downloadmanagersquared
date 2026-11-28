@@ -2,17 +2,26 @@ package winutil
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
 func TestLinksFindsWebMagnetAndFileTransferLinks(t *testing.T) {
 	text := "see https://a.example/f.zip and\r\nMAGNET:?xt=urn:btih:abc, http:// ftp://x/y sftp://h/z ftps://h/w notes http://b.example/g"
 	want := []string{"https://a.example/f.zip", "MAGNET:?xt=urn:btih:abc,", "ftp://x/y", "sftp://h/z", "ftps://h/w", "http://b.example/g"}
-	if got := Links(text); !slices.Equal(got, want) {
+	if got, _ := Links(text); !slices.Equal(got, want) {
 		t.Errorf("Links = %q, want %q", got, want)
 	}
-	if got := Links("nothing here"); len(got) != 0 {
+	if got, _ := Links("nothing here"); len(got) != 0 {
 		t.Errorf("Links of plain text = %q, want none", got)
+	}
+}
+
+func TestLinksCapsTheCountAndTheLengthAndCountsTheSkipped(t *testing.T) {
+	text := strings.Repeat("http://a.example/x ", MaxClipboardLinks+5) + "http://a.example/" + strings.Repeat("y", MaxLinkLen)
+	got, skipped := Links(text)
+	if len(got) != MaxClipboardLinks || skipped != 6 {
+		t.Errorf("got %d links, %d skipped; want %d and 6", len(got), skipped, MaxClipboardLinks)
 	}
 }
 

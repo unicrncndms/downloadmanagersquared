@@ -48,19 +48,29 @@ func utf16Text(units []uint16) string {
 	return windows.UTF16ToString(units)
 }
 
-// Links are the http, https, ftp, ftps, sftp and magnet links in text, one per word.
-func Links(text string) []string {
-	var out []string
+// MaxClipboardLinks and MaxLinkLen cap one clipboard add: more links, or a longer link, are skipped.
+const (
+	MaxClipboardLinks = 100
+	MaxLinkLen        = 8 << 10
+)
+
+// Links are the http, https, ftp, ftps, sftp and magnet links in text, one per word,
+// at most MaxClipboardLinks of at most MaxLinkLen bytes; skipped counts the others.
+func Links(text string) (out []string, skipped int) {
 	for _, w := range strings.Fields(text) {
 		l := strings.ToLower(w)
 		if strings.ContainsFunc(w, unicode.IsControl) { // a NUL or escape next to a word: not a link someone copied on purpose
 			continue
 		}
 		if strings.HasPrefix(l, "magnet:?") || strings.HasPrefix(l, "http://") && len(l) > 7 || strings.HasPrefix(l, "https://") && len(l) > 8 || slices.ContainsFunc([]string{"ftp://", "ftps://", "sftp://"}, func(p string) bool { return strings.HasPrefix(l, p) && len(l) > len(p) }) {
+			if len(w) > MaxLinkLen || len(out) >= MaxClipboardLinks {
+				skipped++
+				continue
+			}
 			out = append(out, w)
 		}
 	}
-	return out
+	return out, skipped
 }
 
 const esSystemRequired = 0x1
