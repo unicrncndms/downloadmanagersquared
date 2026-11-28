@@ -182,7 +182,7 @@ func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*li
 		spec.Webseeds = nil
 	}
 	var missed []string
-	spec.Trackers, missed = resolveUDPTrackers(ctx, spec.Trackers, is.LookupIP)
+	spec.Trackers, missed = resolveUDPTrackers(ctx, capTrackers(spec.Trackers), is.LookupIP)
 	at, _, err := is.cl.AddTorrentSpec(spec)
 	if err != nil {
 		return nil, err

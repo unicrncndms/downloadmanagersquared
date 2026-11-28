@@ -2,12 +2,14 @@ package torrent
 
 import (
 	"bytes"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	atorrent "github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 
@@ -174,11 +176,34 @@ func TestMagnetNameIsSanitisedForSummaryAndDisk(t *testing.T) {
 // tracker is announced to and a udp:// one is looked up first, so the list is a way
 // to make the engine flood the user's DNS and a victim's tracker.
 func TestAMagnetWithTenThousandTrackersIsLimited(t *testing.T) {
-	t.Skip("bug: a magnet or .torrent with 10^4 trackers is announced to in full, see .scratch/followups-2026-11-27/issues/st-08-torrent-tracker-count-and-free-space.md")
+	var b strings.Builder
+	b.WriteString("magnet:?xt=urn:btih:" + strings.Repeat("ab", 20))
+	for i := range 5000 { // net/url refuses more than 10000 query parameters
+		b.WriteString("&tr=" + url.QueryEscape(fmt.Sprintf("udp://t%d.example:80/announce", i)))
+	}
+	spec, err := atorrent.TorrentSpecFromMagnetUri(b.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, tier := range capTrackers(spec.Trackers) {
+		n += len(tier)
+	}
+	if n != maxTrackers {
+		t.Fatalf("%d trackers kept, want %d", n, maxTrackers)
+	}
 }
 
 // A torrent larger than the free space of its folder's drive is refused with a message
 // before it starts, as an HTTP download is.
 func TestATorrentLargerThanTheFreeSpaceIsRefused(t *testing.T) {
-	t.Skip("bug: no free-space check for a torrent, see .scratch/followups-2026-11-27/issues/st-08-torrent-tracker-count-and-free-space.md")
+	old := freeSpace
+	t.Cleanup(func() { freeSpace = old })
+	freeSpace = func(string) (int64, error) { return 1 << 30, nil }
+	if msg := spaceShort(`C:\dl`, 2<<30); !strings.Contains(msg, "Not enough space") {
+		t.Errorf("a 2 GiB torrent on 1 GiB free: %q", msg)
+	}
+	if msg := spaceShort(`C:\dl`, 1<<29); msg != "" {
+		t.Errorf("a 512 MiB torrent on 1 GiB free: %q", msg)
+	}
 }

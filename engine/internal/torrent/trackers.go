@@ -7,6 +7,25 @@ import (
 	"time"
 )
 
+// maxTrackers is how many trackers a torrent keeps: a magnet or .torrent may
+// name thousands, each of which would be looked up and announced to.
+const maxTrackers = 30
+
+// capTrackers keeps the first maxTrackers trackers of the tiers, in order.
+func capTrackers(tiers [][]string) [][]string {
+	var out [][]string
+	left := maxTrackers
+	for _, tier := range tiers {
+		if left == 0 {
+			break
+		}
+		tier = tier[:min(len(tier), left)]
+		left -= len(tier)
+		out = append(out, tier)
+	}
+	return out
+}
+
 // resolveUDPTrackers replaces each udp:// tracker's hostname with the addresses
 // lookup finds for it. The tracker library resolves UDP hostnames with the system
 // resolver, which would send the query out of the Windows default route; an IP

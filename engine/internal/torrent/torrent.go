@@ -24,6 +24,7 @@ import (
 	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/rate"
+	"downloadmanagersquared/engine/internal/winutil"
 )
 
 // Statuses a torrent has beyond an HTTP download's, defined with the others.
@@ -406,6 +407,16 @@ func (t *Torrent) run(ctx context.Context) {
 		return t.wantDone == t.wantSize
 	}
 	if !complete() {
+		t.mu.Lock()
+		need, dir := t.wantedSizeLocked()-t.wantDone, t.st.Dir
+		t.mu.Unlock()
+		if msg := spaceShort(dir, need); msg != "" {
+			t.update(ctx, func() {
+				t.dropLocked()
+				t.st.Status, t.st.Error = download.StatusFailed, msg
+			})
+			return
+		}
 		if !t.update(ctx, func() { t.st.Status = download.StatusRunning }) {
 			return
 		}
@@ -515,6 +526,18 @@ const (
 	pollEvery = 500 * time.Millisecond
 	seedEvery = 2 * time.Second
 )
+
+// freeSpace is a var for tests.
+var freeSpace = winutil.FreeSpace
+
+// spaceShort says so when dir's drive has less than need bytes free, "" if it has enough or it is not known.
+func spaceShort(dir string, need int64) string {
+	free, err := freeSpace(dir)
+	if err != nil || need <= 0 || free >= need {
+		return ""
+	}
+	return fmt.Sprintf("Not enough space in %s: it needs %s more, %s is free", dir, download.Human(need), download.Human(free))
+}
 
 // wantedSizeLocked is the size of the files chosen to download, once known;
 // the whole torrent's until then.
