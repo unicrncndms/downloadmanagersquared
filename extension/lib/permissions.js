@@ -88,7 +88,7 @@ function turnOff(name, on, declared) {
 
 // The one line the downloads list shows where a feature that is off would have mattered, or "".
 // access: { names, on } (what is offered, what is on); notice: "lost" once after an update that took the grants away.
-// shortcut: the failure test reads the engine's error text for a login or a page, so a new wording needs it extended.
+// A failed download hints at logins when the engine says a link got a web page (gotPage) or was refused with HTTP 401/403.
 function accessHint(access, downloads, notice) {
   if (!access) return "";
   const on = (n) => access.on.includes(n);
@@ -101,7 +101,7 @@ function accessHint(access, downloads, notice) {
     return "Some links give each connection its own address. Turn on Per-IP links in Settings to open them in this browser.";
   }
   const login = /\b(401|403)\b|log.?in|sign.?in|html|web page/i;
-  if (has("logins") && !on("logins") && (downloads || []).some((d) => d.status === "failed" && login.test(d.error || ""))) {
+  if (has("logins") && !on("logins") && (downloads || []).some((d) => d.status === "failed" && (d.gotPage || /\(HTTP 40[13]\)/.test(d.error || "")))) {
     return "A download failed in a way that looks like a site that needs your login. Turn on Logged-in downloads in Settings.";
   }
   return "";

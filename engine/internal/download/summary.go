@@ -2,6 +2,7 @@ package download
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"downloadmanagersquared/engine/internal/archive"
@@ -51,6 +52,7 @@ type Summary struct {
 	Done     int64   `json:"done"`
 	Status   Status  `json:"status"`
 	Error    string  `json:"error,omitempty"`
+	GotPage  bool    `json:"gotPage,omitempty"` // a link got a web page instead of the file: likely a site that needs a login
 	Speed    float64 `json:"speed"`
 	ETA      float64 `json:"eta"`             // seconds, -1 when unknown
 	Limit    int64   `json:"limit,omitempty"` // HTTP only: the download's speed cap, bytes per second
@@ -215,6 +217,7 @@ func (d *Download) summaryLocked() Summary {
 	now := time.Now()
 	for id, l := range d.st.Links {
 		ls := LinkSummary{Status: l.Status, Error: l.Error, Resolved: l.URL != d.st.URL && d.mirrorLocked(l.URL) == nil, Family: l.Family, Bytes: l.Bytes}
+		s.GotPage = s.GotPage || strings.Contains(l.Error, pageAnswer)
 		if len(d.st.Mirrors) > 0 {
 			ls.Mirror = hostOf(l.URL)
 		}

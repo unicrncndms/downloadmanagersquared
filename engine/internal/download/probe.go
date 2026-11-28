@@ -129,6 +129,9 @@ func probeLink(ctx context.Context, client *http.Client, l Link, ua string) (pro
 	return r, nil
 }
 
+// pageAnswer ends each link error for "got a web page": the summary's GotPage looks for it.
+const pageAnswer = "a web page, not the file"
+
 // isPageAnswer: the answer is a web page, not the file. An attached .html is the file.
 func isPageAnswer(h http.Header) bool {
 	ct, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
@@ -307,7 +310,7 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 	if r.rejected() {
 		reason := fmt.Sprintf("link not valid on this connection (HTTP %d)", r.status)
 		if r.isPage {
-			reason = "link leads to a web page, not the file"
+			reason = "link leads to " + pageAnswer
 		}
 		switch {
 		case mirror:
@@ -403,7 +406,7 @@ func (d *Download) decidePageHitsLocked(usable map[string]Iface, mainID string) 
 	}
 	for _, id := range hits {
 		l := d.st.Links[id]
-		d.needResolveLocked(id, l, "this connection gets a web page instead of the file")
+		d.needResolveLocked(id, l, "this connection gets "+pageAnswer)
 	}
 }
 

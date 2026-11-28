@@ -381,7 +381,7 @@ func (w *worker) openHTTP(rctx context.Context, start, end int64, ranged, sweep 
 	// (an error page sent with 200): never write it into the file.
 	if isPageAnswer(resp.Header) {
 		resp.Body.Close()
-		return nil, &fetchError{kind: kindExpired, msg: "link now leads to a web page, not the file"}
+		return nil, &fetchError{kind: kindExpired, msg: "link now leads to " + pageAnswer}
 	}
 	if sweep {
 		if resp.StatusCode != http.StatusOK {
