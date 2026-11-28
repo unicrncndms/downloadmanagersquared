@@ -3,6 +3,7 @@ package resolver
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
@@ -187,9 +188,16 @@ type Recipes struct {
 	by   map[string]*Recipe
 }
 
-// OpenRecipes reads path; a missing file is no recipes.
+// maxRecipesFile bounds what OpenRecipes reads: the data folder's recipes.json
+// can be planted, and real recipes are a few KiB each.
+const maxRecipesFile = 4 << 20
+
+// OpenRecipes reads path; a missing file is no recipes, one over maxRecipesFile an error.
 func OpenRecipes(path string) (*Recipes, error) {
 	r := &Recipes{path: path, by: map[string]*Recipe{}}
+	if fi, err := os.Stat(path); err == nil && fi.Size() > maxRecipesFile {
+		return nil, fmt.Errorf("recipes.json is %d bytes, over the %d allowed", fi.Size(), maxRecipesFile)
+	}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return r, nil

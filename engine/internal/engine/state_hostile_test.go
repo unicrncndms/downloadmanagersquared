@@ -146,7 +146,26 @@ func TestAnOversizedFileIsRefusedBeforeItIsRead(t *testing.T) {
 	}
 }
 
+// A recipes.json over 4 MiB is set aside unread, and the engine starts without recipes.
+func TestHugeRecipesFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "recipes.json")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Truncate(4<<20 + 1)
+	f.Close()
+	r := openRecipes(dir)
+	if r == nil {
+		t.Fatal("no recipe store")
+	}
+	if _, err := os.Stat(path + ".broken"); err != nil {
+		t.Fatalf("not set aside: %v", err)
+	}
+}
+
 // Not covered, each with the reason; see the ticket's comments.
 func TestStateFilesThroughALinkOrWithHugeFields(t *testing.T) {
-	t.Skip("bug: a junction at downloads\\ or webview\\ is followed, recipes.json with 10^6 steps is read whole, and the data folder's ACL is the profile's own: see .scratch/followups-2026-11-27/issues/st-22-state-folder-links-recipes-and-acl.md")
+	t.Skip("bug: a junction at downloads\\ or webview\\ is followed, and the data folder's ACL is the profile's own: see .scratch/followups-2026-11-27/issues/st-22-state-folder-links-recipes-and-acl.md")
 }
