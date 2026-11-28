@@ -165,6 +165,21 @@ func TestHugeRecipesFileIsSetAside(t *testing.T) {
 	}
 }
 
+// A stepbacks.json over 4 MiB is not read: the engine starts without step-backs.
+func TestHugeStepBacksFileIsNotRead(t *testing.T) {
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, "stepbacks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(`{"a.example":1}`)
+	f.Truncate(4<<20 + 1)
+	f.Close()
+	if s := openStepBacks(dir); len(s.m) != 0 {
+		t.Fatalf("read %d step-backs", len(s.m))
+	}
+}
+
 // Not covered, each with the reason; see the ticket's comments.
 func TestStateFilesThroughALinkOrWithHugeFields(t *testing.T) {
 	t.Skip("bug: a junction at downloads\\ or webview\\ is followed, and the data folder's ACL is the profile's own: see .scratch/followups-2026-11-27/issues/st-22-state-folder-links-recipes-and-acl.md")
