@@ -10,6 +10,7 @@ import (
 	"flag"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -84,6 +85,22 @@ func TestTheReleaseProgramsAreBuiltFromThePinnedModules(t *testing.T) {
 // The one replace allowed: envpprof swapped for the in-repo empty stub, so no
 // GOPPROF debug listener is linked (cmd/dms-engine/pprof_test.go).
 const envpprofStub = "github.com/anacrolix/envpprof v1.4.0 => ./third_party/envpprof"
+
+// The stub must stay empty: a package clause, no imports, no code.
+func TestTheEnvpprofStubIsEmpty(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "third_party", "envpprof", "envpprof.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "//") && l != "package envpprof" {
+			t.Errorf("the envpprof stub has code: %q", l)
+		}
+	}
+	if files, _ := filepath.Glob(filepath.Join("..", "third_party", "envpprof", "*")); len(files) != 2 {
+		t.Errorf("the envpprof stub has other files: %v", files)
+	}
+}
 
 // No replace directive swaps a module for another path or a local folder, and
 // every module in the binaries has a version.
