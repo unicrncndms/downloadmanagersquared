@@ -71,21 +71,44 @@ func TestDataFolderAndDriveRootAreNotRefused(t *testing.T) {
 	}
 }
 
-// open on a finished file of a type Windows runs: the policy today is that it opens at once (the user clicked Open).
+// open on a type Windows runs asks first (winutil.Dialog); Cancel opens nothing, a plain file opens without asking.
 func TestOpenOnExecutableTypesAsksFirst(t *testing.T) {
-	var opened []string
-	old := openFile
+	var opened, asked []string
+	answer := false
+	oldO, oldC := openFile, confirmRun
 	openFile = func(p string) error { opened = append(opened, p); return nil }
-	t.Cleanup(func() { openFile = old })
-	e := openTemp(t)
-	for i, ext := range []string{".lnk", ".url", ".hta", ".bat", ".exe"} {
-		id := fmt.Sprintf("x%d", i)
-		e.queue.Add(download.New(e, download.State{ID: id, URL: "https://x.test/f" + ext, Dir: t.TempDir(), Filename: "f" + ext, Size: 3,
-			Probed: true, Status: download.StatusCompleted, Finished: time.Now()}))
-		e.Call(nil, "open", []byte(fmt.Sprintf(`{"id":%q}`, id)))
+	confirmRun = func(name string) bool { asked = append(asked, name); return answer }
+	t.Cleanup(func() { openFile, confirmRun = oldO, oldC })
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(opened) > 0 {
-		t.Skip("bug: open runs a finished .lnk/.url/.hta/.bat/.exe without asking, see audit-2026-11-27-security/42 (open confirm not done) and st-03-open-executables.md")
+	defer e.Shutdown()
+	call := func(i int, name string) {
+		id := fmt.Sprintf("x%d", i)
+		e.queue.Add(download.New(e, download.State{ID: id, URL: "https://x.test/" + name, Dir: t.TempDir(), Filename: name, Size: 3,
+			Probed: true, Status: download.StatusCompleted, Finished: time.Now()}))
+		raw, _ := json.Marshal(idParams{ID: id})
+		if _, err := e.Call(nil, "open", raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exts := []string{".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".hta", ".scr", ".lnk", ".url", ".com", ".pif", ".jar", ".wsf", ".cpl", ".EXE"}
+	for i, ext := range exts {
+		call(i, "f"+ext)
+	}
+	if len(opened) != 0 || len(asked) != len(exts) {
+		t.Fatalf("Cancel: opened %v, asked %d of %d", opened, len(asked), len(exts))
+	}
+	answer = true
+	call(100, "f.exe")
+	if len(opened) != 1 {
+		t.Fatalf("Run: opened %v", opened)
+	}
+	asked = nil
+	call(101, "f.pdf")
+	if len(opened) != 2 || len(asked) != 0 {
+		t.Fatalf("a pdf: opened %v, asked %v", opened, asked)
 	}
 }
 

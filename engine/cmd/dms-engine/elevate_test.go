@@ -37,14 +37,18 @@ func TestRunElevatedHasThreeCallSites(t *testing.T) {
 // The engine has no debug listener or profiler a hostile environment value
 // could switch on (GOPPROF is read by anacrolix/envpprof at start).
 func TestEngineHoldsNoProfilerPackage(t *testing.T) {
-	t.Skip("bug: dms-engine.exe links github.com/anacrolix/envpprof and net/http/pprof (GOPPROF can open a listener), see st-28-pprof-in-engine-deps.md")
-	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	// go.mod replaces envpprof with an empty package (third_party/envpprof), so the real one is not linked.
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}} {{.Dir}}", ".").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range []string{"github.com/anacrolix/envpprof", "net/http/pprof"} {
-		if strings.Contains("\n"+string(out), "\n"+pkg+"\n") {
-			t.Errorf("%s is linked into dms-engine.exe", pkg)
+	for _, line := range strings.Split(string(out), "\n") {
+		pkg, dir, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if pkg == "net/http/pprof" {
+			t.Error("net/http/pprof is linked into dms-engine.exe")
+		}
+		if pkg == "github.com/anacrolix/envpprof" && !strings.Contains(strings.ReplaceAll(dir, `\`, "/"), "third_party/envpprof") {
+			t.Errorf("the real envpprof is linked into dms-engine.exe from %s", dir)
 		}
 	}
 }

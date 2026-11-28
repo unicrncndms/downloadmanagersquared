@@ -1,6 +1,11 @@
 package update
 
-import "testing"
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // Decision 11 (threat-model-decisions.md): release checksums are signed with a
 // key built into the engine. Nothing is signed yet, so the tests the signing
@@ -31,5 +36,26 @@ func TestAnOffSwitchStopsTheDailyCheck(t *testing.T) {
 // The folder holding the downloaded exe is the user's to write: the digest of
 // the exe should be checked again right before StartDetached.
 func TestTheExeIsCheckedAgainBeforeItStarts(t *testing.T) {
-	t.Skip("bug: Download hashes the zip, not the extracted exe, and downloadAndStart starts it without a second check, see st-29-update-exe-recheck.md")
+	z := makeZip(t, "dms-engine.exe")
+	srv := serve(t, z)
+	exe, sum, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(z))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(filepath.Dir(exe))
+	check := func() error {
+		f, err := os.Open(exe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		return CheckExe(f, sum)
+	}
+	if err := check(); err != nil {
+		t.Errorf("the unchanged exe: %v", err)
+	}
+	os.WriteFile(exe, []byte("swapped"), 0o755)
+	if check() == nil {
+		t.Error("a swapped exe passed the second check")
+	}
 }

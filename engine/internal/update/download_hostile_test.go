@@ -41,7 +41,7 @@ func TestDownloadDigestForms(t *testing.T) {
 	sum := sumOf(z)
 	// The hex digits are compared case-insensitively; the prefix is not optional.
 	upper := "sha256:" + strings.ToUpper(strings.TrimPrefix(sum, "sha256:"))
-	exe, err := Download(ctx, srv.Client(), srv.URL+"/z", upper)
+	exe, _, err := Download(ctx, srv.Client(), srv.URL+"/z", upper)
 	if err != nil {
 		t.Errorf("an upper-case digest is refused: %v", err)
 	} else {
@@ -60,7 +60,7 @@ func TestDownloadDigestForms(t *testing.T) {
 		"prefix only":   "sha256:",
 		"hex but not 0": "sha256:" + strings.Repeat("z", 64),
 	} {
-		exe, err := Download(ctx, srv.Client(), srv.URL+"/z", d)
+		exe, _, err := Download(ctx, srv.Client(), srv.URL+"/z", d)
 		mustRefuse(t, name, exe, err)
 	}
 }
@@ -74,7 +74,7 @@ func TestDownloadRefusesAnArchiveWithTwoEngines(t *testing.T) {
 	}
 	zw.Close()
 	srv := serve(t, buf.Bytes())
-	exe, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(buf.Bytes()))
+	exe, _, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(buf.Bytes()))
 	mustRefuse(t, "two dms-engine.exe", exe, err)
 }
 
@@ -82,7 +82,7 @@ func TestDownloadIgnoresEntriesThatAreNotExactlyTheEngine(t *testing.T) {
 	for _, name := range []string{`..\dms-engine.exe`, "../dms-engine.exe", "dms-engine.exe/", "sub/dms-engine.exe", `sub\dms-engine.exe`, "DMS-ENGINE.EXE", "dms-engine.exe.old", "/dms-engine.exe", `C:\dms-engine.exe`} {
 		z := makeZip(t, name)
 		srv := serve(t, z)
-		exe, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(z))
+		exe, _, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(z))
 		mustRefuse(t, name, exe, err)
 		srv.Close()
 	}
@@ -103,12 +103,12 @@ func TestDownloadCapsTheExeAndTheZip(t *testing.T) {
 		t.Fatalf("the test zip is %d bytes", buf.Len())
 	}
 	srv := serve(t, buf.Bytes())
-	exe, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(buf.Bytes()))
+	exe, _, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(buf.Bytes()))
 	mustRefuse(t, "bomb entry", exe, err)
 
 	big := bytes.Repeat([]byte("x"), 1500)
 	srv2 := serve(t, big)
-	exe, err = Download(context.Background(), srv2.Client(), srv2.URL+"/z", sumOf(big))
+	exe, _, err = Download(context.Background(), srv2.Client(), srv2.URL+"/z", sumOf(big))
 	mustRefuse(t, "oversized download", exe, err)
 }
 
@@ -119,7 +119,7 @@ func TestDownloadRefusesAddressesNotOnGitHub(t *testing.T) {
 		"https://github.com.evil.example/o/r/z", "https://github.com@evil.example/z", "http://github.com/o/r/z",
 		"https://GITHUB.com/z", "https://evil.example/https://github.com/z", "//github.com/z", "https://github.com:444@evil.example/z", "",
 	} {
-		exe, err := Download(context.Background(), http.DefaultClient, u, "sha256:"+strings.Repeat("0", 64))
+		exe, _, err := Download(context.Background(), http.DefaultClient, u, "sha256:"+strings.Repeat("0", 64))
 		mustRefuse(t, u, exe, err)
 	}
 }
@@ -136,7 +136,7 @@ func TestDownloadFromARedirectIsStillChecked(t *testing.T) {
 	old := assetPrefix
 	assetPrefix = srv.URL
 	defer func() { assetPrefix = old }()
-	exe, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(good))
+	exe, _, err := Download(context.Background(), srv.Client(), srv.URL+"/z", sumOf(good))
 	mustRefuse(t, "redirect to other bytes", exe, err)
 }
 

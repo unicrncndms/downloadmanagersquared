@@ -35,9 +35,12 @@ test("CI checks the release packages and the engine exe's strings after the buil
 
 // ---- P-ENV-PPROF ----
 
-test("dms-engine links neither net/http/pprof nor envpprof, which opens a listener for GOPPROF", { skip: hasGo || "bug: anacrolix/torrent's internal/testutil pulls envpprof into dms-engine.exe, so GOPPROF=http=... opens a pprof listener; see .scratch/followups-2026-11-27/issues/st-28-pprof-in-engine-deps.md" }, () => {
-  const deps = goDeps("./cmd/dms-engine");
-  assert.deepEqual(deps.filter((d) => d === "net/http/pprof" || d === "github.com/anacrolix/envpprof"), []);
+test("dms-engine links neither net/http/pprof nor envpprof, which opens a listener for GOPPROF", { skip: hasGo }, () => {
+  // go.mod replaces envpprof with an empty package (engine/third_party/envpprof): the real one is the listener.
+  const r = spawnSync("go", ["list", "-deps", "-f", "{{.ImportPath}} {{.Dir}}", "./cmd/dms-engine"], { cwd: path.join(ROOT, "engine") });
+  assert.equal(r.status, 0, r.stderr.toString());
+  const deps = r.stdout.toString().split(/\r?\n/).filter(Boolean).map((l) => l.split(" "));
+  assert.deepEqual(deps.filter(([p, d]) => p === "net/http/pprof" || (p === "github.com/anacrolix/envpprof" && !d.replace(/\\/g, "/").includes("third_party/envpprof"))), []);
 });
 
 // ---- S-FUZZ-CI ----

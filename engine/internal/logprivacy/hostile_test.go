@@ -41,7 +41,6 @@ func TestScrubPosixHome(t *testing.T) {
 
 // A host whose ending is longer than five letters is not seen as a host.
 func TestScrubLongTLD(t *testing.T) {
-	t.Skip("bug: a host with a 6+ letter ending (host.name.technology) is not scrubbed at Strict, see st-31-scrub-long-tld.md")
 	if got := Scrub("lookup host.SENTINEL1.technology: no such host", "", Strict); strings.Contains(got, "SENTINEL1") {
 		t.Errorf("Scrub = %q", got)
 	}
