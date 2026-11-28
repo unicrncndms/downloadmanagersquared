@@ -132,7 +132,8 @@ var (
 	// A name in an archive's folders, as an error writes it: big/file001.bin.
 	relRE = regexp.MustCompile(`[^\s/\\:"'<>()]+(?:/[^\s/\\:"'<>()]+)*/[^\s/\\:"'<>()]*\.[A-Za-z][A-Za-z0-9]{0,4}\b`)
 	// A name with a file type, or a host: the last ending starts with a letter (not 1.0.0 or an address).
-	nameRE = regexp.MustCompile(`(?i)\b[\w-]+(?:\.[\w-]+)*\.[a-z][a-z0-9]{0,4}\b`)
+	// shortcut: a longer ending (.technology) only after two labels and in lower case, so Go names (pkg.Type.Method) stay; widen if a log shows another.
+	nameRE = regexp.MustCompile(`(?i)\b[\w-]+(?:\.[\w-]+)*\.[a-z][a-z0-9]{0,4}\b|\b[\w-]+(?:\.[\w-]+)+\.(?-i:[a-z]{6,})\b`)
 	ip4RE  = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 	ip6RE  = regexp.MustCompile(`(?i)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}`)
 	// The file type kept of a path: its last ending, and before it endings that
