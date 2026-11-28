@@ -2,6 +2,7 @@
 // Chromium MV3 service-worker entry: the shim, then the same scripts as background.scripts in manifest.json (a test keeps the lists equal).
 importScripts(
   "../lib/browser-shim.js",
+  "../lib/suffixes.js",
   "../lib/capture-rules.js",
   "../lib/recipe.js",
   "../lib/ready.js",

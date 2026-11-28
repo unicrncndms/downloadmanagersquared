@@ -6,6 +6,8 @@
 
 // hostOf is list.js's. The background loads list.js after this file, before any call.
 const listLib = typeof module !== "undefined" ? require("./list.js") : globalThis;
+// suffixes.js is generated (engine/cmd/gen-suffixes). The background loads it before this file.
+const suffixRules = typeof module !== "undefined" ? require("./suffixes.js") : globalThis.PUBLIC_SUFFIX_RULES;
 
 // Lower-cased response headers as a plain object.
 function headerMap(headers) {
@@ -69,33 +71,19 @@ function dispositionName(h) {
   return m ? m[1].trim() : "";
 }
 
-// Two-label public suffixes under which each name is its own site: a trimmed
-// Public Suffix List (country second levels and the big hosting suffixes).
-// shortcut: hand-trimmed, not the whole list; refresh from publicsuffix.org at release.
-const PUBLIC_SUFFIXES = new Set(`
-co.uk org.uk ac.uk gov.uk me.uk ltd.uk plc.uk net.uk sch.uk nhs.uk
-com.au net.au org.au edu.au gov.au asn.au id.au co.nz org.nz net.nz govt.nz ac.nz
-co.jp ne.jp or.jp ac.jp go.jp gr.jp co.kr or.kr ne.kr go.kr ac.kr
-com.cn net.cn org.cn gov.cn edu.cn com.hk org.hk net.hk com.tw org.tw net.tw idv.tw com.sg org.sg edu.sg gov.sg
-co.in net.in org.in gov.in ac.in firm.in com.my net.my org.my com.ph com.vn com.pk com.bd co.id or.id ac.id co.th in.th ac.th
-com.br net.br org.br gov.br com.ar com.mx org.mx gob.mx com.co com.pe com.ve com.uy com.ec com.bo com.py cl.cl
-co.za org.za gov.za ac.za com.ng com.eg co.ke or.ke co.tz com.gh co.ug co.zw
-com.tr org.tr net.tr gen.tr co.il org.il ac.il com.sa com.ua org.ua net.ua com.ru org.ru net.ru com.pl net.pl org.pl
-co.at or.at com.es org.es com.pt com.gr com.cy co.hu com.mt
-github.io gitlab.io pages.dev workers.dev netlify.app vercel.app herokuapp.com azurewebsites.net cloudfront.net
-appspot.com web.app firebaseapp.com blogspot.com wordpress.com tumblr.com glitch.me repl.co fly.dev onrender.com
-s3.amazonaws.com amazonaws.com cloudapp.net azurestaticapps.net blob.core.windows.net ngrok.io ngrok-free.app
-`.trim().split(/\s+/));
-
-// "Same site" key: the registrable domain, the name just under a public suffix.
+// "Same site" key: the registrable domain, the name just under a public suffix
+// (the Public Suffix List's normal, wildcard and exception rules, from suffixes.js).
 function siteOf(url) {
   const host = listLib.hostOf(url);
   if (/^[\d.]+$|:/.test(host)) return host; // an IP address has no parent domain: 10.0.0.1 and 192.168.0.1 are two sites
   const labels = host.split(".");
-  for (let n = Math.min(4, labels.length - 1); n >= 2; n--) {
-    if (PUBLIC_SUFFIXES.has(labels.slice(-n).join("."))) return labels.slice(-n - 1).join(".");
+  let suffix = 1; // the list's default rule "*": the last label
+  for (let n = 2; n <= labels.length; n++) {
+    const cand = labels.slice(-n).join(".");
+    if (suffixRules.exc.has(cand)) { suffix = n - 1; break; }
+    if (suffixRules.normal.has(cand) || suffixRules.wild.has(labels.slice(-n + 1).join("."))) suffix = n;
   }
-  return labels.slice(-2).join(".");
+  return suffix >= labels.length ? host : labels.slice(-suffix - 1).join(".");
 }
 
 function isHttp(url) {

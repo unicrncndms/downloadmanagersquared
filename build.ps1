@@ -46,6 +46,9 @@ $bundle = Join-Path $root 'engine\internal\bundle\files'
 $pages = Join-Path $root 'engine\internal\ui\files'
 Push-Location (Join-Path $root 'engine')
 try {
+    # extension\lib\suffixes.js, the public-suffix rules of x/net's version in go.mod (committed, so the extension has no build step)
+    & $go run ./cmd/gen-suffixes
+    if ($LASTEXITCODE) { throw 'generating suffixes.js failed' }
     if (-not $NoTests) {
         & $go test ./...
         if ($LASTEXITCODE) { throw 'tests failed' }

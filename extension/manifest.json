@@ -36,6 +36,7 @@
   ],
   "background": {
     "scripts": [
+      "lib/suffixes.js",
       "lib/capture-rules.js",
       "lib/recipe.js",
       "lib/ready.js",

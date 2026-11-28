@@ -153,3 +153,17 @@ test("the Referer under a Referrer-Policy: none for no-referrer, the origin for 
   }
   assert.equal(r.refererFor(undefined, "about:blank"), ""); // no page to name
 });
+
+test("siteOf: the registrable domain by the Public Suffix List's normal, wildcard and exception rules", () => {
+  const site = (host) => r.siteOf(`https://${host}/x`);
+  assert.equal(site("www.example.com"), "example.com");
+  assert.equal(site("a.b.example.co.uk"), "example.co.uk");
+  assert.equal(site("user.github.io"), "user.github.io");
+  assert.equal(site("a.user.github.io"), "user.github.io");
+  assert.equal(site("foo.bar.ck"), "foo.bar.ck"); // *.ck: bar.ck is the suffix
+  assert.equal(site("www.ck"), "www.ck"); // !www.ck: an exception, ck is the suffix
+  assert.equal(site("a.www.ck"), "www.ck");
+  assert.equal(site("co.uk"), "co.uk");
+  assert.equal(site("localhost"), "localhost");
+  assert.equal(site("10.0.0.1"), "10.0.0.1");
+});
