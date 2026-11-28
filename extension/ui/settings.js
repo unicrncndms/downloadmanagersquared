@@ -92,7 +92,8 @@ function tunnelRow(i, tun, usedBy) {
     el("b", {}, i.name),
     tun ? el("div", { class: "vpn" },
       badge((pia ? "PIA · " : "") + (TUNNEL_TEXT[tun.tunnelState] || tun.tunnelState).replace(/^VPN /, ""), TUNNEL_CLASS[tun.tunnelState], tun.ip),
-      tun.tunnelError ? el("span", { class: "muted tunnel-error" }, tun.tunnelError) : null)
+      tun.tunnelError ? el("span", { class: "muted tunnel-error" }, tun.tunnelError) : null,
+      tun.tunnelNote ? el("span", { class: "tunnel-note" }, tun.tunnelNote) : null)
       : el("span", { class: "muted" }, "No tunnel"),
     region && el("label", {}, "Region ", region, tun && tun.region ? el("span", { class: "muted" }, "in " + tun.region) : null,
       el("span", { class: "info", tabindex: "0", "data-tip": "Where this connection's tunnel comes out. Connections in different regions get different IPs, which torrents see as different peers. Spread automatically gives each tunnel the nearest region no other one is in, those with port forwarding first. A PIA server carries one of your tunnels at a time, so in a region with one server only one connection connects." })),
@@ -194,7 +195,7 @@ let tunnelSig = "";
 function showTunnels(ifaces, tunnels, settings) {
   const box = $("tunnelBox");
   box.hidden = !tunnelsShown(settings.vpnProvider, tunnels.size);
-  const sig = JSON.stringify([ifaces.map((i) => { const t = tunnels.get(i.id); return [i.id, i.name, i.piaRegion, i.hidden, t && [t.provider, t.tunnelState, t.tunnelError, t.ip, t.forwardedPort, t.color, t.region]]; }), piaRegionList.length]);
+  const sig = JSON.stringify([ifaces.map((i) => { const t = tunnels.get(i.id); return [i.id, i.name, i.piaRegion, i.hidden, t && [t.provider, t.tunnelState, t.tunnelError, t.tunnelNote, t.ip, t.forwardedPort, t.color, t.region]]; }), piaRegionList.length]);
   // Not under the typing or an open region list; a colour just picked shows at once (as renderIfaces).
   const at = $("tunnelList").contains(document.activeElement) ? document.activeElement : null;
   if (sig === tunnelSig || (at && at.matches("input:not([type=checkbox]), select, textarea"))) return;

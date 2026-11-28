@@ -41,6 +41,26 @@ type Config struct {
 	Keepalive    int // seconds, 0 = none
 }
 
+// LocalNote says, for the settings page, when the config points at this
+// computer or its LAN: its endpoint (a WireGuard server on the user's own LAN
+// is a real setup, so it is kept and only shown) or a DNS server. "" if not.
+// shortcut: a host name that resolves to a local address is not noticed (no
+// lookup here), and a DNS server in 10/8 or 172.16/12 is taken as the VPN's
+// own, as providers use those inside the tunnel; upgrade if either bites.
+func (c Config) LocalNote() string {
+	local := func(a netip.Addr) bool { return a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsPrivate() }
+	host, _, _ := net.SplitHostPort(c.Endpoint)
+	if a, err := netip.ParseAddr(host); err == nil && local(a.Unmap()) || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return "The endpoint " + host + " is on this computer or your network, not the internet."
+	}
+	for _, d := range c.DNS {
+		if d.IsLoopback() || d.IsLinkLocalUnicast() || d.Is4() && d.As4()[0] == 192 && d.As4()[1] == 168 {
+			return "The DNS server " + d.String() + " is on this computer or your network, not in the tunnel."
+		}
+	}
+	return ""
+}
+
 // amneziaKeys are the [Interface] settings AmneziaWG adds to disguise its
 // packets. A server expecting them never answers plain WireGuard, so a config
 // with them is refused rather than imported as a tunnel that never comes up.

@@ -44,6 +44,7 @@ type IfaceView struct {
 	Of            string `json:"of,omitempty"`          // a tunnel's interface
 	TunnelState   string `json:"tunnelState,omitempty"` // "up", "connecting", "down" (retrying), "off" (its interface isn't used)
 	TunnelError   string `json:"tunnelError,omitempty"`
+	TunnelNote    string `json:"tunnelNote,omitempty"`    // the config points at this computer or the LAN, in words: a warning, the tunnel runs
 	HasTunnel     bool   `json:"hasTunnel,omitempty"`     // an interface with a tunnel configured
 	Provider      string `json:"provider,omitempty"`      // a tunnel's: "conf" or "pia"
 	ForwardedPort int    `json:"forwardedPort,omitempty"` // an imported tunnel's port typed in by the user

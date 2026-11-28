@@ -88,6 +88,26 @@ func TestEndpointAndDNSInsideTheLANAreKeptAsWritten(t *testing.T) {
 	}
 }
 
+// The settings page warns on a tunnel that points at this computer or the LAN.
+func TestLocalNoteNamesAnEndpointOrDNSOnThisComputerOrTheLAN(t *testing.T) {
+	for _, ep := range []string{"127.0.0.1:51820", "192.168.1.1:51820", "localhost:51820", "[::1]:51820"} {
+		cfg, err := ParseConf(strings.Replace(hostileConf(t, "", ""), "Endpoint = 1.2.3.4:51820", "Endpoint = "+ep, 1))
+		if err != nil || cfg.LocalNote() == "" {
+			t.Errorf("endpoint %s: note %q, %v", ep, cfg.LocalNote(), err)
+		}
+	}
+	for _, dns := range []string{"127.0.0.1", "192.168.1.1", "169.254.1.1"} {
+		cfg, err := ParseConf(hostileConf(t, "DNS = "+dns, ""))
+		if err != nil || cfg.LocalNote() == "" {
+			t.Errorf("DNS %s: note %q, %v", dns, cfg.LocalNote(), err)
+		}
+	}
+	cfg, err := ParseConf(hostileConf(t, "DNS = 10.64.0.1", ""))
+	if err != nil || cfg.LocalNote() != "" {
+		t.Errorf("a public endpoint with the VPN's own DNS: note %q, %v", cfg.LocalNote(), err)
+	}
+}
+
 func TestAConfWithASecondPeerOrAnIPv6OnlyAddressIsRefused(t *testing.T) {
 	if _, err := ParseConf(hostileConf(t, "", "\n[Peer]\nPublicKey = AAAA")); err == nil {
 		t.Error("two peers were accepted")

@@ -433,6 +433,7 @@ type Status struct {
 	ForwardedPort int    // typed in by the user
 	SocksPort     int
 	Region        string // PIA: the name of the region its tunnel is in, once known
+	Note          string // the config points at this computer or the LAN, in words; "" if not
 }
 
 // Status is every configured tunnel as of now.
@@ -453,6 +454,7 @@ func (t *Tunnels) Status(now time.Time) []Status {
 		s := Status{
 			Iface: id, State: state, Err: te.err, Provider: te.prov.name(),
 			ForwardedPort: t.typedPortLocked(te), SocksPort: te.socks.Port(), Region: te.regionName,
+			Note: te.cfg.LocalNote(),
 		}
 		if te.cfg.Address.IsValid() {
 			s.Address = te.cfg.Address.String()

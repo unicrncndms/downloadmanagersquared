@@ -127,6 +127,7 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px;
 }
 .uplink { margin-top: var(--s3); font-size: 13px; display: grid; gap: var(--s1); }
 .uplink .warn { color: var(--warn); }
+.tunnel-note { color: var(--warn); }
 
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .swatches button { width: 26px; height: 26px; padding: 0; border-radius: var(--r); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }

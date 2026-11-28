@@ -95,7 +95,7 @@ func (e *Engine) tunnelViewsLocked(tunnels []vpn.Status, speeds map[string]float
 			ID: paths.Tunnel(id), Name: "VPN via " + name, Tunnel: true, Of: id, IP: st.Address,
 			Present: st.State == "up", Color: e.tunnelColorLocked(id), Enabled: true, Connections: e.connsLocked(id),
 			SocksPort: st.SocksPort, Speed: speeds[paths.Tunnel(id)], Incoming: st.Incoming,
-			TunnelState: st.State, TunnelError: st.Err, Provider: st.Provider, ForwardedPort: st.ForwardedPort, Region: st.Region,
+			TunnelState: st.State, TunnelError: st.Err, TunnelNote: st.Note, Provider: st.Provider, ForwardedPort: st.ForwardedPort, Region: st.Region,
 		}
 		if ent != nil {
 			// A tunnel follows its interface's upload switch and shares its limits.
