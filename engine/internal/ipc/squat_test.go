@@ -46,8 +46,10 @@ func TestDialRefusesASquatterThatIsNotTheEngineImage(t *testing.T) {
 		ln2.Close()
 		t.Fatal("the engine listens on a name a squatter holds")
 	}
+	// The squatter is this test process, so name an engine image elsewhere.
+	engineImage = func() (string, error) { return `C:\Program Files\DMS\dms-engine.exe`, nil }
 	if c, err := Dial(time.Second); err == nil {
 		c.Close()
-		t.Skip("bug: Dial hands the cookies to any same-user process that holds the pipe name first, see st-01-pipe-squatter-same-user.md")
+		t.Fatal("dialled a same-user process that is not the engine image")
 	}
 }

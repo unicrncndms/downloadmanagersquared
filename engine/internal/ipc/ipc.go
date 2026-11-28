@@ -10,8 +10,11 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -365,7 +368,9 @@ func ReadLine(r *bufio.Reader, max int) ([]byte, error) {
 }
 
 // Dial connects to the current user's running engine. It refuses a pipe whose
-// server runs as anyone else, so another user can't pose as the engine.
+// server runs as anyone else, so another user can't pose as the engine, and one
+// whose process is not the dms-engine.exe beside this exe, so a same-user
+// process that took the name first doesn't get the calls.
 func Dial(timeout time.Duration) (net.Conn, error) {
 	sid, err := winutil.CurrentUserSID()
 	if err != nil {
@@ -378,6 +383,9 @@ func Dial(timeout time.Duration) (net.Conn, error) {
 	owner, err := serverUser(c)
 	if err == nil && owner != sid {
 		err = fmt.Errorf("its process runs as %s", owner)
+	}
+	if err == nil {
+		err = checkImage(c)
 	}
 	if err != nil {
 		c.Close()
@@ -418,6 +426,41 @@ func Call(method string) (json.RawMessage, error) {
 		}
 		return resp.Result, nil
 	}
+}
+
+// checkImage is nil when the process serving c runs the engine exe.
+func checkImage(c net.Conn) error {
+	f, ok := c.(interface{ Fd() uintptr })
+	if !ok {
+		return errors.New("no pipe handle")
+	}
+	var pid uint32
+	if err := windows.GetNamedPipeServerProcessId(windows.Handle(f.Fd()), &pid); err != nil {
+		return err
+	}
+	got, err := winutil.ProcessImage(pid)
+	if err != nil {
+		return err
+	}
+	want, err := engineImage()
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(got, want) {
+		return fmt.Errorf("its process runs %s, not %s", got, want)
+	}
+	return nil
+}
+
+// engineImage is the engine exe the pipe's server must run: dms-engine.exe
+// beside this exe (the engine itself, or the host). A var so tests, which run
+// as neither, can name their own.
+var engineImage = func() (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(self), "dms-engine.exe"), nil
 }
 
 // serverUser is the user of the process serving the pipe c is connected to.

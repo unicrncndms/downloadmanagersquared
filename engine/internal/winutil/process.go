@@ -34,7 +34,7 @@ func ProcessesOf(exe string) []uint32 {
 		if pe.ProcessID == self || strings.ToLower(windows.UTF16ToString(pe.ExeFile[:])) != base {
 			continue
 		}
-		if p, err := processExe(pe.ProcessID); err == nil && strings.EqualFold(p, exe) {
+		if p, err := ProcessImage(pe.ProcessID); err == nil && strings.EqualFold(p, exe) {
 			out = append(out, pe.ProcessID)
 		}
 	}

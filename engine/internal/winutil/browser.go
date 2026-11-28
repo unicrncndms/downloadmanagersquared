@@ -117,7 +117,7 @@ func ParentExe() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if exe, err = processExe(ppid); err != nil {
+		if exe, err = ProcessImage(ppid); err != nil {
 			return "", err
 		}
 		if !strings.EqualFold(filepath.Base(exe), "cmd.exe") {
@@ -144,7 +144,8 @@ func parentPID(pid uint32) (uint32, error) {
 	return 0, err
 }
 
-func processExe(pid uint32) (string, error) {
+// ProcessImage is the path of the exe a process runs.
+func ProcessImage(pid uint32) (string, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
 		return "", err

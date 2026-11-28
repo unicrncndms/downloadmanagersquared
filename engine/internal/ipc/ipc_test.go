@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,9 @@ func testPipe(t *testing.T) {
 	old := pipePrefix
 	pipePrefix = fmt.Sprintf(`\\.\pipe\dms-test-%d-`, time.Now().UnixNano())
 	t.Cleanup(func() { pipePrefix = old })
+	oldImage := engineImage // the test exe plays the engine
+	engineImage = os.Executable
+	t.Cleanup(func() { engineImage = oldImage })
 }
 
 func TestPipeNameHoldsTheUsersSID(t *testing.T) {
