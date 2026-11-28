@@ -132,7 +132,7 @@ func (d *Download) relocate(ctx context.Context) error {
 	case err == nil:
 		f.Into, f.Moving, f.MoveError, f.MoveOut, f.MovePart = target, "", "", "", ""
 		if m.newOut != "" {
-			f.Out = m.newOut
+			f.Out, f.Made = m.newOut, true
 		}
 		d.st.Dir = target
 		if m.newPart != "" {

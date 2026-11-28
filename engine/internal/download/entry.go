@@ -28,7 +28,10 @@ func (d *Download) Discard(deleteFile bool) {
 	part, out, moveOut, movePart := d.partPath(), "", "", ""
 	if f := d.st.Folder; f != nil {
 		// With the copies a move between drives left halfway, as after a crash.
-		out, moveOut, movePart = f.Out, f.MoveOut, f.MovePart
+		movePart = f.MovePart
+		if f.Made { // a folder the engine did not make may be the user's own
+			out, moveOut = f.Out, f.MoveOut
+		}
 	}
 	d.mu.Unlock()
 	if set != nil {

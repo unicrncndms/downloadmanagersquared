@@ -418,13 +418,32 @@ func TestDiscardDeletesTheFolderAndThePart(t *testing.T) {
 	part := filepath.Join(dir, "big.zip"+partSuffix)
 	os.WriteFile(part, []byte("zip"), 0o644)
 	d := New(&testEnv{}, State{ID: "f8", Dir: dir, Filename: "big.zip", Status: StatusPaused,
-		Folder: &Folder{On: true, Into: dir, Out: out, Freed: []Range{{0, 1}}}})
+		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Freed: []Range{{0, 1}}}})
 	if d.Path() != out {
 		t.Fatalf("path %s, want the folder", d.Path())
 	}
 	d.Discard(true)
 	if got := names(t, dir); len(got) != 0 {
 		t.Fatalf("left: %v", got)
+	}
+}
+
+// A state naming a folder the engine did not make (no Made) loses only its .part: the folder may be the user's.
+func TestDiscardLeavesAFolderTheEngineDidNotMake(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "mine")
+	os.MkdirAll(out, 0o755)
+	os.WriteFile(filepath.Join(out, "a.txt"), []byte("a"), 0o644)
+	part := filepath.Join(dir, "big.zip"+partSuffix)
+	os.WriteFile(part, []byte("zip"), 0o644)
+	d := New(&testEnv{}, State{ID: "f8b", Dir: dir, Filename: "big.zip", Status: StatusPaused,
+		Folder: &Folder{On: true, Into: dir, Out: out, Freed: []Range{{0, 1}}}})
+	d.Discard(true)
+	if got := names(t, dir); len(got) != 1 || got[0] != "mine" {
+		t.Fatalf("left: %v, want only mine", got)
+	}
+	if _, err := os.Stat(filepath.Join(out, "a.txt")); err != nil {
+		t.Fatal(err)
 	}
 }
 

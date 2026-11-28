@@ -83,7 +83,30 @@ func TestAWildcardFilenameDeletesNothingBeyondItself(t *testing.T) {
 // A state loaded with Folder.Out pointing at a folder of the user's that already holds files, removed with
 // deleteFile, leaves that folder alone: only what the engine made is deleted. Today Discard is RemoveAll(Out).
 func TestRemovingAFolderDownloadLeavesAFolderItDidNotMake(t *testing.T) {
-	t.Skip("bug: Discard of an unfinished folder download is RemoveAll(Folder.Out), whatever Out holds, see .scratch/followups-2026-11-27/issues/st-22-folder-out-removeall-and-recycle-junction.md")
+	dir := t.TempDir()
+	save := filepath.Join(t.TempDir(), "save")
+	mine := filepath.Join(save, "mine")
+	os.MkdirAll(mine, 0o755)
+	os.WriteFile(filepath.Join(mine, "a.txt"), []byte("mine"), 0o644)
+	e, err := open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Shutdown()
+	q := func(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
+	js := `{"id":"f1","url":"https://example.com/a.zip","dir":"` + q(save) + `","filename":"a.zip","status":"paused","folder":{"on":true,"into":"` + q(save) + `","out":"` + q(mine) + `"}}`
+	plantState(t, dir, "downloads", "f1", js)
+	e, err = open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	if err := e.Remove("f1", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(mine, "a.txt")); err != nil {
+		t.Errorf("the user's folder was deleted: %v", err)
+	}
 }
 
 // A Recycle of a path that is a junction does not follow it: the target's files stay.

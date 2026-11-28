@@ -24,6 +24,7 @@ type Folder struct {
 
 	Into string `json:"into,omitempty"` // the folder to extract into, "" until confirmed
 	Out  string `json:"out,omitempty"`  // the output folder in it, once named
+	Made bool   `json:"made,omitempty"` // the engine made Out: only then is removing the download with its files allowed to remove the folder
 
 	Done   []int64 `json:"done,omitempty"`   // the Start of every Entry done
 	Freed  []Range `json:"freed,omitempty"`  // bytes of the .part freed; any lock the mode

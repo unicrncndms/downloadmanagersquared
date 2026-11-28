@@ -769,7 +769,7 @@ func (s *Set) finish(run *setRun, members map[int]partInfo) {
 	for _, m := range members {
 		d := m.d
 		d.mu.Lock()
-		d.st.Folder.Out = out
+		d.st.Folder.Out, d.st.Folder.Made = out, true
 		d.st.Folder.Password = "" // kept only as long as it's needed
 		d.mu.Unlock()
 		d.changed()
@@ -799,7 +799,7 @@ func (s *Set) sweep(out string, members map[int]partInfo) (left bool) {
 		d := m.d
 		d.mu.Lock()
 		if f := d.st.Folder; f != nil && f.Out == "" {
-			f.Out = out
+			f.Out, f.Made = out, true
 			f.Password = ""
 		}
 		d.mu.Unlock()

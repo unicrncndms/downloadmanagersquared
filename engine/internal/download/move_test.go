@@ -414,7 +414,7 @@ func TestRemovingAfterACrashMidMoveDeletesTheCopies(t *testing.T) {
 		os.WriteFile(p, []byte("zip"), 0o644)
 	}
 	d := New(&testEnv{}, State{ID: "m9", Dir: from, Filename: "big.zip", Size: 3, Allocated: true, RangeOK: true, Status: StatusPaused,
-		Folder: &Folder{On: true, Into: from, Out: oldOut, Moving: to, MoveOut: newOut, MovePart: newPart}})
+		Folder: &Folder{On: true, Into: from, Out: oldOut, Made: true, Moving: to, MoveOut: newOut, MovePart: newPart}})
 	d.Discard(true)
 	for _, p := range []string{oldOut, newOut, oldPart, newPart} {
 		if exists(p) {

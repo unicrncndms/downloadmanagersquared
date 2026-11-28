@@ -467,7 +467,7 @@ func (e *Extraction) nameOut(p1 archivePart, into string) (string, error) {
 		return "", err
 	}
 	p1.editFolder(func(f *Folder) bool {
-		f.Out = out
+		f.Out, f.Made = out, true
 		return true
 	})
 	return out, nil
