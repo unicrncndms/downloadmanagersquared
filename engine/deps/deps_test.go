@@ -81,6 +81,10 @@ func TestTheReleaseProgramsAreBuiltFromThePinnedModules(t *testing.T) {
 	}
 }
 
+// The one replace allowed: envpprof swapped for the in-repo empty stub, so no
+// GOPPROF debug listener is linked (cmd/dms-engine/pprof_test.go).
+const envpprofStub = "github.com/anacrolix/envpprof v1.4.0 => ./third_party/envpprof"
+
 // No replace directive swaps a module for another path or a local folder, and
 // every module in the binaries has a version.
 func TestNoModuleIsReplacedOrUnversioned(t *testing.T) {
@@ -89,7 +93,7 @@ func TestNoModuleIsReplacedOrUnversioned(t *testing.T) {
 		if len(f) == 0 {
 			continue
 		}
-		if strings.Contains(l, "=>") {
+		if strings.Contains(l, "=>") && strings.TrimSpace(l) != envpprofStub {
 			t.Errorf("replaced: %s", l)
 		}
 		if len(f) < 2 && f[0] != "downloadmanagersquared/engine" {
