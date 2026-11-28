@@ -20,13 +20,42 @@ func setupLog(dir string) {
 	log.SetOutput(l)
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 	// A panic's trace goes to stderr, which a GUI exe has nowhere: keep it in crash.log.
-	if f, err := os.OpenFile(filepath.Join(dir, "crash.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+	crash := filepath.Join(dir, "crash.log")
+	tidyCrashLog(crash, dir, logprivacy.Get(), crashMax)
+	if f, err := os.OpenFile(crash, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		fmt.Fprintf(f, "\n=== engine started %s\n", time.Now().Format(time.RFC3339))
 		if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
 			log.Printf("crash.log: %v", err)
 		}
 		f.Close() // SetCrashOutput keeps its own handle
 	}
+}
+
+// crashMax is the size past which crash.log becomes crash.log.old at the next start.
+const crashMax = 1 << 20
+
+// tidyCrashLog is what the engine does with the traces of earlier crashes at
+// every start (the runtime writes a trace itself, as it dies, so it cannot be
+// scrubbed then): they are scrubbed as engine.log is, and a file past max
+// becomes path+".old", replacing the last one, so it neither grows for ever
+// nor keeps a URL's token or a header from a panic value.
+func tidyCrashLog(path, data string, level logprivacy.Level, max int64) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	lines := strings.Split(string(b), "\n")
+	for i, l := range lines {
+		lines[i] = logprivacy.Scrub(l, data, level)
+	}
+	out := []byte(strings.Join(lines, "\n"))
+	if int64(len(out)) > max {
+		if os.WriteFile(path+".old", out, 0o644) == nil {
+			os.Remove(path)
+		}
+		return
+	}
+	os.WriteFile(path, out, 0o644)
 }
 
 // logFile is the engine's log: past max bytes it becomes <path>.old (replacing

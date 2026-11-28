@@ -24,7 +24,7 @@ Fixing each `log.Printf` doesn't hold: most of this comes from error strings the
 ## Consequences
 
 - Lines already written stay as they were; changing the level only changes new lines. `engine.log.old` too.
-- `crash.log` (Go's crash traces) isn't scrubbed. It holds the program's own code and memory addresses, not the user's data.
+- `crash.log` (Go's crash traces) is written by the runtime as the engine dies, so it cannot be scrubbed then: at the next start the earlier traces are scrubbed as engine.log is, and a file past 1 MB becomes `crash.log.old` (`tidyCrashLog`). A trace is unscrubbed until that start.
 - Standard isn't airtight: a file's name written without a folder (some errors do) still shows, and so does the first word of a folder name with a space. *Increased* leaves out every such name.
 - *Increased* also mangles code names in error text that look like file names (`d.links` becomes `x.links`).
 - Masked addresses can't be compared: two tunnels with the same exit IP both read `<public IPv4>`. A stable code per address would need a random key per install, as an IPv4 hash can be reversed by trying them all.
