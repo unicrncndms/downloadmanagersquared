@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"downloadmanagersquared/engine/internal/atomicfile"
 	"downloadmanagersquared/engine/internal/download"
@@ -20,7 +22,11 @@ import (
 // loadDownloads restores both kinds, in the order they were added. Unreadable
 // state files are set aside, with one balloon for all of them.
 func (e *Engine) loadDownloads() {
-	if id := setAsideCrashed(e.dir); id != "" {
+	id := setAsideCrashed(e.dir)
+	if rid := setAsideResumed(e.dir, e.unclean); id == "" {
+		id = rid
+	}
+	if id != "" {
 		notify("A download was set aside", "The engine stopped while restoring it. Its state is kept as "+id+".json.broken; the rest are restored.", nil)
 	}
 	var all []queue.Entry
@@ -84,7 +90,13 @@ func setAsideCrashed(dir string) string {
 		return ""
 	}
 	os.Remove(filepath.Join(dir, loadingFile))
-	kind, id, _ := strings.Cut(string(b), "/")
+	return setAsideNamed(dir, string(b))
+}
+
+// setAsideNamed sets aside the state named "kind/id"; its id, or "" when the
+// name is not a plain state of this folder.
+func setAsideNamed(dir, name string) string {
+	kind, id, _ := strings.Cut(name, "/")
 	if kind != "downloads" && kind != "torrents" || !plainID.MatchString(id) {
 		return ""
 	}
@@ -96,6 +108,55 @@ func setAsideCrashed(dir string) string {
 	log.Printf("state %s was loading when the engine stopped: set aside", f)
 	setAsideWithoutCookies(f, st)
 	return id
+}
+
+// resumeWindow is how long after start a crash is blamed on the first entry
+// that started running; resumingFile lists those entries, one "kind/id" a line.
+const (
+	resumeWindow = 30 * time.Second
+	resumingFile = "resuming"
+)
+
+// noteResuming records, during the resume window, each entry that started
+// running, in order; after the window it removes the record. Called by schedule.
+func (e *Engine) noteResuming() {
+	e.resumeMu.Lock()
+	defer e.resumeMu.Unlock()
+	if e.resuming == nil && e.openedAt.IsZero() {
+		return // already past the window
+	}
+	path := filepath.Join(e.dir, resumingFile)
+	if time.Since(e.openedAt) >= resumeWindow {
+		os.Remove(path)
+		e.openedAt, e.resuming = time.Time{}, nil
+		return
+	}
+	n := len(e.resuming)
+	for _, en := range e.queue.List() {
+		kind := "downloads"
+		if en.Yields() {
+			kind = "torrents"
+		}
+		if key := kind + "/" + en.ID(); en.Running() && !slices.Contains(e.resuming, key) {
+			e.resuming = append(e.resuming, key)
+		}
+	}
+	if len(e.resuming) > n {
+		os.WriteFile(path, []byte(strings.Join(e.resuming, "\n")), 0o600)
+	}
+}
+
+// setAsideResumed: after an unclean stop, the first entry that started in the
+// last run's resume window is set aside as <id>.json.broken; its id, or "".
+func setAsideResumed(dir string, unclean bool) string {
+	path := filepath.Join(dir, resumingFile)
+	b, err := os.ReadFile(path)
+	os.Remove(path)
+	if err != nil || !unclean {
+		return ""
+	}
+	first, _, _ := strings.Cut(string(b), "\n")
+	return setAsideNamed(dir, first)
 }
 
 // readStates reads every saved state in dir that has an ID. The others are

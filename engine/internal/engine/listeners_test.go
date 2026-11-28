@@ -29,6 +29,32 @@ func TestTheEngineListensOnNoWildcardAddress(t *testing.T) {
 
 // A state that crashes the engine on load would crash it again at every start. The marker
 // says the last start did not end cleanly; nothing sets the state aside on it yet.
+// After a crash in the resume window, the first entry that started is set aside;
+// after a clean stop, or with no record, nothing is.
+func TestACrashSoonAfterStartSetsAsideTheFirstToResume(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "torrents"), 0o755)
+	os.WriteFile(filepath.Join(dir, "torrents", "t1.json"), []byte(`{"id":"t1"}`), 0o600)
+	rec := filepath.Join(dir, resumingFile)
+	os.WriteFile(rec, []byte("torrents/t1\ndownloads/d2"), 0o600)
+	if id := setAsideResumed(dir, false); id != "" {
+		t.Fatalf("clean stop set aside %q", id)
+	}
+	if _, err := os.Stat(rec); err == nil {
+		t.Fatal("record kept after a clean stop")
+	}
+	os.WriteFile(rec, []byte("torrents/t1\ndownloads/d2"), 0o600)
+	if id := setAsideResumed(dir, true); id != "t1" {
+		t.Fatalf("set aside %q", id)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "torrents", "t1.json.broken")); err != nil {
+		t.Fatalf("not set aside: %v", err)
+	}
+	if id := setAsideResumed(dir, true); id != "" {
+		t.Fatalf("told twice: %q", id)
+	}
+}
+
 func TestACrashLoopIsBrokenAfterTheFirstCrash(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "downloads"), 0o755)

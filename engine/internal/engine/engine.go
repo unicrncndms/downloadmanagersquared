@@ -107,7 +107,12 @@ type Engine struct {
 	// unclean: the engine last stopped without Shutdown (a crash, a power
 	// cut), so what it saved may be behind what was on disk.
 	unclean bool
-	pieces  storage.PieceCompletion // the torrents' pieces complete, kept between runs; nil if it can't be opened
+	// openedAt and resuming: the entries that started running in the first
+	// resumeWindow after start, in order (store.go noteResuming).
+	resumeMu sync.Mutex // not e.mu: the entries' own locks are taken under it
+	openedAt time.Time
+	resuming []string
+	pieces   storage.PieceCompletion // the torrents' pieces complete, kept between runs; nil if it can't be opened
 
 	quit     chan struct{}
 	ctx      context.Context // ends with Shutdown: what waits on a router or the network stops with it
@@ -255,6 +260,7 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 	e.keepingNow()
 	e.saveSettingsLocked() // keeps the torrent port picked on the first start
 	e.unclean = markRunning(dir)
+	e.openedAt = time.Now()
 	if pc, err := storage.NewBoltPieceCompletion(filepath.Join(dir, "torrents")); err != nil {
 		log.Printf("keeping the torrents' pieces: %v; their data is checked at each start", err)
 	} else {
@@ -532,6 +538,7 @@ func (e *Engine) schedule() {
 	e.queue.SetSlotlessCap(capSlotless)
 	e.queue.SetWindow(week.Open(time.Now()))
 	e.queue.Schedule(limit, snap)
+	e.noteResuming()
 	e.noticeVPN(!paths.For(paths.VPNOnly, snap).Wait)
 }
 
