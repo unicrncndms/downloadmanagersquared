@@ -173,10 +173,20 @@ func (e *Engine) downloadAndStart() error {
 	if l.ZipURL == "" {
 		return userErr("The release has no engine download.")
 	}
-	exe, err := update.Download(ctx, client, l.ZipURL, l.Digest)
+	exe, sum, err := update.Download(ctx, client, l.ZipURL, l.Digest)
 	if err != nil {
 		return err
 	}
+	// Held from the check to the start, so no same-user program can swap the exe in between.
+	held, err := winutil.HoldUnchanged(exe)
+	if err == nil {
+		err = update.CheckExe(held, sum)
+	}
+	if err != nil {
+		os.RemoveAll(filepath.Dir(exe))
+		return userErr("The downloaded update could not be checked again, so it is not started: " + err.Error())
+	}
+	defer held.Close()
 	if err := winutil.StartDetached(exe); err != nil {
 		os.RemoveAll(filepath.Dir(exe))
 		return userErr("Could not start the downloaded update: " + err.Error())

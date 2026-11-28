@@ -140,34 +140,34 @@ func FetchLatest(ctx context.Context, client *http.Client, apiURL string) (Lates
 
 // Download fetches the zip at assetURL, checks it against digest
 // ("sha256:<hex>"), and writes the zip's entry named exactly dms-engine.exe
-// into a new temp folder, returning that exe's path. Nothing else of the
-// archive is extracted, and no name in it is used as a path.
-func Download(ctx context.Context, client *http.Client, assetURL, digest string) (string, error) {
+// into a new temp folder, returning that exe's path and its SHA-256 (hex).
+// Nothing else of the archive is extracted, and no name in it is used as a path.
+func Download(ctx context.Context, client *http.Client, assetURL, digest string) (string, string, error) {
 	if !strings.HasPrefix(assetURL, assetPrefix) {
-		return "", fmt.Errorf("the update's address %q is not on GitHub", assetURL)
+		return "", "", fmt.Errorf("the update's address %q is not on GitHub", assetURL)
 	}
 	want, ok := strings.CutPrefix(digest, "sha256:")
 	if !ok || len(want) != 64 {
-		return "", errors.New("GitHub gave no checksum for this release, so it is not installed")
+		return "", "", errors.New("GitHub gave no checksum for this release, so it is not installed")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("User-Agent", "DMS2-engine")
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GitHub answered %s", resp.Status)
+		return "", "", fmt.Errorf("GitHub answered %s", resp.Status)
 	}
 	dir, err := os.MkdirTemp("", "dms-update-")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	fail := func(err error) (string, error) { os.RemoveAll(dir); return "", err }
+	fail := func(err error) (string, string, error) { os.RemoveAll(dir); return "", "", err }
 	zipPath := filepath.Join(dir, "update.zip")
 	f, err := os.Create(zipPath)
 	if err != nil {
@@ -210,10 +210,11 @@ func Download(ctx context.Context, client *http.Client, assetURL, digest string)
 			return fail(err)
 		}
 		exe := filepath.Join(dir, "dms-engine.exe")
+		sum := sha256.New()
 		out, err := os.Create(exe)
 		if err == nil {
 			var c int64
-			c, err = io.Copy(out, io.LimitReader(in, 2*maxZip+1))
+			c, err = io.Copy(io.MultiWriter(out, sum), io.LimitReader(in, 2*maxZip+1))
 			if err == nil && c > 2*maxZip {
 				err = errors.New("the update's engine is larger than expected, so it is not installed")
 			}
@@ -225,9 +226,23 @@ func Download(ctx context.Context, client *http.Client, assetURL, digest string)
 		if err != nil {
 			return fail(err)
 		}
-		return exe, nil
+		return exe, hex.EncodeToString(sum.Sum(nil)), nil
 	}
 	return fail(errors.New("the update has no dms-engine.exe, so it is not installed"))
+}
+
+// CheckExe is whether r, the extracted exe as it is now, still has the digest
+// Download gave: the folder is the user's, so the exe is read again right
+// before it starts.
+func CheckExe(r io.Reader, digest string) error {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != digest {
+		return errors.New("the downloaded update changed after it was checked, so it is not started")
+	}
+	return nil
 }
 
 // Release reports whether v is a release version (X.Y.Z), not a development

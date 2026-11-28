@@ -44,7 +44,7 @@ func TestDownload(t *testing.T) {
 	sum := func(b []byte) string { h := sha256.Sum256(b); return "sha256:" + hex.EncodeToString(h[:]) }
 	ctx := context.Background()
 
-	exe, err := Download(ctx, srv.Client(), srv.URL+"/z", sum(good))
+	exe, exeSum, err := Download(ctx, srv.Client(), srv.URL+"/z", sum(good))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,6 +52,18 @@ func TestDownload(t *testing.T) {
 	if b, _ := os.ReadFile(exe); string(b) != "exe:dms-engine.exe" || filepath.Base(exe) != "dms-engine.exe" {
 		t.Fatalf("exe %s holds %q", exe, b)
 	}
+	// The exe is read again right before it starts: unchanged passes, swapped does not.
+	f, _ := os.Open(exe)
+	if err := CheckExe(f, exeSum); err != nil {
+		t.Errorf("the unchanged exe: %v", err)
+	}
+	f.Close()
+	os.WriteFile(exe, []byte("swapped"), 0o755)
+	f, _ = os.Open(exe)
+	if err := CheckExe(f, exeSum); err == nil {
+		t.Error("a swapped exe passed the second check")
+	}
+	f.Close()
 	if _, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(exe)), "evil.exe")); err == nil {
 		t.Fatal("an archive-named path was extracted")
 	}
@@ -61,7 +73,7 @@ func TestDownload(t *testing.T) {
 		"no exe entry": {srv.URL + "/none", sum(none)},
 		"not GitHub":   {"https://example.com/z", sum(good)},
 	} {
-		if exe, err := Download(ctx, srv.Client(), c.url, c.digest); err == nil {
+		if exe, _, err := Download(ctx, srv.Client(), c.url, c.digest); err == nil {
 			os.RemoveAll(filepath.Dir(exe))
 			t.Errorf("%s: no error", name)
 		}
