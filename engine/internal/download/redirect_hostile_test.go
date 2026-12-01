@@ -68,8 +68,13 @@ func (s *seen) all() []http.Header {
 func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
 	t.Parallel()
 	var victimHits atomic.Int64
+	var hitsMu sync.Mutex
+	var hits []string // which request it was: another parallel test's retry to a reused port is not a bypass
 	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		victimHits.Add(1)
+		hitsMu.Lock()
+		hits = append(hits, r.Method+" "+r.URL.String()+" UA "+r.UserAgent()+" Range "+r.Header.Get("Range"))
+		hitsMu.Unlock()
 		w.Write([]byte("secret"))
 	}))
 	defer victim.Close()
@@ -104,7 +109,9 @@ func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
 		}
 	}
 	if n := victimHits.Load(); n != 0 {
-		t.Errorf("%d requests reached the internal server", n)
+		hitsMu.Lock()
+		t.Errorf("%d requests reached the internal server: %q", n, hits)
+		hitsMu.Unlock()
 	}
 	// Control: the guard lets a public redirect through.
 	if _, err := probeLink(context.Background(), client, Link{URL: "http://pub.test/r?to=" + url.QueryEscape("http://pub2.test/ok")}, ""); err != nil {
