@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/rand"
 	"net/http"
@@ -70,6 +71,29 @@ type zipServer struct {
 	data    []byte
 	corrupt func(start, end int64) []byte
 	mu      sync.Mutex
+	gate    chan struct{} // set: once half the bytes are sent, the rest wait until it is closed
+	sent    atomic.Int64
+}
+
+// gated is the body as a ReadSeeker whose reads wait for s.gate (or the
+// request to end) once s has sent half its bytes, wherever the reads are.
+type gated struct {
+	*bytes.Reader
+	s    *zipServer
+	done <-chan struct{}
+}
+
+func (g gated) Read(p []byte) (int, error) {
+	if g.s.sent.Load() >= int64(len(g.s.data))/2 {
+		select {
+		case <-g.s.gate:
+		case <-g.done:
+			return 0, io.ErrUnexpectedEOF
+		}
+	}
+	n, err := g.Reader.Read(p)
+	g.s.sent.Add(int64(n))
+	return n, err
 }
 
 func newZipServer(data []byte) *zipServer {
@@ -85,7 +109,11 @@ func newZipServer(data []byte) *zipServer {
 		}
 		w.Header().Set("Content-Disposition", `attachment; filename="big.zip"`)
 		w.Header().Set("ETag", `"z1"`)
-		http.ServeContent(w, r, "big.zip", t0, bytes.NewReader(body))
+		var rs io.ReadSeeker = bytes.NewReader(body)
+		if s.gate != nil {
+			rs = gated{Reader: bytes.NewReader(body), s: s, done: r.Context().Done()}
+		}
+		http.ServeContent(w, r, "big.zip", t0, rs)
 	}))
 	return s
 }
@@ -230,7 +258,7 @@ func TestAnEncryptedArchiveDownloadsAsAZip(t *testing.T) {
 // Stopped midway and opened again from its saved state, the download goes on
 // without extracting the finished Entries again.
 func TestResumeLeavesFinishedEntriesAlone(t *testing.T) {
-	// not parallel: it stops the download partway, which other tests' load makes it miss
+	t.Parallel()
 	files := manyFiles("", 40, 512<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -479,6 +507,10 @@ func TestARemovedFolderPauses(t *testing.T) {
 	data := buildZip(t, files)
 	srv := newZipServer(data)
 	defer srv.Close()
+	// The second half waits until the folder is gone: on a busy run the whole
+	// download finished first and never paused.
+	srv.gate = make(chan struct{})
+	defer close(srv.gate) // before srv.Close, which waits for the handlers
 	into := t.TempDir()
 	env := &testEnv{ifaces: []Iface{iface("eth", 1, 4*time.Millisecond)}, main: "eth", finished: make(chan struct{})}
 	d := New(env, State{ID: "f9", URL: srv.URL + "/dl", Dir: into, Size: -1, Folder: &Folder{On: true, Into: into}})
