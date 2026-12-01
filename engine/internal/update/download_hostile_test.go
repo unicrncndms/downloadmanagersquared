@@ -127,7 +127,7 @@ func TestDownloadRefusesAddressesNotOnGitHub(t *testing.T) {
 
 // GitHub serves release assets from another host after a redirect, so a
 // redirect is followed; what keeps a hijacked one out is the checksum (and the
-// signature when decision 11 lands).
+// signature, CheckSignature).
 func TestDownloadFromARedirectIsStillChecked(t *testing.T) {
 	good := makeZip(t, "dms-engine.exe")
 	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(makeZip(t, "dms-engine.exe", "extra")) }))

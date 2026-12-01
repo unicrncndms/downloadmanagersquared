@@ -173,6 +173,9 @@ func (e *Engine) downloadAndStart() error {
 	if l.ZipURL == "" {
 		return userErr("The release has no engine download.")
 	}
+	if err := update.CheckSignature(ctx, client, l); err != nil {
+		return err
+	}
 	exe, sum, err := update.Download(ctx, client, l.ZipURL, l.Digest)
 	if err != nil {
 		return err

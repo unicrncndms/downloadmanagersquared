@@ -1,7 +1,8 @@
 // Package update asks GitHub, at most once a day, whether a newer release of
 // the engine exists, and on the user's request downloads it: the release zip
 // over HTTPS from github.com, checked against the SHA-256 GitHub lists for the
-// asset, of which only dms-engine.exe is taken out. Installing it is the
+// asset, which a signature by the release key built into the engine must cover
+// (signature.go); of the zip only dms-engine.exe is taken out. Installing it is the
 // normal upgrade path (starting that exe). Never automatic.
 package update
 
@@ -85,6 +86,7 @@ type Latest struct {
 	URL     string // the release page
 	ZipURL  string // the engine zip, "" when the release has none
 	Digest  string // "sha256:<hex>" of the zip, "" when GitHub gave none
+	SigURL  string // the zip's signature (Zip+SigSuffix), "" when the release has none
 }
 
 // Fetch asks GitHub's API (apiURL: .../repos/<owner>/<repo>/releases/latest)
@@ -131,8 +133,11 @@ func FetchLatest(ctx context.Context, client *http.Client, apiURL string) (Lates
 	}
 	l := Latest{Version: v, URL: r.URL}
 	for _, a := range r.Assets {
-		if a.Name == Zip {
+		switch a.Name {
+		case Zip:
 			l.ZipURL, l.Digest = a.URL, a.Digest
+		case Zip + SigSuffix:
+			l.SigURL = a.URL
 		}
 	}
 	return l, nil

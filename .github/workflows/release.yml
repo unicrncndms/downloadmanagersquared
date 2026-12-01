@@ -66,6 +66,15 @@ jobs:
       - name: Build
         run: ./build.ps1 -Version $env:TAG -Repo $env:GITHUB_REPOSITORY -NoTests # needs: ci already ran both suites
 
+      # Decision 11: the engine refuses an update whose zip this key didn't sign.
+      # release-sign fails without the secret or with a key that isn't the one in
+      # engine/internal/update/release.pub.
+      - name: Sign the engine zip
+        working-directory: engine
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: go run ./cmd/release-sign -zip ../dist/downloadmanagersquared-windows.zip -version $env:TAG
+
       - name: Attest the exes and zips
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -81,7 +90,7 @@ jobs:
 
       - name: Draft the release
         run: |
-          $files = @('dist/downloadmanagersquared-windows.zip', 'dist/downloadmanagersquared-chromium.zip') + @(Get-ChildItem dist/updates/updates.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          $files = @('dist/downloadmanagersquared-windows.zip', 'dist/downloadmanagersquared-chromium.zip', 'dist/downloadmanagersquared-windows.zip.sig') + @(Get-ChildItem dist/updates/updates.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
           ./.github/scripts/release-notes.ps1 -Tag $env:TAG -Files $files[0], $files[1] | Out-File -Encoding utf8 notes.md
           gh release create $env:TAG @files --draft --verify-tag --title $env:TAG --notes-file notes.md
 

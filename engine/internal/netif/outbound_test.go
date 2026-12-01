@@ -21,6 +21,7 @@ import (
 //	pia/pia.go            PIA's login, server list and key calls, through the line asked for
 //	portmap/portmap.go    the router's NAT-PMP and UPnP, through the interface's own sockets
 //	update/update.go      the update check and download, through the main path
+//	update/signature.go   the release signature, through the same client as the download
 //	download/probe.go     the download probe, through the download's own client
 //	engine/add.go         the landing page fetch, through the chosen path's client
 //	torrent/session.go    peers and trackers, through each line's own dialer
@@ -46,6 +47,7 @@ var outboundFiles = map[string][]string{
 	"torrent/session.go":     {"resolve"},
 	"tunnel/tunnel.go":       {"listen"},
 	"update/update.go":       {"request"},
+	"update/signature.go":    {"request"},
 	"vpn/vpntest/vpntest.go": {"listen"},
 }
 
