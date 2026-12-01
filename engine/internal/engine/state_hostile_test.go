@@ -202,6 +202,21 @@ func TestJunctionAtDownloadsIsMovedAside(t *testing.T) {
 	if _, err := os.Lstat(link + ".link"); err != nil {
 		t.Fatalf("not set aside: %v", err)
 	}
+	// Planted again while <name>.link is taken: still moved aside, nothing written through it.
+	os.Remove(link)
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v %s", err, out)
+	}
+	if err := realSubdir(link); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(link, "y.json"), []byte("{}"), 0o644)
+	if _, err := os.Stat(filepath.Join(target, "y.json")); err == nil {
+		t.Fatal("a write went through the second junction")
+	}
+	if _, err := os.Lstat(link + ".link-2"); err != nil {
+		t.Fatalf("the second link not set aside: %v", err)
+	}
 }
 
 // The data folder gets a protected DACL for the user and SYSTEM only, set once.

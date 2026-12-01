@@ -204,21 +204,43 @@ func (h inProcess) Connected(c *ipc.Conn) {
 }
 
 // realSubdir makes path a plain folder: a junction or symlink there, which would
-// send state writes and deletes elsewhere, is moved aside as <name>.link first.
-func realSubdir(path string) {
-	if fi, err := os.Lstat(path); err == nil && fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
-		log.Printf("%s is a link, not a folder: moved aside as %s.link", filepath.Base(path), filepath.Base(path))
-		os.Rename(path, path+".link")
+// send state writes and deletes elsewhere, is moved aside as <name>.link (or
+// .link-2, ... when that is taken), else removed (the link, never its target).
+// An error: it is still a link, and the engine must not use the folder.
+func realSubdir(path string) error {
+	isLink := func() bool {
+		fi, err := os.Lstat(path)
+		return err == nil && fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0
+	}
+	if isLink() {
+		aside := path + ".link"
+		for i := 2; i <= 100; i++ {
+			if _, err := os.Lstat(aside); errors.Is(err, fs.ErrNotExist) {
+				break
+			}
+			aside = fmt.Sprintf("%s.link-%d", path, i)
+		}
+		log.Printf("%s is a link, not a folder: moved aside as %s", filepath.Base(path), filepath.Base(aside))
+		if err := os.Rename(path, aside); err != nil {
+			os.Remove(path)
+		}
+	}
+	if isLink() {
+		return fmt.Errorf("%s is a link to another folder and could not be moved aside: remove it, then start DMS² again", path)
 	}
 	os.MkdirAll(path, 0o755)
+	return nil
 }
 
 // open loads the engine kept in dir, with no interfaces yet. ln may be nil.
 func open(dir string, ln net.Listener) (*Engine, error) {
 	addOwnDir(dir)
 	ownerOnly(dir)
-	for _, sub := range []string{"downloads", "torrents", "webview"} {
-		realSubdir(filepath.Join(dir, sub))
+	for _, sub := range []string{"downloads", "torrents", "webview", "tunnels", "resolver-profile"} {
+		if err := realSubdir(filepath.Join(dir, sub)); err != nil {
+			removeOwnDir(dir)
+			return nil, err
+		}
 	}
 	atomicfile.RemoveStale(dir)
 	download.SFTP = download.OpenSFTPStore(filepath.Join(dir, "sftp.json"))
