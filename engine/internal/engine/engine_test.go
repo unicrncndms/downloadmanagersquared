@@ -207,6 +207,18 @@ func TestTorrentFileIsFetchedWithTheBrowsersCookie(t *testing.T) {
 	}))
 	defer srv.Close()
 	r := AddRequest{URL: srv.URL + "/dl/1", Cookie: "sid=1", Referer: "https://tracker.example/t/1", UserAgent: "test"}
+	// The link's login, split off it by Add, goes along as Basic auth.
+	lsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, p, ok := r.BasicAuth(); !ok || u != "u" || p != "p:w" {
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		w.Write(file)
+	}))
+	defer lsrv.Close()
+	if _, err := fetchSmallFile(context.Background(), lsrv.Client(), AddRequest{URL: lsrv.URL + "/t", login: "u:p%3Aw"}, "torrent file"); err != nil {
+		t.Fatalf("with the link's login: %v", err)
+	}
 	got, err := fetchSmallFile(context.Background(), srv.Client(), r, "torrent file")
 	if err != nil {
 		t.Fatal(err)

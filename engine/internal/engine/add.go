@@ -60,6 +60,8 @@ type AddRequest struct {
 	// CookieStore is the browser's cookie store (container) the download came from.
 	CookieStore string `json:"cookieStore"`
 	Private     bool   `json:"private"` // from a private window: kept in memory only, no state file
+
+	login download.Secret // the link's user:password, split off it: a .torrent or Metalink link sends it too
 }
 
 // cleanDir is a folder the user chose: "" (none), or an absolute path on a
@@ -252,6 +254,7 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 	if r.UserAgent == "" {
 		r.UserAgent = defaultUserAgent
 	}
+	r.login = login
 	if !ftp && (r.Torrent || isTorrentURL(r.URL)) {
 		return e.addTorrentURL(r)
 	}
@@ -415,6 +418,7 @@ func fetchSmallFile(ctx context.Context, c *http.Client, r AddRequest, what stri
 	if err != nil {
 		return nil, err
 	}
+	download.SetLogin(req, r.login)
 	for k, v := range map[string]string{"Cookie": r.Cookie, "Referer": r.Referer, "User-Agent": r.UserAgent} {
 		if v != "" {
 			req.Header.Set(k, v)

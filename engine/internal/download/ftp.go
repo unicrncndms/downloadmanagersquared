@@ -55,6 +55,13 @@ func SplitLogin(raw string) (clean string, login Secret, err error) {
 	return u.String(), login, nil
 }
 
+// SetLogin sends login, as SplitLogin gives it, as Basic auth; nothing when it is empty.
+func SetLogin(req *http.Request, login Secret) {
+	if login != "" {
+		req.SetBasicAuth(ftpLogin(string(login)))
+	}
+}
+
 // ftpLogin is the user and password to send: anonymous unless the link had a login.
 func ftpLogin(login string) (user, pass string) {
 	if login == "" {
