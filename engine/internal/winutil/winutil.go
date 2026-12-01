@@ -184,7 +184,8 @@ func OpenFile(path string) error {
 // Recycle moves a file or folder to the Recycle Bin, with no dialog.
 func Recycle(path string) error {
 	// The shell operation takes wildcards and a folder's whole contents: only one real file or folder goes.
-	if strings.ContainsAny(path, "*?") || strings.HasSuffix(path, `\`) || filepath.Dir(path) == path {
+	// A relative path (C: or C:x is the drive's current folder) could name the engine's own folder.
+	if strings.ContainsAny(path, "*?") || strings.HasSuffix(path, `\`) || filepath.Dir(path) == path || !filepath.IsAbs(path) {
 		return fmt.Errorf("not moving %q to the Recycle Bin: it is not one file or folder", path)
 	}
 	if _, err := os.Lstat(path); err != nil {
