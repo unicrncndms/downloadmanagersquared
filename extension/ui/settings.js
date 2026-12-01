@@ -243,7 +243,9 @@ function renderIfaces(state, settings) {
     if (focused) for (const t of body.querySelectorAll("[data-speed]")) if (t.dataset.speed === focused) t.focus();
     const dflt = ifaces.find((i) => i.isDefault);
     $("mainSelect").replaceChildren(
-      el("option", { value: "" }, dflt ? `Automatic (Windows' choice: ${dflt.name})` : "Automatic (Windows' choice)"),
+      // With every connection hidden or off, Windows' choice isn't used either: say none is.
+      el("option", { value: "" }, !ifaces.some((i) => i.present && i.enabled) ? "None in use: every connection is hidden or off"
+        : dflt ? `Automatic (Windows' choice: ${dflt.name})` : "Automatic (Windows' choice)"),
       // Only a connection that is on and present can be main (the engine ignores any other);
       // the saved choice stays shown, marked, when it is not one.
       ...ifaces.filter((i) => (i.present && i.enabled) || (i.id === settings.mainInterface && !i.hidden))

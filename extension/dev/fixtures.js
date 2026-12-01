@@ -317,6 +317,8 @@ const FIXTURES = {
 
 // The Downloads window with the SFTP states.
 FIXTURES["store-popup"] = { ...FIXTURES.store, host: { version: "0.3.0", userAgent: null } };
+// Every connection hidden: the main-connection picker says none is in use.
+FIXTURES.allHidden = { ...FIXTURES.window, state: { ...STATE, interfaces: IFACES.filter((i) => !i.tunnel).map((i) => ({ ...i, hidden: true, enabled: false })) } };
 // The Downloads window signed in to PIA: a tunnel per line, one of them waiting for a server of its region.
 FIXTURES.windowPia = { ...FIXTURES.window,
   settings: { ...FIXTURES.window.settings, vpnProvider: "pia", piaRegion: "nl" },
