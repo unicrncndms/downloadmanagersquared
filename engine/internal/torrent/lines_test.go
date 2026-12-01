@@ -47,11 +47,18 @@ func linesSession(t *testing.T, sw *swarm, cfg Config) (s *Session, lines []Ifac
 
 func fileIs(t *testing.T, tor *Torrent, sw *swarm) {
 	t.Helper()
-	// The status flips when the last piece is verified; the file is promoted from .part a moment later.
-	waitFor(t, "the file to be complete", 10*time.Second, func() bool { _, err := os.Stat(tor.Path()); return err == nil })
-	got, err := os.ReadFile(tor.Path())
-	if err != nil || !bytes.Equal(got, sw.data) {
-		t.Fatalf("the file: %d bytes, %v", len(got), err)
+	// The status flips when the last piece is verified; the file is promoted from
+	// .part a moment later, and just after Windows (a virus scan of the new file)
+	// can hold it without sharing for a moment: read it until it is whole.
+	var got []byte
+	var err error
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if got, err = os.ReadFile(tor.Path()); err == nil && bytes.Equal(got, sw.data) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the file: %d bytes, %v", len(got), err)
+		}
 	}
 }
 
