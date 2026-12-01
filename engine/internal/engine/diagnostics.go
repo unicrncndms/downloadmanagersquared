@@ -149,9 +149,7 @@ func redactURL(raw string) string {
 		raw, _, _ = strings.Cut(raw, "#")
 		return logprivacy.Secrets(raw)
 	}
-	if u.User != nil {
-		u.User = url.User(u.User.Username())
-	}
+	u.User = nil // a user name can be a token as well (an API key as the user)
 	more := u.EscapedPath() != "" && u.EscapedPath() != "/" || u.RawQuery != ""
 	u.Path, u.RawPath, u.RawQuery, u.Fragment, u.RawFragment = "", "", "", "", ""
 	s := u.String()

@@ -20,7 +20,7 @@ func TestDiagnosticsCarryNoSecrets(t *testing.T) {
 	}
 	defer e.Shutdown()
 	e.settings.MaxParallel = 0
-	id, err := e.Add(AddRequest{URL: "https://bob:hunter2@files.example/f.iso?token=abc123&sig=zzsig", PageURL: "https://files.example/page?session=s3ss"})
+	id, err := e.Add(AddRequest{URL: "https://bob:hunter2@files.example/f.iso?token=abc123&sig=zzsig", PageURL: "https://apikey123@files.example/page?session=s3ss"})
 	if err != nil {
 		t.Fatal(err)
 	}
