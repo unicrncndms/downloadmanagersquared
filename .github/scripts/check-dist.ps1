@@ -51,11 +51,12 @@ foreach ($name in 'downloadmanagersquared-chromium.zip', 'downloadmanagersquared
     }
 }
 
-# The engine exe is the release build: no dev window, no pages flag.
+# The engine exe is the release build: no dev window, no pages flag (found by its usage text: a bare
+# "-pages" is in the Public Suffix List the engine carries, as git-pages.rit.edu).
 $exe = Join-Path $Dist 'dms-engine.exe'
 if (Test-Path $exe) {
     $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($exe))
-    foreach ($s in 'dms-window-dev', '-pages') { if ($text.Contains($s)) { $bad.Add("dms-engine.exe holds the string '$s'") } }
+    foreach ($s in 'dms-window-dev', 'the folder holding ui/ and lib/') { if ($text.Contains($s)) { $bad.Add("dms-engine.exe holds the string '$s'") } }
 } else { $bad.Add('dms-engine.exe is missing') }
 
 if ($bad.Count) { $bad | ForEach-Object { Write-Host "dist check: $_" }; exit 1 }

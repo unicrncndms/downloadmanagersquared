@@ -48,13 +48,15 @@ test("check-dist.ps1 accepts the expected packages and names every stray file", 
     "a wrong add-on id": { xpi: { ...ok, "manifest.json": JSON.stringify({ version: "1.2.3", browser_specific_settings: { gecko: { id: "x@y" } } }) } },
     "an extra file in the release zip": { win: { "evil.dll": "x" } },
     "the dev window in the engine": { exe: "MZ dms-window-dev" },
-    "the pages flag in the engine": { exe: "MZ -pages" },
+    "the pages flag in the engine": { exe: "MZ the folder holding ui/ and lib/" },
   };
   for (const [name, over] of Object.entries(cases)) {
     build(over);
     const [status, out] = check();
     assert.equal(status, 1, `${name}: ${out}`);
   }
+  build({ exe: "MZ git-pages.rit.edu" }); // the Public Suffix List the engine carries: no pages flag
+  assert.equal(check()[0], 0, check()[1]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

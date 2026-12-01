@@ -30,7 +30,7 @@ test("CI checks the release packages and the engine exe's strings after the buil
   const ci = wf("ci.yml");
   assert.ok(ci.indexOf("./build.ps1") < ci.indexOf("check-dist.ps1") && ci.indexOf("check-dist.ps1") < ci.indexOf("upload-artifact"));
   const s = fs.readFileSync(script("check-dist.ps1"), "utf8");
-  for (const needle of ["dms-window-dev", "'-pages'", "downloadmanagersquared-windows.zip"]) assert.ok(s.includes(needle), needle);
+  for (const needle of ["dms-window-dev", "'the folder holding ui/ and lib/'", "downloadmanagersquared-windows.zip"]) assert.ok(s.includes(needle), needle);
 });
 
 // ---- P-ENV-PPROF ----
