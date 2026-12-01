@@ -463,6 +463,11 @@ var engineImage = func() (string, error) {
 	return filepath.Join(filepath.Dir(self), "dms-engine.exe"), nil
 }
 
+// UseEngine makes Dial accept only a server running exe, instead of the
+// dms-engine.exe beside this one: setup and the updater run from another folder
+// than the installed engine they ask to quit.
+func UseEngine(exe string) { engineImage = func() (string, error) { return exe, nil } }
+
 // serverUser is the user of the process serving the pipe c is connected to.
 var serverUser = func(c net.Conn) (string, error) {
 	f, ok := c.(interface{ Fd() uintptr })

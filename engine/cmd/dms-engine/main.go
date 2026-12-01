@@ -55,6 +55,8 @@ func main() {
 	}
 	if !l.Contains(self) {
 		src := filepath.Dir(self)
+		// The running engine is the installed one, not one beside this copy.
+		ipc.UseEngine(l.Engine())
 		if installed { // an upgrade goes where the install is, without asking
 			if err := installFrom(l, src, nil); err != nil {
 				if !errors.Is(err, winutil.ErrShown) {
@@ -67,6 +69,7 @@ func main() {
 		setup.Run(setup.Choice{Dir: l.Dir, StartMenu: true, Autostart: true}, tray.Icon(), setup.Steps{
 			Install: func(c setup.Choice) error {
 				l.Dir = c.Dir
+				ipc.UseEngine(l.Engine())
 				return installFrom(l, src, &install.Options{StartMenu: c.StartMenu, Desktop: c.Desktop, Autostart: c.Autostart})
 			},
 			Browsers: winutil.Browsers,

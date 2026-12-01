@@ -103,6 +103,24 @@ func TestDialReachesAnEngineOfTheSameUser(t *testing.T) {
 	c.Close()
 }
 
+// Setup and the updater name the installed engine, which is not beside them.
+func TestUseEngineNamesTheEngineDialAccepts(t *testing.T) {
+	testPipe(t)
+	listen(t)
+	UseEngine(`C:\elsewhere\dms-engine.exe`)
+	if c, err := Dial(time.Second); err == nil {
+		c.Close()
+		t.Fatal("dialled a server that is not the named engine")
+	}
+	self, _ := os.Executable()
+	UseEngine(self) // the test exe plays the installed engine
+	c, err := Dial(time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+}
+
 func TestDialRefusesAServerOfAnotherUser(t *testing.T) {
 	testPipe(t)
 	listen(t)
