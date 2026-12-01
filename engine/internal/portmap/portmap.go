@@ -291,7 +291,7 @@ func controlURL(ctx context.Context, gw Gateway, loc string) (ctl, service strin
 						return "", "", err
 					}
 					ctl := base.ResolveReference(rel)
-					if ctl.Host != base.Host || ctl.Scheme != base.Scheme { // the router's own address only
+					if ctl.Hostname() != base.Hostname() || ctl.Scheme != base.Scheme { // the router's own address only; some put control on another port
 						return "", "", fmt.Errorf("the UPnP router's control URL %q is not on the router", path)
 					}
 					return ctl.String(), typ, nil

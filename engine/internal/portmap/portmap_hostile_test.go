@@ -96,6 +96,19 @@ func TestAControlURLOnTheRouterIsUsed(t *testing.T) {
 	}
 }
 
+// Some routers name an absolute control URL on their own address but another port.
+func TestAControlURLOnTheRoutersOtherPortIsUsed(t *testing.T) {
+	var soap atomic.Int32
+	ctlSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { soap.Add(1); fmt.Fprint(w, "<ok/>") }))
+	t.Cleanup(ctlSrv.Close)
+	gw, _ := upnpRouter(t, func(w http.ResponseWriter) {
+		fmt.Fprint(w, `<root><device><serviceList>`+service(ctlSrv.URL+"/ctl")+`</serviceList></device></root>`)
+	})
+	if err := mapUPnPFor(t, gw); err != nil || soap.Load() != 2 {
+		t.Errorf("%v, %d requests, want TCP and UDP", err, soap.Load())
+	}
+}
+
 func TestADescriptionOfTenMegabytesAndTwoServicesAreBounded(t *testing.T) {
 	// The service sits past the 1 MiB the reader takes.
 	gw, soap := upnpRouter(t, func(w http.ResponseWriter) {
