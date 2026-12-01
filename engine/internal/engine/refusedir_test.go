@@ -79,3 +79,20 @@ func TestProtectedFoldersAreRefused(t *testing.T) {
 		t.Errorf("a sibling with the same prefix: %v", err)
 	}
 }
+
+// A mapped network drive is not resolved, as a \server\share path is not: a dead
+// share would make every saved state's check wait at start.
+func TestAMappedDriveIsNotResolved(t *testing.T) {
+	if isRemoteDrive(os.TempDir()) {
+		t.Skip("the temp folder is on a network drive")
+	}
+	old := isRemoteDrive
+	isRemoteDrive = func(string) bool { return true }
+	defer func() { isRemoteDrive = old }()
+	oldP := protectedFolders
+	protectedFolders = func() []string { return []string{`Z:\Media`} }
+	defer func() { protectedFolders = oldP }()
+	if err := refuseDir(`Z:\Media\x`); err != nil {
+		t.Fatalf("a mapped drive was checked as a local one: %v", err)
+	}
+}

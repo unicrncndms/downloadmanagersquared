@@ -86,6 +86,12 @@ func isDrivePath(p string) bool {
 	return filepath.IsAbs(p) && len(v) == 2 && v[1] == ':' && (v[0]|0x20 >= 'a' && v[0]|0x20 <= 'z')
 }
 
+// isRemoteDrive is whether p's drive letter is mapped to a network share. A variable so a test can stub it.
+var isRemoteDrive = func(p string) bool {
+	root, err := windows.UTF16PtrFromString(filepath.VolumeName(p) + `\`)
+	return err == nil && windows.GetDriveType(root) == windows.DRIVE_REMOTE
+}
+
 // isShare is whether p is on a network share (\\server\share), not a device path (\\?\, \\.\).
 func isShare(p string) bool {
 	v := filepath.VolumeName(p)
@@ -158,6 +164,9 @@ func refuseDir(dir string) error {
 	}
 	if !isDrivePath(dir) {
 		return errors.New("not a folder: " + dir)
+	}
+	if isRemoteDrive(dir) {
+		return nil // a mapped share, as above: resolving waits on it at every start when it is off
 	}
 	d := strings.ToLower(resolved(dir))
 	for _, p := range protectedFolders() {
