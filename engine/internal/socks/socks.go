@@ -258,7 +258,7 @@ func (s *Server) readRequest(c net.Conn, v6 bool) (host, port string, asked6, ok
 		return "", "", false, false
 	}
 	if req[1] != 1 {
-		reply(c, repCmdNotSupported)
+		refuse(c, repCmdNotSupported)
 		return "", "", false, false
 	}
 	switch req[3] {
@@ -268,10 +268,7 @@ func (s *Server) readRequest(c net.Conn, v6 bool) (host, port string, asked6, ok
 			return "", "", false, false
 		}
 		if !v6 {
-			// The port read too: closing with it unread, Windows resets the
-			// connection and the reply can be lost.
-			io.ReadFull(c, ip[:2])
-			reply(c, repAddrNotSupported)
+			refuse(c, repAddrNotSupported)
 			return "", "", false, false
 		}
 		host = net.IP(ip[:]).String()
@@ -292,7 +289,7 @@ func (s *Server) readRequest(c net.Conn, v6 bool) (host, port string, asked6, ok
 		}
 		host = string(name)
 	default:
-		reply(c, repAddrNotSupported)
+		refuse(c, repAddrNotSupported)
 		return "", "", false, false
 	}
 	var p [2]byte
@@ -383,6 +380,16 @@ func public(ip net.IP, v6 bool) bool {
 }
 
 func reply(c net.Conn, code byte) error { return replyFor(c, code, false) }
+
+// refuse answers code to a request read only in part, then reads the rest
+// (up to a request's size, for a second): closed with bytes unread, Windows
+// resets the connection and the client loses the reply.
+func refuse(c net.Conn, code byte) {
+	reply(c, code)
+	closeWrite(c)
+	c.SetReadDeadline(time.Now().Add(time.Second))
+	io.Copy(io.Discard, io.LimitReader(c, 512))
+}
 
 // replyFor answers with code and an empty bound address of the target's family.
 func replyFor(c net.Conn, code byte, v6 bool) error {
