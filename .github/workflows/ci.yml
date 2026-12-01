@@ -25,7 +25,10 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
         run: |
-          $range = if ($env:BASE_REF) { "origin/$env:BASE_REF..HEAD" } elseif ($env:BEFORE -and $env:BEFORE -notmatch '^0+$') { "$env:BEFORE..HEAD" } else { 'origin/main..HEAD' }
+          $before = if ($env:BEFORE -notmatch '^0*$') { $env:BEFORE }
+          # A force push (a dependabot rebase) leaves the old tip unreachable, so not fetched: then check against main.
+          if ($before) { git cat-file -e "$before^{commit}" 2>$null; if ($LASTEXITCODE) { $before = $null } }
+          $range = if ($env:BASE_REF) { "origin/$env:BASE_REF..HEAD" } elseif ($before) { "$before..HEAD" } else { 'origin/main..HEAD' }
           ./.github/scripts/check-history.ps1 -Range $range
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
