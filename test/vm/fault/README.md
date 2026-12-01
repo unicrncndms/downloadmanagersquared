@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File test\vm\fault\run.ps1 -Url <https url> 
 | 2 | every adapter off for 2 min | file correct |
 | 3 | `Stop-Process -Force` on the engine at 40% | the suite restarts it, file correct |
 | 4 | engine killed during extraction (ZIP, RAR), Keep until extracted | files match the manifest; archive deleted afterwards (ADR 0007) |
-| 5 | download folder is a 512 MB VHD | pauses with a space status; after the VHD grows, file correct |
+| 5 | download folder is a 512 MB VHD | pauses with a space status; after the VHD grows, one resume (by design: a full disk waits for the user), then file correct |
 | 6 | engine process suspended 5 min (stands in for sleep) | file correct |
 | 7 | tunnel killed; download is VPN-only | stops, no growth over a bare line |
 

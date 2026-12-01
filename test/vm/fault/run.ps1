@@ -115,7 +115,7 @@ if (5 -in $want) {
             # Windows may give the remounted volume another letter: the download's folder must be where it was.
             if ($p.DriveLetter -ne $letter) { if ("$($p.DriveLetter)" -match "^[A-Z]$") { $p | Remove-PartitionAccessPath -AccessPath "$($p.DriveLetter):\" }; $p | Set-Partition -NewDriveLetter $letter; $p = $p | Get-Partition }
             Resize-Partition -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -Size (Get-PartitionSupportedSize -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber).SizeMax
-            Call resume @{ id = $id } | Out-Null # "resumes once space is freed": the engine may do it itself; this only covers a missed retry
+            Call resume @{ id = $id } | Out-Null # by design a disk-full pause waits for the user (usertext: "free some space, then resume"): this is that one click
             $j = Wait-Done $id
             if ((Get-Sha256 (Get-Path1 $j)) -ne $Sha256.ToLower()) { throw 'wrong bytes' }
         } finally { Dismount-VHD $vhd -ErrorAction SilentlyContinue; Remove-Item $vhd -Force -ErrorAction SilentlyContinue }
