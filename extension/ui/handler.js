@@ -4,7 +4,8 @@
 // hands the link to DMS² and closes its tab. Chromium has no such key: there content/magnet.js catches the click.
 // A magnet link waits in DMS² for its files to be chosen. An ftp: link would start downloading, and a page can
 // navigate here by script, so it waits for the user's confirm first.
-const link = decodeURIComponent(location.hash.slice(1));
+// A bad % escape makes it no link: the tab closes, as for any link it doesn't take, instead of hanging on "Sending…".
+const link = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } })();
 const kind = /^magnet:/i.test(link) ? "magnet" : /^ftps?:/i.test(link) ? "ftp" : "";
 
 async function close() {
