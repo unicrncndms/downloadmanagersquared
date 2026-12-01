@@ -656,9 +656,10 @@ func partsMissing(gone []int) string {
 // follow has every part take part 1's switch and folder: the Set is one
 // download as folder.
 func (s *Set) follow(p1 partInfo, members map[int]partInfo) {
+	p1 = p1.d.partInfo() // as part 1 is now, not as this step read it: a folder chosen since stays
 	keep, keeping := p1.d.folderKeep()
 	for n, m := range members {
-		if n == 1 || m.on && m.into == p1.into && !m.d.keepDiffers(keep, keeping) {
+		if n == 1 || m.on && (m.into == p1.into || p1.into == "") && !m.d.keepDiffers(keep, keeping) {
 			continue
 		}
 		d := m.d
@@ -671,10 +672,16 @@ func (s *Set) follow(p1 partInfo, members map[int]partInfo) {
 			continue // its bytes are freed: its choice can't change any more
 		}
 		// The Note goes too: one read alone before its set was known says it is a part of one.
-		d.st.Folder.On, d.st.Folder.Auto, d.st.Folder.Into, d.st.Folder.Note = true, false, p1.into, ""
+		d.st.Folder.On, d.st.Folder.Auto, d.st.Folder.Note = true, false, ""
 		d.st.Folder.Keep, d.st.Folder.Keeping = keep, keeping
-		if !d.st.Allocated {
-			d.st.Dir = p1.into
+		// Part 1 with no folder of its own doesn't undo one the user gave a part:
+		// SetFolder reaches part 1 just after (ApplyToMates), and a part whose
+		// folder went fell out of its set for good (.scratch/test-speed/issues/01).
+		if p1.into != "" {
+			d.st.Folder.Into = p1.into
+			if !d.st.Allocated {
+				d.st.Dir = p1.into
+			}
 		}
 		d.mu.Unlock()
 		d.changed()

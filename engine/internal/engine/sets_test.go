@@ -203,7 +203,7 @@ func serveNamed(t *testing.T, src, names []string) *httptest.Server {
 // parts stay one set, the file is extracted with the rest, and after a
 // restart the set is still finished, not extracting.
 func TestASetSwitchedToAFolderLateStaysOneSetAndStaysFinished(t *testing.T) {
-	// not parallel: beside the other tests under full load it twice never finished (.scratch/test-speed/issues/01)
+	t.Parallel()
 	names := []string{"big.part1.rar", "big.part2.rar", "big.part3.rar"}
 	srv := serveNamed(t, []string{"volume.part1.rar", "volume.part2.rar", "volume.part3.rar"}, names)
 	dir := t.TempDir()
