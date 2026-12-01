@@ -74,6 +74,15 @@ func (s *Session) completion() storage.PieceCompletion {
 	return keptCompletion{s.cfg.Completion}
 }
 
+// completion is t's piece completion: the session's, except for a torrent from
+// a private window, whose pieces are kept in memory only, as the rest of it is.
+func (t *Torrent) completion() storage.PieceCompletion {
+	if t.st.Private {
+		return storage.NewMapPieceCompletion()
+	}
+	return t.s.completion()
+}
+
 // keptCompletion is a shared piece completion that Close leaves open.
 type keptCompletion struct{ storage.PieceCompletion }
 

@@ -307,7 +307,7 @@ func (t *Torrent) join(ctx context.Context) error {
 	}
 	t.held = true
 	t.stor = storage.NewFileOpts(storage.NewFileClientOpts{
-		ClientBaseDir: t.st.Dir, PieceCompletion: t.s.completion(),
+		ClientBaseDir: t.st.Dir, PieceCompletion: t.completion(),
 		FilePathMaker: func(o storage.FilePathMakerOpts) string { return filepath.Join(diskParts(o.Info, o.File)...) },
 		Logger:        slog.New(slog.DiscardHandler),
 	})
