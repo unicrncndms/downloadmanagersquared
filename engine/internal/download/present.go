@@ -140,6 +140,9 @@ func Present(s Summary) Summary {
 			s.Note = f.Set.Note
 		case asksFolder(s):
 			s.Note = joinNote(s.Note, "choose a folder to extract into")
+			if s.Size > 0 && s.Done >= s.Size { // every byte is in: only the user's answer is missing
+				s.Label, s.Tone = "Finished: waiting for extract location", toneWarn
+			}
 		case followsPart1(s):
 			s.Note = joinNote(s.Note, "extracts into the folder chosen for part 1")
 		case s.Status == StatusCompleted && f.Set != nil && !f.Set.Finished:
