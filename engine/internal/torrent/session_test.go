@@ -689,16 +689,34 @@ func TestPeerConnectsInThroughTheInterfacesListener(t *testing.T) {
 // it first, and with the UDP port taken it falls back to outgoing peers only.
 func freePort(t *testing.T) int {
 	t.Helper()
-	for range 50 {
-		pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+	// Every other try starts from a free TCP port: Hyper-V reserves blocks of
+	// TCP ports, and a fresh UDP port can keep landing in one.
+	for i := range 100 {
+		var port int
+		var first io.Closer
+		if i%2 == 0 {
+			pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			port, first = pc.LocalAddr().(*net.UDPAddr).Port, pc
+		} else {
+			ln, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			port, first = ln.Addr().(*net.TCPAddr).Port, ln
 		}
-		port := pc.LocalAddr().(*net.UDPAddr).Port
-		ln, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
-		pc.Close()
+		var second io.Closer
+		var err error
+		if i%2 == 0 {
+			second, err = net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+		} else {
+			second, err = net.ListenPacket("udp4", fmt.Sprintf("127.0.0.1:%d", port))
+		}
+		first.Close()
 		if err == nil {
-			ln.Close()
+			second.Close()
 			return port
 		}
 	}
