@@ -13,9 +13,11 @@ param(
     [string]$Tunnel,                              # case 7: the interface id of a WireGuard tunnel the download is pinned to
     [string]$Cases = '1,2,3,4,5,6,7',
     [string]$EnginePath = "$env:ProgramFiles\downloadmanagersquared\dms-engine.exe",
-    [string]$Results = (Join-Path $PSScriptRoot 'results.csv'),
+    [string]$Results,
     [int]$TimeoutMin = 40
 )
+# In a script with [Parameter()], PowerShell 5.1 binds defaults before $PSScriptRoot is set: the defaults that use it are filled here.
+if (-not $Results) { $Results = Join-Path $PSScriptRoot 'results.csv' }
 . (Join-Path $PSScriptRoot '..\common.ps1')
 . Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 Assert-Adapters (@($Adapter) + @($AllAdapters))

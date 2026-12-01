@@ -5,15 +5,18 @@
 # -Via UpdateNow the engine's own Update now: needs the new build PUBLISHED as a newer GitHub release
 param(
     [Parameter(Mandatory)][string]$From,
-    [string]$NewZip = (Join-Path $PSScriptRoot '..\..\..\dist\downloadmanagersquared-windows.zip'),
+    [string]$NewZip,
     [ValidateSet('Zip', 'UpdateNow', 'Both')][string]$Via = 'Zip',
     [string]$InstallDir = "$env:ProgramFiles\downloadmanagersquared",
     [string]$ConfFile,       # a WireGuard .conf to import as the tunnel; skipped without it
     [string]$RecipeJson,     # {"host":"...","recipe":{...},"testUrl":"..."} recorded earlier; the learned-site check is skipped without it
     [string]$Magnet,         # a magnet link with live peers; the torrent seed is skipped without it
     [string]$BigUrl = 'https://proof.ovh.net/files/1Gb.dat',
-    [string]$Results = (Join-Path $PSScriptRoot 'results.csv')
+    [string]$Results
 )
+# In a script with [Parameter()], PowerShell 5.1 binds defaults before $PSScriptRoot is set: the defaults that use it are filled here.
+if (-not $NewZip) { $NewZip = Join-Path $PSScriptRoot '..\..\..\dist\downloadmanagersquared-windows.zip' }
+if (-not $Results) { $Results = Join-Path $PSScriptRoot 'results.csv' }
 . (Join-Path $PSScriptRoot '..\common.ps1')
 . Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 $data = Join-Path $env:APPDATA 'downloadmanagersquared'
@@ -24,6 +27,8 @@ function Stop-Engine {
     try { Call quit @{} | Out-Null } catch {}
     for ($i = 0; $i -lt 30 -and (Get-Process dms-engine -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
     Get-Process dms-engine, dms-host -ErrorAction SilentlyContinue | Stop-Process -Force
+    # The engine's WebView2 and resolver browser outlive it for a moment and hold files in its data folder.
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$data*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 function Start-Engine {
     Start-Process (Join-Path $InstallDir 'dms-engine.exe')
@@ -63,9 +68,9 @@ Check "old engine reports $From" { (Call version @{}) -like "*$($From.TrimStart(
 
 # 2. state in every shape
 $ids = @{}
+Check 'seed: completed' { $ids.done = (Call add @{ url = 'https://proof.ovh.net/files/1Mb.dat' }).id; for ($i = 0; $i -lt 60; $i++) { Start-Sleep 2; if (@((Call getState @{}).downloads) | Where-Object { $_.id -eq $ids.done -and $_.status -eq 'completed' }) { return $true } }; $false } # first: behind the 1 GB one it waits in the queue
 Check 'seed: running' { $ids.run = (Call add @{ url = $BigUrl }).id; $ids.run }
 Check 'seed: paused' { $ids.pause = (Call add @{ url = $BigUrl; filename = 'paused.dat' }).id; Call pause @{ id = $ids.pause } | Out-Null; $true }
-Check 'seed: completed' { $ids.done = (Call add @{ url = 'https://proof.ovh.net/files/1Mb.dat' }).id; Start-Sleep 20; [bool](@((Call getState @{}).downloads) | Where-Object { $_.id -eq $ids.done -and $_.status -eq 'completed' }) }
 Check 'seed: failed' { $ids.fail = (Call add @{ url = 'https://example.invalid/none.bin' }).id; Start-Sleep 15; $true }
 Check 'seed: Download as folder half done' { $ids.folder = (Call add @{ url = $BigUrl; filename = 'folder.zip'; folder = $true }).id; $true }
 if ($Magnet) { Check 'seed: torrent' { $ids.tor = (Call add @{ url = $Magnet }).id; $true } }

@@ -11,8 +11,10 @@ param(
     [string]$FirefoxExtension = 'C:\dmst\ffx',
     [string]$ChromiumExtension = 'C:\dmst\chromtest\chromium',
     [string]$FirefoxUuid = $env:DMS_FF_UUID,    # the extension's internal UUID (about:debugging), for the background steps
-    [string]$Results = (Join-Path $PSScriptRoot 'results.csv')
+    [string]$Results
 )
+# In a script with [Parameter()], PowerShell 5.1 binds defaults before $PSScriptRoot is set: the defaults that use it are filled here.
+if (-not $Results) { $Results = Join-Path $PSScriptRoot 'results.csv' }
 . (Join-Path $PSScriptRoot '..\common.ps1')
 . Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 $driver = Join-Path $PSScriptRoot 'driver.mjs'
