@@ -100,7 +100,9 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 var(--s2) var(--s3); 
 
 /* A download's row: its status tile, name, connection tiles and buttons;
    its squares and numbers; a line of what it does. Then whatever asks for an answer. */
-.card { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) auto auto; gap: var(--s1) var(--s3); align-items: center;
+/* The numbers' column is fixed and the buttons reach left into the one beside it, so the squares under the name
+   get the same room on every card, whatever buttons it has. */
+.card { --nums-w: 200px; display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) auto var(--nums-w); gap: var(--s1) var(--s3); align-items: center;
   padding: var(--s2) var(--s1); border: 1px solid transparent; border-radius: var(--r); background: var(--bg);
   transition: background var(--t) var(--ease), border-color var(--t) var(--ease); animation: rise var(--t) var(--ease); }
 /* What opens under a row comes in after it. */
@@ -124,14 +126,14 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 var(--s2) var(--s3); 
 .toast.undo { pointer-events: auto; display: flex; align-items: center; gap: var(--s3); bottom: 96px; }
 .card [hidden] { display: none !important; }
 .card > .n { grid-area: 1 / 1; }
-.card > .title { grid-area: 1 / 2 / 2 / 4; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.card > .title { grid-area: 1 / 2 / 2 / 3; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .card.one > .title { grid-area: 1 / 2; }
 .title > .name { flex: 1 1 auto; }
 .card > .name, .title > .name { grid-area: 1 / 2; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 24px; line-height: 24px; }
 /* A file name in Arabic or Hebrew reads in its own direction, still at the left. */
 .name, #detailTitle { unicode-bidi: plaintext; text-align: left; }
 /* A row's buttons always show, quietly; hover, focus and selection strengthen them. */
-.card > .end { grid-area: 1 / 4; display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; opacity: .6; transition: opacity var(--t) var(--ease); }
+.card > .end { grid-area: 1 / 3 / 2 / 5; display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; opacity: .6; transition: opacity var(--t) var(--ease); }
 .card:hover > .end, .card:focus-within > .end, .card.sel > .end, .card.detailed > .end, .card:has(.menu:not([hidden])) > .end { opacity: 1; }
 /* The connections by the name: a tile each, how many connections inside, and "busy" in words. */
 .card .mini { flex: none; display: flex; gap: var(--s1); align-items: center; font-size: 11px; white-space: nowrap; }
@@ -140,7 +142,8 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 var(--s2) var(--s3); 
 .card > .what .via { display: none; }
 .card > .what:not(:has(> :not([hidden], .via))) { display: none; }
 .card > .prog { grid-area: 2 / 2 / 3 / 4; min-width: 0; }
-.card > .nums { grid-area: 2 / 4; align-self: start; text-align: right; line-height: 1.25; white-space: nowrap; }
+.card > .nums { grid-area: 2 / 4; align-self: start; text-align: right; line-height: 1.25; white-space: nowrap; min-width: 0; }
+.card > .nums > * { display: block; overflow: hidden; text-overflow: ellipsis; }
 .card > .what { grid-area: 3 / 2 / 4 / -1; }
 .card > :not(.n, .name, .title, .end, .prog, .nums, .what) { grid-column: 2 / -1; }
 .card.one > .name { grid-area: 1 / 2; }
@@ -158,10 +161,9 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 var(--s2) var(--s3); 
   .card .chunks { --sq: 6px; }
 }
 @container (min-width: 680px) {
-  /* A wide list: the squares grow with the window, filling the file's column (180px is the row's other columns). */
+  /* A wide list: the squares grow with the window, filling the file's column (260px is the row's other columns). */
   .card { padding: var(--s2); }
-  .card .chunks { --sq: round(down, calc((100cqw - 180px + 2px) / var(--cols) - 2px), 1px); }
-  .card > .nums { min-width: 120px; }
+  .card .chunks { --sq: round(down, calc((100cqw - 260px + 2px) / var(--cols) - 2px), 1px); }
 }
 
 /* The file as squares, 3 rows filled column by column so it reads left to
