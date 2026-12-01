@@ -18,6 +18,7 @@ param(
 )
 . (Join-Path $PSScriptRoot '..\common.ps1')
 Import-VmLib
+Assert-Adapters (@($Adapter) + @($AllAdapters))
 $want = $Cases -split ',' | ForEach-Object { [int]$_ }
 
 function Get-Job1([string]$Id) { @((Call getState @{}).downloads) | Where-Object { $_.id -eq $Id } }

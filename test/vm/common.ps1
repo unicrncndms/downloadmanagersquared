@@ -2,7 +2,21 @@
 $ErrorActionPreference = 'Stop'
 
 # Engine calls: C:\dmst\e2e\lib.ps1 on DMSTEST gives `Call <method> @{...}`.
+# These scripts wipe the data folder, replace the install and switch adapters off: only on the test VM.
+function Assert-Vm {
+    if ($env:COMPUTERNAME -ne 'DMSTEST' -and $env:DMS_VM_OK -ne '1') { throw "this is $env:COMPUTERNAME, not DMSTEST: these scripts run only on the test VM (set DMS_VM_OK=1 for another test VM)" }
+}
+
+# Assert-Adapters refuses an adapter the ssh session runs over: switching it off would cut the session and the script with it.
+function Assert-Adapters([string[]]$Names) {
+    if (-not $env:SSH_CONNECTION) { return }
+    $ip = ($env:SSH_CONNECTION -split ' ')[2]
+    $sshIf = (Get-NetIPAddress -IPAddress $ip -ErrorAction SilentlyContinue).InterfaceAlias
+    foreach ($n in $Names) { if ($n -and $n -eq $sshIf) { throw "$n carries this ssh session ($ip): choose another adapter" } }
+}
+
 function Import-VmLib([string]$Path = 'C:\dmst\e2e\lib.ps1') {
+    Assert-Vm
     if (-not (Test-Path $Path)) { throw "$Path is missing: run this on DMSTEST (ssh dms-vm)" }
     . $Path
 }

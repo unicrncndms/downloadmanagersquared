@@ -52,6 +52,9 @@ function Get-Snapshot {
 # 1. the old release, clean data
 $oldZip = Join-Path $work "old-$From.zip"
 if (-not (Test-Path $oldZip)) { Invoke-WebRequest "https://github.com/unicrncndms/downloadmanagersquared/releases/download/$From/downloadmanagersquared-windows.zip" -OutFile $oldZip }
+# The zip runs as the install: only with the SHA-256 GitHub lists for that release asset, as the engine's own update.
+$asset = (Invoke-RestMethod "https://api.github.com/repos/unicrncndms/downloadmanagersquared/releases/tags/$From").assets | Where-Object name -eq 'downloadmanagersquared-windows.zip'
+if (-not $asset.digest -or $asset.digest -ne "sha256:$(Get-Sha256 $oldZip)") { Remove-Item $oldZip; throw "old-$From.zip does not match the release's SHA-256 ($($asset.digest)): not installed" }
 Stop-Engine
 if (Test-Path $data) { Remove-Item -Recurse -Force $data }
 Install-Zip $oldZip

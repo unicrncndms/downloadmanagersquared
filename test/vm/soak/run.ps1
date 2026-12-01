@@ -31,6 +31,7 @@ if ($SummarizeOnly) { Get-Summary $SummarizeOnly; return }
 
 . (Join-Path $PSScriptRoot '..\common.ps1')
 Import-VmLib
+Assert-Adapters @($Adapter)
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $csv = Join-Path $OutDir "soak-$stamp.csv"; $sum = Join-Path $OutDir "soak-$stamp.summary.txt"
 ($cols -join ',') | Set-Content $csv
