@@ -7,6 +7,8 @@
 package main
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -72,16 +74,21 @@ func (t trie) walk(lo, hi uint32, parent string, normal, wild, exc map[string]bo
 	}
 }
 
+// modDir is x/net's folder in the module cache, downloaded first when it is not
+// there yet (a clean machine: this command imports nothing that would fetch it).
 func modDir() (dir, version string, err error) {
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}\n{{.Version}}", "golang.org/x/net").Output()
+	out, err := exec.Command("go", "mod", "download", "-json", "golang.org/x/net").Output()
 	if err != nil {
+		return "", "", fmt.Errorf("go mod download golang.org/x/net: %w", err)
+	}
+	var m struct{ Dir, Version, Error string }
+	if err := json.Unmarshal(out, &m); err != nil {
 		return "", "", err
 	}
-	f := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(f) != 2 {
-		return "", "", fmt.Errorf("go list: %q", out)
+	if m.Error != "" || m.Dir == "" {
+		return "", "", fmt.Errorf("go mod download golang.org/x/net: %s", cmp.Or(m.Error, "no folder"))
 	}
-	return strings.TrimSpace(f[0]), strings.TrimSpace(f[1]), nil
+	return m.Dir, m.Version, nil
 }
 
 // generate returns the text of suffixes.js.
