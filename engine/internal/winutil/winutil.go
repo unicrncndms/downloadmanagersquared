@@ -133,9 +133,7 @@ func SetAutostart(on bool) error {
 var ErrShown = errors.New("already shown to the user")
 
 func MessageBox(title, text string) {
-	t, _ := windows.UTF16PtrFromString(text)
-	c, _ := windows.UTF16PtrFromString(title)
-	windows.MessageBox(0, t, c, windows.MB_OK|windows.MB_ICONERROR)
+	Dialog(title, text, windows.MB_OK|windows.MB_ICONERROR) // in front, over the browser that started the engine
 }
 
 // ProcessUser is the SID of the user a process runs as. The engine accepts
