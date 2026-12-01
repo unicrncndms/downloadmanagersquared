@@ -44,6 +44,7 @@ function Get-Goroutines {
     if ((Call diagnostics @{ id = $j.id }) -match 'Engine: (\d+) goroutines') { $Matches[1] } else { '' }
 }
 function Add-Work { # the three HTTP downloads come from Keep-Work
+    Call setSettings @{ maxParallel = 5 } | Out-Null # all of the mix at once: three HTTP, the torrent, the folder
     if ($Magnet) { Call add @{ url = $Magnet } | Out-Null }          # downloads, then seeds
     if ($FolderUrl) { Call add @{ url = $FolderUrl; folder = $true } | Out-Null }
 }
@@ -52,6 +53,10 @@ function Keep-Work { # three soak-*.bin downloads at all times: finished and fai
     $soak | Where-Object { $_.status -in 'completed', 'failed' } | ForEach-Object { Call remove @{ id = $_.id; deleteFile = $true } | Out-Null }
     $live = @($soak | Where-Object { $_.status -notin 'completed', 'failed' }).Count
     if ($Url) { for ($i = $live; $i -lt 3; $i++) { Call add @{ url = $Url; filename = "soak-$([guid]::NewGuid().ToString('N').Substring(0,8)).bin" } | Out-Null } }
+}
+function Answer-Torrent { # the soak's torrent asks for its files and VPN as the user would see it: all files, no VPN
+    (Call getState @{}).downloads | Where-Object { $_.kind -eq 'torrent' -and $_.status -eq 'choosing' -and $_.fileCount -gt 0 -and [datetimeoffset]$_.added -ge $start } |
+        ForEach-Object { Call chooseFiles @{ id = $_.id; files = @(1..$_.fileCount | ForEach-Object { $true }); dir = ''; vpn = 'off' } | Out-Null }
 }
 
 Add-Work
@@ -70,6 +75,7 @@ try {
             ($row -join ',') | Add-Content $csv
         } else { "$([math]::Round(($now - $start).TotalMinutes, 1)),,,,,,," | Add-Content $csv; Write-Warning 'the engine is not running' }
         Keep-Work
+        if ($Magnet) { Answer-Torrent }
         if ($ResolveUrl -and $now -ge $nextResolve) { Call add @{ url = $ResolveUrl; pageUrl = $ResolveUrl } | Out-Null; $nextResolve = $now.AddMinutes(30) }
         if ($Adapter -and $now -ge $nextFlip) {
             if ($flipOff) { Enable-NetAdapter $Adapter -Confirm:$false } else { Disable-NetAdapter $Adapter -Confirm:$false }
