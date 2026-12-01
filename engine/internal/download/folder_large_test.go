@@ -71,17 +71,24 @@ func countingServer(data []byte) (*zipServer, *atomic.Int64) {
 }
 
 // A large Entry is extracted while it downloads, and its bytes are freed
-// behind the decompressor: the .part never holds much of it.
+// behind the decompressor: the .part never holds what was extracted of it.
+// What is downloaded ahead of the decompressor is not counted: on a slow disk
+// (a CI runner) extraction falls behind a download from loopback.
 func TestALargeEntryIsFreedWhileItIsExtracted(t *testing.T) {
 	lowerLarge(t, 1<<20, 1<<20)
 	files, data, e := largeZip(t, 32<<20)
 	srv := newZipServer(data)
 	defer srv.Close()
 	var mu sync.Mutex
-	worst := int64(0)
-	afterExtract = func(f *os.File, _ int64) {
+	worst, seen := int64(0), false
+	afterExtract = func(f *os.File, _, passed int64) {
+		// Freed a step at a time: up to two steps behind may still be held.
+		behind := min(passed, e.End) - 2<<20
+		if behind <= e.Start {
+			return
+		}
 		mu.Lock()
-		worst = max(worst, allocatedIn(f, e.Start, e.End))
+		worst, seen = max(worst, allocatedIn(f, e.Start, behind)), true
 		mu.Unlock()
 	}
 	t.Cleanup(func() { afterExtract = nil })
@@ -94,8 +101,9 @@ func TestALargeEntryIsFreedWhileItIsExtracted(t *testing.T) {
 	checkTree(t, filepath.Join(into, "big"), files, "")
 	mu.Lock()
 	defer mu.Unlock()
-	if worst == 0 || worst > (e.End-e.Start)/2 {
-		t.Fatalf("up to %d of the large Entry's %d bytes allocated at once", worst, e.End-e.Start)
+	// NTFS frees in 64 KiB units: the one the Entry shares with what is before it stays.
+	if !seen || worst > 64<<10 {
+		t.Fatalf("up to %d bytes of the large Entry still allocated behind the decompressor (seen %v)", worst, seen)
 	}
 }
 

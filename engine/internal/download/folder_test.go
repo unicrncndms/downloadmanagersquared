@@ -154,7 +154,7 @@ func names(t *testing.T, dir string) []string {
 // fewer allocated bytes than had been downloaded: its bytes were freed as it went.
 func watchFreed(t *testing.T) *atomic.Bool {
 	var freed atomic.Bool
-	afterExtract = func(f *os.File, onDisk int64) {
+	afterExtract = func(f *os.File, onDisk, _ int64) {
 		rs, err := winutil.AllocatedRanges(f)
 		if err != nil {
 			return

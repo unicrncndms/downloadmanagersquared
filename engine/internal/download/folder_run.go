@@ -36,8 +36,9 @@ type folderRun struct {
 }
 
 // afterExtract is called after each extraction that freed bytes, with the
-// .part and how many of its bytes have been downloaded; tests set it.
-var afterExtract func(f *os.File, onDisk int64)
+// .part, how many of its bytes have been downloaded and how many extracted
+// (front to back); tests set it.
+var afterExtract func(f *os.File, onDisk, passed int64)
 
 // startFolderLocked starts extracting, with the file open and the mode on.
 func (d *Download) startFolderLocked() {
@@ -195,12 +196,13 @@ func (d *Download) folderStep(ctx context.Context, fr *folderRun) (more bool, er
 		d.plan.bounds = entryBounds(fr.arc)
 	}
 	onDisk := d.st.Size - d.plan.remaining()
+	passed := fr.passed
 	file := d.file
 	paused := fr.paused
 	fr.paused = nil
 	d.mu.Unlock()
 	if fr.ex.freed && afterExtract != nil {
-		afterExtract(file, onDisk)
+		afterExtract(file, onDisk, passed)
 	}
 
 	var u *archive.Unsupported
