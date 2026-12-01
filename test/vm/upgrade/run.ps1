@@ -44,7 +44,7 @@ function Get-Snapshot {
         Version  = (Call version @{})
         Settings = (Call getSettings @{} | ConvertTo-Json -Depth 20)
         Recipes  = (Call recipes @{} | ConvertTo-Json -Depth 20)
-        Tunnels  = ($s.interfaces | ConvertTo-Json -Depth 20)
+        Tunnels  = (@($s.interfaces | Where-Object tunnel | Select-Object id, name, of, provider, forwardedPort, enabled, upload, uploadLimit, downloadLimit) | ConvertTo-Json -Depth 20) # what the user set, not live speed, connections or state
         Jobs     = @($s.downloads | ForEach-Object { [pscustomobject]@{ Id = $_.id; Name = $_.filename; Status = $_.status; Done = $_.done } })
     }
 }
