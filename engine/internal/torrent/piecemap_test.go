@@ -14,7 +14,10 @@ func TestPieceMapDrawsWhoBroughtEachPiece(t *testing.T) {
 	want := []bool{true, true, true, true, false}
 	first := []string{"", "eth", "wifi", "", "eth"}
 	cells, by, part := pieceMap(complete, partial, want, first)
-	if cells != "#a1." || !slices.Equal(by, []string{"eth", "wifi"}) || part != "0-0-0-0-" {
+	// Always mapCells squares, the same size as every other download's: each of the four pieces spans a quarter.
+	q := mapCells / 4
+	want4 := strings.Repeat("#", q) + strings.Repeat("a", q) + strings.Repeat("1", maxNowSquares) + strings.Repeat(".", q-maxNowSquares) + strings.Repeat(".", q)
+	if cells != want4 || !slices.Equal(by, []string{"eth", "wifi"}) || part != strings.Repeat("0-", mapCells) {
 		t.Fatalf("got %q %v %q", cells, by, part)
 	}
 }

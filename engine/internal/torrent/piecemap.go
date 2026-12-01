@@ -32,7 +32,7 @@ func pieceMap(complete, partial, want []bool, first []string) (cells string, by 
 	if len(w) == 0 {
 		return "", nil, ""
 	}
-	n := min(mapCells, len(w))
+	n := mapCells // always: the pages size a square by how many there are, so every download gets the same
 	// by's place for a line, or -1 once ten are taken (a digit each).
 	place := func(id string) int {
 		if id == "" {
@@ -57,9 +57,14 @@ func pieceMap(complete, partial, want []bool, first []string) (cells string, by 
 		mostN      int
 	}
 	sq := make([]square, n)
-	total := 0
+	total := 0 // pieces in, each once: a piece spanning several squares counts in each of them
+	for _, i := range w {
+		if complete[i] {
+			total++
+		}
+	}
 	for k := range n {
-		ps := w[k*len(w)/n : (k+1)*len(w)/n]
+		ps := w[k*len(w)/n : max((k+1)*len(w)/n, k*len(w)/n+1)] // fewer pieces than squares: a piece spans several
 		s := square{size: len(ps)}
 		count := map[string]int{}
 		nowSet := false
@@ -77,7 +82,6 @@ func pieceMap(complete, partial, want []bool, first []string) (cells string, by 
 				s.most, s.mostN = id, m
 			}
 		}
-		total += s.done
 		sq[k] = s
 	}
 	// The squares to fill: the share of pieces in, rounded, fullest first (left first on a tie).
