@@ -500,12 +500,23 @@ func TestASetsBlockWrongTwicePausesItsParts(t *testing.T) {
 	for _, d := range p {
 		d.Start()
 	}
-	waitUntil(t, "part 2 paused", func() bool {
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		startQueued()
 		// pauseWith says why just after it stops the part.
-		s := p[2].Summary()
-		return s.Status == StatusPaused && s.Error != ""
-	})
+		if s := p[2].Summary(); s.Status == StatusPaused && s.Error != "" {
+			break
+		}
+		if time.Now().After(end) {
+			for n := 1; n <= 3; n++ {
+				ps := p[n].Summary()
+				t.Logf("part %d: %s %q, done %d of %d, note %q", n, ps.Status, ps.Error, ps.Done, ps.Size, ps.Note)
+			}
+			if v := s.Summary(); v != nil {
+				t.Logf("set: %+v", *v)
+			}
+			t.Fatal("never: part 2 paused")
+		}
+	}
 	if e := p[2].Summary().Error; !strings.Contains(e, "came out wrong twice") {
 		t.Fatalf("part 2 paused with %q, want the Entry wrong twice", e)
 	}
