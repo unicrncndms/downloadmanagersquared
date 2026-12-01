@@ -20,6 +20,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # The runner is thrown away after the run: real-time scanning only slows the
+      # tests that write thousands of files and rename them (extraction, torrents).
+      - name: Turn off Defender's real-time scanning
+        shell: pwsh
+        run: |
+          try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop }
+          catch { Write-Output "::warning::Defender's real-time scanning stays on: $_" }
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: engine/go.mod
@@ -38,6 +46,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # build.ps1 reads the version from the latest tag
+
+      # The runner is thrown away after the run: real-time scanning only slows the
+      # tests that write thousands of files and rename them (extraction, torrents).
+      - name: Turn off Defender's real-time scanning
+        shell: pwsh
+        run: |
+          try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop }
+          catch { Write-Output "::warning::Defender's real-time scanning stays on: $_" }
 
       - name: Commits carry no agent files and no Claude co-author
         shell: pwsh
