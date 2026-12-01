@@ -648,6 +648,24 @@ func TestAMetalinkAddsAGroupOfDownloadsWithTheirMirrors(t *testing.T) {
 	}
 }
 
+// A Metalink from a private window makes downloads kept in memory only, like any other add.
+func TestAPrivateMetalinkWritesNoStateFile(t *testing.T) {
+	dir := t.TempDir()
+	e, err := open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.settings.MaxParallel = 0
+	b := []byte(`<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="a.iso"><url>https://a.example/a.iso</url></file></metalink>`)
+	if _, err := e.addMetalink(b, AddRequest{URL: "https://site.example/a.meta4", Private: true}, paths.Off); err != nil {
+		t.Fatal(err)
+	}
+	e.Shutdown() // saves everything
+	if files, _ := filepath.Glob(filepath.Join(dir, "downloads", "*.json")); len(files) > 0 {
+		t.Fatalf("state files of a private Metalink: %v", files)
+	}
+}
+
 func TestMetalinkLinksAreRecognised(t *testing.T) {
 	if !isMetalinkURL("https://example.com/ubuntu.iso.META4?x=1") || isMetalinkURL("https://example.com/ubuntu.iso") {
 		t.Fatal("isMetalinkURL")

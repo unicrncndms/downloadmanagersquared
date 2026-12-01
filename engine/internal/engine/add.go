@@ -499,7 +499,7 @@ func (e *Engine) addMetalink(b []byte, r AddRequest, m paths.Mode) (string, erro
 			VPN: m, ID: newID(), URL: f.URLs[0], UserAgent: r.UserAgent, Browser: r.Browser,
 			Dir: cmp.Or(r.Dir, e.settings.SaveDir), Filename: download.SanitizeFilename(path.Base(f.Name)),
 			Size: -1, MetaSize: f.Size, SHA256: f.SHA256, MD5: f.MD5,
-			Status: download.StatusQueued, Added: time.Now(), Group: group, GroupName: name,
+			Status: download.StatusQueued, Added: time.Now(), Group: group, GroupName: name, Private: r.Private,
 		}
 		// No cookie or referer: they were the Metalink site's, not the mirrors'.
 		for i, u := range f.URLs {
