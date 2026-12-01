@@ -839,14 +839,30 @@ func (t *Torrent) filesLocked() []download.FileSummary {
 // mustVerify: the pieces' completion as kept can't be trusted for what is on
 // disk. It isn't kept between runs (no Completion), the engine last stopped
 // uncleanly and this torrent wasn't hashed since (a piece is marked complete
-// before its bytes are flushed), or nothing is kept of this torrent.
+// before its bytes are flushed), or nothing is kept of this torrent: no piece
+// at all has a kept state. Any piece, not the first: a big torrent fetched
+// rarest-first may not have piece 0 yet, and hashing all of it at every start
+// showed its progress as lost until the check ended.
 func (t *Torrent) mustVerify(at *atorrent.Torrent) bool {
 	pc := t.s.cfg.Completion
 	if pc == nil || t.s.cfg.Unclean && !t.verified.Load() {
 		return true
 	}
-	c, err := pc.Get(metainfo.PieceKey{InfoHash: at.InfoHash(), Index: 0})
-	return err != nil || !c.Ok
+	return !keptAny(pc, at.InfoHash(), at.NumPieces())
+}
+
+// keptAny is whether pc has a state for any of the torrent's n pieces.
+func keptAny(pc storage.PieceCompletion, ih metainfo.Hash, n int) bool {
+	for i := range n {
+		c, err := pc.Get(metainfo.PieceKey{InfoHash: ih, Index: i})
+		if err != nil {
+			return false
+		}
+		if c.Ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *Torrent) hasData(at *atorrent.Torrent) bool {
