@@ -1094,6 +1094,9 @@ func (t *Torrent) dropLocked() {
 		t.drop(lt)
 	}
 	if t.stor != nil {
+		if t.shared != nil {
+			t.shared.settle()
+		}
 		t.stor.Close()
 	}
 	t.balMu.Lock()

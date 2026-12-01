@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
@@ -128,5 +130,79 @@ func TestAPieceFoundIncompleteTakesWritesAgain(t *testing.T) {
 	p.WriteAt(data, 0)
 	if _, err := os.Stat(filepath.Join(dir, "file.bin.part")); err != nil {
 		t.Fatalf("the write was dropped: %v", err)
+	}
+}
+
+// blockingStorage's pieces block in MarkComplete until release is closed, and
+// it records whether its torrent was closed while one did.
+type blockingStorage struct {
+	started, release chan struct{}
+	marking          atomic.Bool
+	closedMidMark    atomic.Bool
+	closed           atomic.Bool
+}
+
+func (b *blockingStorage) OpenTorrent(context.Context, *metainfo.Info, metainfo.Hash) (storage.TorrentImpl, error) {
+	return storage.TorrentImpl{
+		Piece: func(metainfo.Piece) storage.PieceImpl { return blockingPiece{b} },
+		Close: func() error {
+			b.closedMidMark.Store(b.marking.Load())
+			b.closed.Store(true)
+			return nil
+		},
+	}, nil
+}
+
+type blockingPiece struct{ b *blockingStorage }
+
+func (blockingPiece) ReadAt([]byte, int64) (int, error)      { return 0, nil }
+func (blockingPiece) WriteAt(p []byte, _ int64) (int, error) { return len(p), nil }
+func (blockingPiece) MarkNotComplete() error                 { return nil }
+func (blockingPiece) Completion() storage.Completion         { return storage.Completion{} }
+func (p blockingPiece) MarkComplete() error {
+	p.b.marking.Store(true)
+	close(p.b.started)
+	<-p.b.release
+	p.b.marking.Store(false)
+	return nil
+}
+
+// Closing the last line's torrent, or settling before the whole storage closes,
+// waits for a piece being marked complete: closing cut its rename short (09).
+func TestClosingWaitsForAPieceBeingMarkedComplete(t *testing.T) {
+	t.Parallel()
+	info := metainfo.Info{Name: "f", PieceLength: 1, Length: 1, Pieces: make([]byte, 20)}
+	for _, viaSettle := range []bool{false, true} {
+		b := &blockingStorage{started: make(chan struct{}), release: make(chan struct{})}
+		shared := &sharedStorage{ClientImpl: b}
+		impl, err := shared.OpenTorrent(context.Background(), &info, metainfo.Hash{3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		go impl.Piece(info.Piece(0)).MarkComplete()
+		<-b.started
+		done := make(chan struct{})
+		go func() {
+			if viaSettle {
+				shared.settle()
+			} else {
+				impl.Close()
+			}
+			close(done)
+		}()
+		select {
+		case <-done:
+			t.Fatalf("settle %v: returned while a piece was being marked complete", viaSettle)
+		case <-time.After(100 * time.Millisecond):
+		}
+		close(b.release)
+		<-done
+		if b.closedMidMark.Load() {
+			t.Fatalf("settle %v: the torrent closed mid-mark", viaSettle)
+		}
+		if !viaSettle && !b.closed.Load() {
+			t.Fatal("the last line's close never closed the torrent")
+		}
+		impl.Close()
 	}
 }

@@ -68,11 +68,31 @@ func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih
 			if s.open[ih] == st {
 				delete(s.open, ih)
 			}
+			st.mu.Lock() // a piece being marked complete renames its .part: closing would cut that short
 			err = st.impl.Close()
+			st.mu.Unlock()
 		})
 		return err
 	}
 	return out, nil
+}
+
+// settle waits until no piece of a torrent open in s is being marked complete.
+// The library marks a piece complete without its own lock, after the piece
+// counts as complete: a torrent dropped as it completed closed its storage
+// while the last piece's .part was being renamed, and the file stayed a .part
+// (.scratch/test-speed/issues/09).
+func (s *sharedStorage) settle() {
+	s.mu.Lock()
+	open := make([]*sharedTorrent, 0, len(s.open))
+	for _, st := range s.open {
+		open = append(open, st)
+	}
+	s.mu.Unlock()
+	for _, st := range open {
+		st.mu.Lock()
+		st.mu.Unlock() //lint:ignore SA2001 waiting for the holders is the point
+	}
 }
 
 func (st *sharedTorrent) lock(p storage.PieceImpl, mp metainfo.Piece) storage.PieceImpl {
