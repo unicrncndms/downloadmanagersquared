@@ -685,14 +685,25 @@ func TestPeerConnectsInThroughTheInterfacesListener(t *testing.T) {
 	}
 }
 
+// freePort is a port free for both UDP and TCP: a line opens its uTP socket on
+// it first, and with the UDP port taken it falls back to outgoing peers only.
 func freePort(t *testing.T) int {
 	t.Helper()
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 50 {
+		pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := pc.LocalAddr().(*net.UDPAddr).Port
+		ln, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+		pc.Close()
+		if err == nil {
+			ln.Close()
+			return port
+		}
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	t.Fatal("no port free for both UDP and TCP")
+	return 0
 }
 
 type countingListener struct {
