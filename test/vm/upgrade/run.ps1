@@ -71,7 +71,7 @@ Check 'seed: Download as folder half done' { $ids.folder = (Call add @{ url = $B
 if ($Magnet) { Check 'seed: torrent' { $ids.tor = (Call add @{ url = $Magnet }).id; $true } }
 if ($ConfFile) { Check 'seed: tunnel' { Call importTunnel @{ iface = @((Call getState @{}).interfaces | Where-Object isMain)[0].id; conf = (Get-Content -Raw $ConfFile) } | Out-Null; $true } }
 if ($RecipeJson) { Check 'seed: learned site' { $r = Get-Content -Raw $RecipeJson | ConvertFrom-Json; Call setRecipe @{ host = $r.host; recipe = $r.recipe } | Out-Null; $true } }
-Check 'seed: settings off their defaults' { Call setSettings @{ maxParallel = 3; seedRatio = 1.7; thresholdBytes = 7MB } | Out-Null; $true }
+Check 'seed: settings off their defaults' { Call setSettings @{ maxParallel = 3; seedRatio = 1.7; thresholdBytes = 7MB; tint = 30; logPrivacy = 'strict'; theme = 'dark'; folderRules = @(@{ match = '.iso'; dir = 'C:\dmst\isos' }) } | Out-Null; $true } # tint, log privacy, theme and a folder rule: what migrations touch most
 Start-Sleep 20 # let some bytes land and the state files settle
 $before = Get-Snapshot
 Stop-Engine # state is written on quit; an update does the same
