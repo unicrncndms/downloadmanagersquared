@@ -81,7 +81,7 @@ function tunnelRow(i, tun, usedBy) {
     const shown = Number.isInteger(tun.color) ? tun.color : 0;
     colours = el("div", { class: "swatches", role: "group", "aria-label": `Colour: ${tun.name}`, hidden: true },
       IFACE_COLORS.map((name, n) => el("button", { "aria-pressed": String(n === shown), title: name, "aria-label": name, style: `background:var(--c${n})`,
-        onclick: () => act("setInterface", { id: i.id, tunnelColor: n }, `${tun.name} is now ${name}`) })));
+        onclick: () => { showPicked(colours, tile, n); act("setInterface", { id: i.id, tunnelColor: n }, `${tun.name} is now ${name}`); } })));
     tile = el("span", { class: "tile", role: "button", tabindex: "0", "aria-label": `Colour: ${tun.name}. Pick another`,
       onclick: () => { colours.hidden = !colours.hidden; },
       onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tile.click(); } } });
@@ -103,6 +103,12 @@ function tunnelRow(i, tun, usedBy) {
       ? el("button", { class: "small", onclick: () => act("removeTunnel", { iface: i.id }, "VPN tunnel removed") }, "Remove")
       : el("button", { class: "small", onclick: () => { confFor = i.id; $("confFile").click(); } }, "Import .conf"),
     colours);
+}
+
+// A colour just picked shows at once, not when the engine's next state comes round.
+function showPicked(colours, tile, n) {
+  tile.style.color = `var(--c${n})`;
+  colours.querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === n)));
 }
 
 // A connection's state now, in a word: what the row leads with.
@@ -136,7 +142,7 @@ function ifaceRow(i, tun, settings) {
   const shown = Number.isInteger(i.color) ? i.color : 0;
   const colours = el("div", { class: "swatches", role: "group", "aria-label": `Colour: ${i.name}`, hidden: true },
     IFACE_COLORS.map((name, n) => el("button", { "aria-pressed": String(n === shown), title: name, "aria-label": name, style: `background:var(--c${n})`,
-      onclick: () => set({ color: n }, `${i.name} is now ${name}`) })));
+      onclick: () => { showPicked(colours, tile, n); set({ color: n }, `${i.name} is now ${name}`); } })));
   const label = el("input", { type: "text", class: "name", maxlength: 40, placeholder: i.windowsName || i.name, value: i.name === i.windowsName ? "" : i.name, "aria-label": `Name: ${i.windowsName || i.name}` });
   label.addEventListener("change", () => set({ label: label.value }, label.value.trim() ? "Name saved" : "Windows' name restored"));
 
@@ -163,10 +169,11 @@ function ifaceRow(i, tun, settings) {
       el("label", {}, `Upload (${speedUnitLabel()}) `, limit(i.uploadLimit, "uploadLimit", "Upload limit"))),
     group("Torrents",
       el("label", {}, check(i.upload, "upload", "Seed torrents over this connection"), " Seed over this connection"),
-      el("a", { href: "#vpn" }, tun ? "VPN tunnel: see VPN" : "Import a VPN .conf: see VPN")),
-    el("div", { class: "opt-end" },
-      el("button", { class: "small", title: "Never used, and folded away under Hidden connections", onclick: () => set({ hidden: true }, `${i.name} hidden`) }, "Hide"),
-      i.present ? null : el("button", { class: "small", onclick: () => act("forgetInterface", { id: i.id }, `${i.name} forgotten`) }, "Forget")));
+      el("a", { href: "#vpn" }, tun ? "VPN tunnel: see VPN" : "Import a VPN .conf: see VPN"),
+      // In the last row's free end, so the panel is no taller for them.
+      el("div", { class: "opt-end" },
+        el("button", { class: "small", title: "Never used, and folded away under Hidden connections", onclick: () => set({ hidden: true }, `${i.name} hidden`) }, "Hide"),
+        i.present ? null : el("button", { class: "small", onclick: () => act("forgetInterface", { id: i.id }, `${i.name} forgotten`) }, "Forget"))));
   const toggle = el("button", { class: "small", "aria-expanded": String(open), onclick: () => {
     const on = more.hidden;
     more.hidden = !on;

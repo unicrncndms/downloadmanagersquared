@@ -97,9 +97,16 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px;
 .conn-row .who .swatches { margin-top: var(--s2); }
 .conn-more input.name { width: 150px; }
 .conn-more { flex-direction: column; align-items: stretch; gap: 8px; }
-.conn-more .opt-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
-.conn-more .opt-head { width: 84px; font-size: 12px; }
-.conn-more .opt-end { display: flex; gap: var(--s2); justify-content: flex-end; }
+/* Every row on the same columns, so the controls line up down the panel. */
+.conn-more .opt-group { display: grid; grid-template-columns: 84px 290px minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; }
+.conn-more .opt-group > label:not(:has(input[type=checkbox])) { display: grid; grid-template-columns: 8.5em auto auto; justify-content: start; }
+.conn-more .opt-head { font-size: 12px; }
+.conn-more .opt-end { grid-column: 4; display: flex; gap: var(--s2); }
+@media (max-width: 700px) {
+  .conn-more .opt-group, .conn-more .opt-group > label:not(:has(input[type=checkbox])) { display: flex; flex-wrap: wrap; }
+  .conn-more .opt-head { width: 84px; }
+  .conn-more .opt-end { margin-left: auto; }
+}
 .hidden-conns { margin-top: var(--s2); }
 .hidden-conns summary { cursor: pointer; color: var(--muted); padding: var(--s2) 0; }
 .hidden-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 6px 18px; border-top: 1px solid var(--line); }
@@ -117,6 +124,8 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px;
 #qWindow details[open] summary { color: var(--muted); }
 .tunnel-row b { min-width: 140px; }
 .tunnel-row input.port { width: 72px; }
+/* One width for every region picker, whatever its options say. */
+.tunnel-row select { width: 24em; max-width: 100%; }
 .tunnel-row label { display: inline-flex; align-items: center; gap: 6px; }
 .tunnel-row .vpn { display: inline-flex; align-items: center; gap: 6px; }
 .conn-more .vpn { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
