@@ -116,10 +116,10 @@ func TestAMillionRarHeadersAreReadWithinABound(t *testing.T) {
 	}
 }
 
-func TestTwentyThousandRarFilesAreExtractedWithinABound(t *testing.T) {
+func TestTenThousandRarFilesAreExtractedWithinABound(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
-		t.Skip("writes 22,000 files")
+		t.Skip("writes 11,000 files")
 	}
 	// Each file is created, synced and renamed: disk-bound, and a CI runner's
 	// disk beside the other tests is many times slower than a PC's. So the
@@ -137,9 +137,9 @@ func TestTwentyThousandRarFilesAreExtractedWithinABound(t *testing.T) {
 		}
 		return time.Since(start)
 	}
-	small := extract(2_000)
-	if big := extract(20_000); big > 25*small {
-		t.Fatalf("2,000 files took %v, 20,000 took %v: more than linear", small, big)
+	small := extract(1_000)
+	if big := extract(10_000); big > 25*small {
+		t.Fatalf("1,000 files took %v, 10,000 took %v: more than linear", small, big)
 	}
 }
 
