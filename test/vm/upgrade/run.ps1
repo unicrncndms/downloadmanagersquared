@@ -15,7 +15,7 @@ param(
     [string]$Results = (Join-Path $PSScriptRoot 'results.csv')
 )
 . (Join-Path $PSScriptRoot '..\common.ps1')
-Import-VmLib
+. Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 $data = Join-Path $env:APPDATA 'downloadmanagersquared'
 $work = Join-Path $env:TEMP 'dms-upgrade'
 New-Item -ItemType Directory -Force $work | Out-Null

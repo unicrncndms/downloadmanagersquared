@@ -15,6 +15,7 @@ function Assert-Adapters([string[]]$Names) {
     foreach ($n in $Names) { if ($n -and $n -eq $sshIf) { throw "$n carries this ssh session ($ip): choose another adapter" } }
 }
 
+# Call it dot-sourced (`. Import-VmLib`): a plain call defines lib.ps1's functions in its own scope, gone when it returns.
 function Import-VmLib([string]$Path = 'C:\dmst\e2e\lib.ps1') {
     Assert-Vm
     if (-not (Test-Path $Path)) { throw "$Path is missing: run this on DMSTEST (ssh dms-vm)" }

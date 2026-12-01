@@ -17,7 +17,7 @@ param(
     [int]$TimeoutMin = 40
 )
 . (Join-Path $PSScriptRoot '..\common.ps1')
-Import-VmLib
+. Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 Assert-Adapters (@($Adapter) + @($AllAdapters))
 $want = $Cases -split ',' | ForEach-Object { [int]$_ }
 

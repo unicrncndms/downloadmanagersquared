@@ -14,7 +14,7 @@ param(
     [string]$Results = (Join-Path $PSScriptRoot 'results.csv')
 )
 . (Join-Path $PSScriptRoot '..\common.ps1')
-Import-VmLib
+. Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 $driver = Join-Path $PSScriptRoot 'driver.mjs'
 $exe = @{
     firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
