@@ -93,7 +93,8 @@ func probeAs(t *testing.T, tok windows.Token) string {
 	cmd.Env = append(os.Environ(), "DMS_PIPE_PROBE="+pipePrefix+mustSID(t))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(tok)}
 	out, err := cmd.CombinedOutput()
-	if err != nil {
+	// Under -cover a restricted child can't write its coverage at exit and exits 2 after passing.
+	if err != nil && !strings.Contains(string(out), "--- PASS: TestPipeProbe") {
 		t.Fatalf("probe child: %v\n%s", err, out)
 	}
 	for _, l := range strings.Split(string(out), "\n") {
