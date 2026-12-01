@@ -64,7 +64,7 @@ Some file hosts hand out download links that only work from the IP address that 
 
 - **Start on the file's own page**, not on a list of files: the clicks are repeated for every download from that site. If the window opened on the wrong page, **◀ Back** and **Forward ▶** go through the pages you visited on the way to this download.
 - **?** explains the bar. **Skip this connection** closes the window; that connection's download fails, the others go on.
-- In Firefox these pages open in a temporary container once you have turned on *Per-IP links* (see [Page access](#page-access)); with it off, and for Chrome and Edge, DMS² opens them in a Chrome or Edge window of its own, never your browser's profile. With *Logged-in downloads* on they start with a copy of your cookies for that site, so you are logged in there too (never from a private window); with it off they start logged out.
+- In Firefox these pages open in a temporary container once you have turned on *One link per connection* (see [More from your browser](#more-from-your-browser)); with it off, and for Chrome and Edge, DMS² opens them in a Chrome or Edge window of its own, never your browser's profile. With *Downloads from sites you're logged in to* on they start with a copy of your cookies for that site, so you are logged in there too (never from a private window); with it off they start logged out.
 
 **Later downloads** from the site replay the clicks out of sight, a few seconds per connection, while the site's countdowns run as usual. You see nothing unless something needs you:
 
@@ -124,7 +124,7 @@ The sections are in the side bar; *Find a setting* searches all of them.
 - **VPN:** see below.
 - **Downloads:** save folder, folders by file type or site, and what to do if the file already exists.
 - **Archives:** Download as folder for new archives (off), keep the archive (Automatic), a split archive's parts at once (off).
-- **Browser downloads:** takeover size (100 MB), sites never or always taken over, and *Page access* (below).
+- **Browser downloads:** takeover size (100 MB), sites never or always taken over, and *More from your browser* (below).
 - **Queue and speed:** downloads at once (1); the queue window: optionally, per weekday, the hours the queue runs (an end before the start runs past midnight). Outside it nothing starts, running downloads pause and seeding torrents stop; they resume when it begins. A download you start or resume yourself still runs. No day set: no limit. Then a download and an upload limit for all connections together (none; each connection can have its own in its Options), the unit speeds are shown in (sizes and speeds use base 1000: 1 MB = 1,000,000 bytes), and the time-left averaging.
 - **Torrents:** seed ratio (1), port for incoming peers, peers per torrent for each connection (100).
 - **Sites and logins:** the learned sites, one list for every browser, with where each was learned (*Forget* makes DMS² ask again), and the SFTP logins and trusted server keys, removable.
@@ -132,13 +132,13 @@ The sections are in the side bar; *Find a setting* searches all of them.
 - **Keyboard:** the shortcuts of the downloads list.
 - **About:** the versions, *Check for updates*, the release notes, *Log privacy* (see [When something goes wrong](#when-something-goes-wrong)), and restoring the default settings.
 
-### Page access
+### More from your browser
 
-The extension installs with the permissions the basics need, and asks the browser for more only when you turn a switch on, under *Browser downloads → Page access*. Turning it off gives the permissions back. A switch shows what the browser has granted, so it also follows a change you make in the browser's add-on page. Turn them on from the toolbar popup's Settings in the browser: the Downloads window can't ask the browser.
+The extension installs with the permissions the basics need, and asks the browser for more only when you turn a switch on, under *Browser downloads → More from your browser*. Turning it off gives the permissions back. A switch shows what the browser has granted, so it also follows a change you make in the browser's add-on page. Turn them on from the toolbar popup's Settings in the browser: the Downloads window can't ask the browser.
 
-- **Logged-in downloads.** Downloads carry the cookies and Referer your browser sent, and Firefox downloads are taken over before Firefox starts them. Asks for access to all websites. Without it, a site that needs a login can fail or give you a web page, and Firefox starts a download first, then DMS² takes it over a moment later.
-- **Per-IP links.** The sites with a link per IP open in this browser, in a container for each connection, and DMS² follows which page a download came from. Turning it on also turns on *Logged-in downloads*, and turning *Logged-in downloads* off turns it off. Without it, those pages open in a Chrome or Edge window of DMS²'s own, logged out, which needs Chrome or Edge on the PC.
-- **Catch magnet and ftp links in pages** (Chrome and Edge only). Without it, those links open the program Windows has set for them. Firefox needs no switch: it opens magnet and ftp links in DMS² directly, and may ask you once which program should open them.
+- **Downloads from sites you're logged in to.** Downloads carry the cookies and Referer your browser sent, and Firefox downloads are taken over before Firefox starts them. Asks for access to all websites. Without it, a site that needs a login can fail or give you a web page, and Firefox starts a download first, then DMS² takes it over a moment later.
+- **One link per connection.** The sites with a link per IP open in this browser, in a container for each connection, and DMS² follows which page a download came from. Turning it on also turns on *Downloads from sites you're logged in to*, and turning *Downloads from sites you're logged in to* off turns it off. Without it, those pages open in a Chrome or Edge window of DMS²'s own, logged out, which needs Chrome or Edge on the PC.
+- **Magnet and ftp links in pages** (Chrome and Edge only). Without it, those links open the program Windows has set for them. Firefox needs no switch: it opens magnet and ftp links in DMS² directly, and may ask you once which program should open them.
 
 After an update from a version that asked for everything at install, the browser may have kept the permissions or taken them away. If it took them away, the toolbar popup says so once; turn the switches on to get the features back.
 

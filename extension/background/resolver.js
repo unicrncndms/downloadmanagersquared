@@ -92,7 +92,7 @@ const Resolver = {
 
   // Per-IP links turned off: its jobs end, its containers go. A container the browser won't remove now is swept at the next start.
   stop() {
-    for (const job of [...this.jobs.values()]) this.fail(job, "Per-IP links was turned off");
+    for (const job of [...this.jobs.values()]) this.fail(job, "One link per connection was turned off in Settings");
     this.sweep();
     this.fence();
     this.loaded = true;

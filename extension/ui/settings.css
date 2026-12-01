@@ -169,3 +169,7 @@ h3 .note { margin-left: var(--s2); font-weight: 400; }
 /* The connections' name with what acts on the whole list beside it. */
 .list-head { display: flex; align-items: center; gap: var(--s2); margin: var(--s4) 0 var(--s2); }
 .list-head h3 { margin: 0 auto 0 0; }
+/* A page-access switch says what it gives, then what it asks the browser for. */
+#accessSwitches label > * { display: block; }
+#accessSwitches label .gain { margin-top: 2px; line-height: 1.45; }
+#accessSwitches label .asks { margin-top: 2px; font-size: 12px; }

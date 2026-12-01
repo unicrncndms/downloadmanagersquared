@@ -95,15 +95,15 @@ function accessHint(access, downloads, notice) {
   const on = (n) => access.on.includes(n);
   const has = (n) => access.names.includes(n);
   if (notice === "lost" && has("logins") && !on("logins")) {
-    return "DMS² now asks before using page access: turn on Logged-in downloads / Per-IP links in Settings to keep them.";
+    return "DMS² now asks before using page access: turn on \"Downloads from sites you're logged in to\" and \"One link per connection\" in Settings, under Browser downloads, to keep them.";
   }
   const links = (downloads || []).flatMap((d) => Object.values(d.links || {}));
   if (has("perip") && !on("perip") && links.some((l) => l.label === "Needs Firefox or a Firefox-based browser open")) {
-    return "Some links give each connection its own address. Turn on Per-IP links in Settings to open them in this browser.";
+    return "Some links give each connection its own address. Turn on \"One link per connection\" in Settings to open them in this browser.";
   }
   const stopped = (d) => d.status === "failed" || (d.status === "paused" && !!d.error);
   if (has("logins") && !on("logins") && (downloads || []).some((d) => stopped(d) && d.needsLogin)) {
-    return "A download failed in a way that looks like a site that needs your login. Turn on Logged-in downloads in Settings.";
+    return "A download failed in a way that looks like a site that needs your login. Turn on \"Downloads from sites you're logged in to\" in Settings.";
   }
   return "";
 }

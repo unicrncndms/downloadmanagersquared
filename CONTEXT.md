@@ -165,7 +165,7 @@ The extension taking a download away from the browser and handing it to the engi
 _Avoid_: Intercept, grab, take over (except in user-facing text)
 
 **Page access**:
-The optional browser permissions the extension asks for at runtime, behind switches in Settings: *Logged-in downloads*, *Per-IP links* and, in Chromium, *Catch magnet and ftp links in pages*. Which permission belongs to which switch is one table in `extension/lib/permissions.js` ([ADR 0015](docs/adr/0015-minimal-permissions-with-switches-for-the-rest.md)).
+The optional browser permissions the extension asks for at runtime, behind switches under "More from your browser" in Settings and on the welcome page: *Downloads from sites you're logged in to*, *One link per connection* and, in Chromium, *Magnet and ftp links in pages*. Which permission belongs to which switch is one table in `extension/lib/permissions.js` ([ADR 0015](docs/adr/0015-minimal-permissions-with-switches-for-the-rest.md)).
 _Avoid_: Permissions toggle
 
 ### Engine

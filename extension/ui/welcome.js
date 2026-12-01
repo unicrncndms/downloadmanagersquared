@@ -1,15 +1,18 @@
 "use strict";
 
-// The welcome page's two live bits: the engine download button, and the switch to "Connected" once the engine says hello.
+// The welcome page's live bits: the engine download button, the switch to "Connected" once the engine says hello,
+// and the page-access choices (access.js), offered here before the user ever opens Settings.
 
 // The extension never runs the file: the browser downloads it and the user opens it.
 $("get").onclick = () => Host.openUrl(ENGINE_ZIP_URL);
 
 // Containers and private windows are Firefox's; a browser without contextual identities has neither to explain.
-if (!browser.contextualIdentities) $("containers").hidden = $("private").hidden = true;
+if (typeof browser !== "undefined" && !browser.contextualIdentities) $("containers").hidden = $("private").hidden = true;
 
 // While this page is open the background retries the engine within seconds (Engine.fast in background/engine.js).
 Host.subscribe((m) => {
   $("engine").hidden = m.connected;
   $("ready").hidden = !m.connected;
 });
+
+initWelcomeAccess($("more"));

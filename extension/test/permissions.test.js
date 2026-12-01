@@ -79,18 +79,18 @@ test("the hint: lost grants once, per-IP links that wait, a failure that looks l
   const refused = [{ id: "3", status: "paused", needsLogin: true, error: "Paused: no connection can reach the file; resume to try them again", links: {} }];
   const pausedByUser = [{ id: "5", status: "paused", needsLogin: true, links: {} }];
   const other = [{ id: "4", status: "failed", error: "Log in to the drive: disk full", links: {} }];
-  assert.match(accessHint(off, [], "lost"), /Logged-in downloads \/ Per-IP links/);
+  assert.match(accessHint(off, [], "lost"), /logged in to" and "One link per connection/);
   assert.equal(accessHint(off, [], "none"), "");
   assert.equal(accessHint(all, [], "lost"), "");
-  assert.match(accessHint(off, waiting, ""), /Per-IP links/);
+  assert.match(accessHint(off, waiting, ""), /One link per connection/);
   assert.equal(accessHint(all, waiting, ""), "");
-  assert.match(accessHint(off, failed, ""), /Logged-in downloads/);
+  assert.match(accessHint(off, failed, ""), /logged in to/);
   assert.equal(accessHint(all, failed, ""), "");
-  assert.match(accessHint(off, refused, ""), /Logged-in downloads/);
+  assert.match(accessHint(off, refused, ""), /logged in to/);
   assert.equal(accessHint(off, other, ""), "", "only the engine's needsLogin, not words in the text");
   assert.equal(accessHint(off, pausedByUser, ""), "", "a pause the user made is not a failure");
   assert.equal(accessHint(null, failed, "lost"), "", "the Downloads window has no switches to point at");
-  assert.equal(accessHint({ names: ["logins", "perip"], on: ["logins"] }, waiting, ""), "Some links give each connection its own address. Turn on Per-IP links in Settings to open them in this browser.");
+  assert.equal(accessHint({ names: ["logins", "perip"], on: ["logins"] }, waiting, ""), "Some links give each connection its own address. Turn on \"One link per connection\" in Settings to open them in this browser.");
 });
 
 // The shipped manifests against the table.

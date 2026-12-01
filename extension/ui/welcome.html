@@ -17,6 +17,12 @@
     .engine { border: 1px solid var(--border, currentColor); border-radius: 8px; padding: var(--s3) var(--s4); margin: var(--s3) 0; }
     .engine h2 { margin-top: 0; }
     .engine ol { padding-left: 20px; }
+    .choice-row { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) 0; border-top: 1px solid var(--line, currentColor); cursor: pointer; }
+    .choice-row[hidden] { display: none; }
+    .choice-row input { margin-top: 4px; accent-color: var(--accent); }
+    .choice-text > * { display: block; }
+    .choice-text .gain { margin-top: 2px; line-height: 1.5; }
+    .choice-text .asks { margin-top: 2px; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -41,6 +47,12 @@
     <h2>What DMS² takes over</h2>
     <p>Download as usual. Large files (100 MB or more by default), magnet links, <code>.torrent</code> and Metalink (<code>.meta4</code>) files go to DMS² by themselves. For any other link, use <em>Download with DMS²</em> on its menu.</p>
 
+    <section id="more" hidden>
+      <h2>More from your browser</h2>
+      <p class="muted">DMS² works with these off. Each one asks your browser for more access when you tick it, and gives it back when you untick it. You can change them later in Settings, under Browser downloads.</p>
+      <div class="choices"></div>
+    </section>
+
     <section id="containers">
       <h2>Containers</h2>
       <p>Firefox will ask you to enable containers. DMS² uses one container per connection, so a site that gives each IP its own link opens through the connection it is meant for.</p>
@@ -58,9 +70,12 @@
       <li>A second connection (another network, a phone, a VPN) is what adds speed. <a href="settings.html#connections">Check your connections</a>.</li>
     </ul>
   </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="../lib/version.js"></script>
+  <script src="../lib/permissions.js"></script>
   <script src="host.js"></script>
   <script src="common.js"></script>
+  <script src="access.js"></script>
   <script src="welcome.js"></script>
 </body>
 </html>

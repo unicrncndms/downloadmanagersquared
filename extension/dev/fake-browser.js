@@ -63,6 +63,25 @@ Download ${params.id}` : method === "downloadLog" ? (window.fixture().logs || {}
     // The toolbar popup's folder picker: answers at once, as if the popup had stayed open.
     pickFolderKeeping: (start, draft) => record({ pickFolderKeeping: start, draft }).then(() => ({ dir: "D:\\Picked" })),
     takeDraft: () => Promise.resolve(null),
+    // The page-access switches, granted at once as if the browser's prompt were accepted; none in the Downloads window.
+    get pageAccess() {
+      if (hostFixture().openDownloads) return undefined;
+      const a = (window.fakeAccess = window.fakeAccess || { names: ["logins", "perip"], on: [], fns: [] });
+      const state = () => Promise.resolve({ names: a.names, on: a.on.slice() });
+      return {
+        state,
+        set(name, on) {
+          record({ pageAccess: name, on });
+          if (on) a.on = [...new Set([...a.on, name, ...PermissionSwitches.closure(name)])];
+          else a.on = a.on.filter((n) => !PermissionSwitches.closure(n).includes(name));
+          a.fns.forEach((f) => f());
+          return state();
+        },
+        watch: (fn) => a.fns.push(fn),
+        notice: () => Promise.resolve("none"),
+        dismissNotice: () => Promise.resolve(),
+      };
+    },
     get version() { return hostFixture().version; },
     get userAgent() { return hostFixture().userAgent; },
   };
