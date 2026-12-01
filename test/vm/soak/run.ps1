@@ -7,6 +7,8 @@ param(
     [double]$Hours = 6,
     [string[]]$Url,                  # big files, taken in turn: several hosts spread the load, as one speed-test host rate-limits hours of it
     [string]$Magnet, [string]$FolderUrl, [string]$ResolveUrl,
+    [int]$HttpCount = 3,              # HTTP downloads kept running at once
+    [int]$Connections = 0,            # requests per download (defaultConnections); 0 = keep. Fewer keep a speed-test host from blocking the IP
     [long]$Limit = 4MB,               # bytes per second for all downloads: enough to keep every part busy, gentle on the hosts; 0 = no limit
     [string]$Adapter,                 # flipped off and on every 10-20 minutes; never the ssh one
     [string]$Tunnel, [string]$TunnelConf, # restarted every hour: removed and imported again
@@ -45,8 +47,9 @@ function Get-Goroutines {
     if (-not $j) { return '' }
     if ((Call diagnostics @{ id = $j.id }) -match 'Engine: (\d+) goroutines') { $Matches[1] } else { '' }
 }
-function Add-Work { # the three HTTP downloads come from Keep-Work
-    Call setSettings @{ maxParallel = 5; downloadLimit = $Limit } | Out-Null # all of the mix at once: three HTTP, the torrent, the folder
+function Add-Work { # the HTTP downloads come from Keep-Work
+    $s = @{ maxParallel = 5; downloadLimit = $Limit }; if ($Connections) { $s.defaultConnections = $Connections }
+    Call setSettings $s | Out-Null # all of the mix at once: the HTTP downloads, the torrent, the folder
     if ($Magnet) { Call add @{ url = $Magnet } | Out-Null }          # downloads, then seeds
     if ($FolderUrl) { Call add @{ url = $FolderUrl; folder = $true } | Out-Null }
 }
@@ -54,7 +57,7 @@ function Keep-Work { # three soak-*.bin downloads at all times: finished and fai
     $soak = @((Call getState @{}).downloads | Where-Object { $_.filename -like 'soak-*.bin' })
     $soak | Where-Object { $_.status -in 'completed', 'failed' } | ForEach-Object { Call remove @{ id = $_.id; deleteFile = $true } | Out-Null }
     $live = @($soak | Where-Object { $_.status -notin 'completed', 'failed' }).Count
-    if ($Url) { for ($i = $live; $i -lt 3; $i++) { $script:nextUrl++; Call add @{ url = $Url[$script:nextUrl % $Url.Count]; filename = "soak-$([guid]::NewGuid().ToString('N').Substring(0,8)).bin" } | Out-Null } }
+    if ($Url) { for ($i = $live; $i -lt $HttpCount; $i++) { $script:nextUrl++; Call add @{ url = $Url[$script:nextUrl % $Url.Count]; filename = "soak-$([guid]::NewGuid().ToString('N').Substring(0,8)).bin" } | Out-Null } }
 }
 function Answer-Torrent { # the soak's torrent asks for its files and VPN as the user would see it: all files, no VPN
     (Call getState @{}).downloads | Where-Object { $_.kind -eq 'torrent' -and $_.status -eq 'choosing' -and $_.fileCount -gt 0 -and [datetimeoffset]$_.added -ge $start } |
