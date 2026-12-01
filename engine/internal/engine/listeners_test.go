@@ -55,6 +55,41 @@ func TestACrashSoonAfterStartSetsAsideTheFirstToResume(t *testing.T) {
 	}
 }
 
+// Only a crash trace in the last run's part of crash.log counts as a crash: a
+// power cut or a Windows shutdown leaves none.
+func TestCrashedLastRunReadsTheLastRunsTrace(t *testing.T) {
+	dir := t.TempDir()
+	log := func(s string) { os.WriteFile(filepath.Join(dir, "crash.log"), []byte(s), 0o644) }
+	mark := func(n int) string {
+		return "\n=== engine started 2026-12-01T10:0" + string(rune('0'+n)) + ":00+01:00\n"
+	}
+	if crashedLastRun(dir) {
+		t.Error("no crash.log is a crash")
+	}
+	log(mark(1) + mark(2))
+	if crashedLastRun(dir) {
+		t.Error("an empty last run is a crash")
+	}
+	log(mark(1) + "fatal error: old\n" + mark(2) + mark(3))
+	if crashedLastRun(dir) {
+		t.Error("an older run's trace is blamed on the last run")
+	}
+	log(mark(1) + mark(2) + "panic: boom\n\ngoroutine 1 [running]:\n" + mark(3))
+	if !crashedLastRun(dir) {
+		t.Error("the last run's trace is not seen")
+	}
+	// crash.log went over its cap at this start: the last run's part is the end of crash.log.old.
+	os.WriteFile(filepath.Join(dir, "crash.log.old"), []byte(mark(1)+mark(2)+"panic: boom\n"), 0o644)
+	log(mark(3))
+	if !crashedLastRun(dir) {
+		t.Error("the trace in crash.log.old is not seen")
+	}
+	os.Remove(filepath.Join(dir, "crash.log"))
+	if crashedLastRun(dir) {
+		t.Error("with no crash.log, an old crash.log.old is blamed")
+	}
+}
+
 func TestACrashLoopIsBrokenAfterTheFirstCrash(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "downloads"), 0o755)

@@ -23,7 +23,8 @@ import (
 // state files are set aside, with one balloon for all of them.
 func (e *Engine) loadDownloads() {
 	id := setAsideCrashed(e.dir)
-	if rid := setAsideResumed(e.dir, e.unclean); id == "" {
+	// Only a crash: a power cut or a Windows shutdown in the window is no state's fault.
+	if rid := setAsideResumed(e.dir, e.unclean && crashedLastRun(e.dir)); id == "" {
 		id = rid
 	}
 	if id != "" {
@@ -145,6 +146,28 @@ func (e *Engine) noteResuming() {
 		os.WriteFile(path, []byte(strings.Join(e.resuming, "\n")), 0o600)
 	}
 }
+
+// crashedLastRun: the last run left a crash trace. dms-engine writes a
+// startedMark line to crash.log at each start (cmd/dms-engine/logfile.go) and the
+// runtime writes a fatal error after it, so the section before this run's mark
+// holds the last run's trace. A crash.log grown past its cap went to crash.log.old
+// at this start, with the last run's section at its end.
+func crashedLastRun(dir string) bool {
+	b, _ := os.ReadFile(filepath.Join(dir, "crash.log"))
+	parts := strings.Split(string(b), startedMark)
+	if len(parts) == 2 { // only this run's mark
+		b, _ = os.ReadFile(filepath.Join(dir, "crash.log.old"))
+		parts = append(strings.Split(string(b), startedMark), "")
+	}
+	if len(parts) < 3 {
+		return false
+	}
+	_, trace, _ := strings.Cut(parts[len(parts)-2], "\n") // past the mark's own time
+	return strings.TrimSpace(trace) != ""
+}
+
+// startedMark begins each run's section of crash.log.
+const startedMark = "=== engine started"
 
 // setAsideResumed: after an unclean stop, the first entry that started in the
 // last run's resume window is set aside as <id>.json.broken; its id, or "".
