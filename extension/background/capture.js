@@ -5,6 +5,7 @@
 // Storage may hold anything (an older version, another tool, a corrupt profile): a stored object that is not one is none.
 const plainObject = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const SAVED_FILE_WAIT = 10 * 60000; // ms a browser-saved .torrent or Metalink may take to finish
+const SIZE_WAIT = 5000; // ms Firefox may take to learn a download's size after it creates the download
 const Capture = {
   history: new Map(),  // tabId -> recent pages shown in that tab, oldest first
   sentReferers: new Map(), // download URL -> the Referer the browser sent for it ("" none), known only while Logged-in downloads is on
@@ -188,9 +189,14 @@ const Capture = {
     const owner = Resolver.ownerOf(item);
     if (owner) return Resolver.onDownload(item, owner);
     if (!Engine.connected || !Engine.settings || item.byExtensionId === browser.runtime.id) return;
-    const url = item.finalUrl || item.url;
+    let url = item.finalUrl || item.url;
     if (this.bypass.delete(item.url) || this.bypass.delete(url)) return;
-    const kind = captureDownload(item, thresholdFor(Engine.settings, url, item.referrer));
+    let kind = captureDownload(item, thresholdFor(Engine.settings, url, item.referrer));
+    if (!kind && !(item.totalBytes > 0) && !(item.fileSize > 0) && item.state === "in_progress") {
+      item = await this.sized(item);
+      url = item.finalUrl || item.url;
+      kind = captureDownload(item, thresholdFor(Engine.settings, url, item.referrer));
+    }
     if (!kind || neverCaptured(Engine.settings.neverCapture, url, item.referrer)) return;
     if (!isHttp(url)) return kind === "download" ? undefined : this.takeSaved(item, kind === "torrent");
     await discardDownload(item.id);
@@ -204,6 +210,18 @@ const Capture = {
       referer: item.referrer, // what the browser sent
       incognito: item.incognito,
     });
+  },
+
+  // The item once its size is known, it ends, or SIZE_WAIT passes. Firefox creates a download before its
+  // response's length is read, so without the headers hook (Logged-in downloads off) the size comes later.
+  async sized(item) {
+    for (let waited = 0; waited < SIZE_WAIT; waited += 250) {
+      await new Promise((r) => setTimeout(r, 250));
+      const now = (await browser.downloads.search({ id: item.id }))[0];
+      if (!now) return item;
+      if (now.totalBytes > 0 || now.state !== "in_progress") return { ...item, ...now };
+    }
+    return item;
   },
 
   // A .torrent or Metalink a page made itself (a blob: or data: link): only the

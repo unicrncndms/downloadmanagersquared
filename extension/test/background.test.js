@@ -90,6 +90,31 @@ test("with no headers hook, every capture case hands off through downloads.onCre
   assert.equal(b.engine.length, before);
 });
 
+test("a download Firefox creates before it knows the size is taken over once the size is known", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  const item = { id: 11, url: "https://cdn.test/late.iso", totalBytes: -1, fileSize: -1, state: "in_progress" };
+  b.shared.downloadItems = { 11: { ...item, totalBytes: -1 } };
+  const tick = async (n) => { for (let i = 0; i < n; i++) { await b.settle(); await b.advance(250); } };
+  const done = Promise.all(b.fire("downloads.onCreated", item));
+  await tick(2);
+  b.shared.downloadItems[11].totalBytes = 200e6; // the response's length is read
+  await tick(2);
+  await done;
+  await b.settle();
+  assert.equal(engineCalls(b, "add").pop().url, "https://cdn.test/late.iso");
+  assert.ok(b.calls.some((c) => c[0] === "downloads.cancel" && c[1] === 11));
+
+  // One whose size never comes is left to the browser after the wait.
+  const before = engineCalls(b, "add").length;
+  b.shared.downloadItems[12] = { id: 12, url: "https://cdn.test/unknown", totalBytes: -1, state: "in_progress" };
+  const left = Promise.all(b.fire("downloads.onCreated", b.shared.downloadItems[12]));
+  await tick(25);
+  await left;
+  assert.equal(engineCalls(b, "add").length, before);
+});
+
 test("a download the engine holds for a question or skips is not given back to the browser", async () => {
   const b = load();
   await b.settle();
