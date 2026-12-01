@@ -694,9 +694,17 @@ var (
 	recycleFile = winutil.Recycle
 )
 
-// programExts are the types Windows runs when they are opened.
-var programExts = map[string]bool{".exe": true, ".msi": true, ".bat": true, ".cmd": true, ".ps1": true, ".vbs": true, ".js": true,
-	".hta": true, ".scr": true, ".lnk": true, ".url": true, ".com": true, ".pif": true, ".jar": true, ".wsf": true, ".cpl": true}
+// programExts are the types Windows runs (or installs, or runs code from) when
+// they are opened: mostly those its attachment manager calls high risk.
+var programExts = func() map[string]bool {
+	m := map[string]bool{}
+	for _, x := range strings.Fields(`.exe .msi .msp .mst .bat .cmd .com .pif .scr .cpl .lnk .url .scf .ps1 .psc1 .vb .vbs .vbe .js .jse
+		.ws .wsf .wsh .wsc .sct .hta .jar .reg .msc .inf .ins .shb .shs .chm .hlp .gadget .xll .ade .adp .mde
+		.application .appref-ms .settingcontent-ms .appx .appxbundle .msix .msixbundle .appinstaller`) {
+		m[x] = true
+	}
+	return m
+}()
 
 // runsAsProgram says whether opening path would run it.
 func runsAsProgram(path string) bool { return programExts[strings.ToLower(filepath.Ext(path))] }

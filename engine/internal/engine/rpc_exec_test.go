@@ -96,7 +96,8 @@ func TestOpenOnExecutableTypesAsksFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exts := []string{".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".hta", ".scr", ".lnk", ".url", ".com", ".pif", ".jar", ".wsf", ".cpl", ".EXE"}
+	exts := []string{".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".hta", ".scr", ".lnk", ".url", ".com", ".pif", ".jar", ".wsf", ".cpl", ".EXE",
+		".vbe", ".jse", ".wsh", ".msp", ".reg", ".msc", ".appref-ms", ".application", ".settingcontent-ms", ".msix", ".appinstaller", ".chm", ".scf"}
 	for i, ext := range exts {
 		call(i, "f"+ext)
 	}
