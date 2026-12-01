@@ -309,7 +309,7 @@ func (t *Torrent) join(ctx context.Context) error {
 	t.stor = storage.NewFileOpts(storage.NewFileClientOpts{
 		ClientBaseDir: t.st.Dir, PieceCompletion: t.completion(),
 		FilePathMaker: func(o storage.FilePathMakerOpts) string { return filepath.Join(diskParts(o.Info, o.File)...) },
-		Logger:        slog.New(slog.DiscardHandler),
+		Logger:        libLog("torrent storage", slog.LevelWarn), // a .part it can't flush or promote
 	})
 	t.shared = &sharedStorage{ClientImpl: t.stor}
 	t.upBase, t.upDone, t.downDone, t.maxConns = t.st.Uploaded, 0, 0, 0

@@ -10,7 +10,6 @@ package torrent
 import (
 	"context"
 	"errors"
-	"io"
 	"log"
 	"log/slog"
 	"net"
@@ -205,7 +204,7 @@ func (s *Session) newClient(is *ifaceSockets) (*atorrent.Client, storage.ClientI
 		Logger: slog.New(slog.DiscardHandler),
 	})
 	c.DefaultStorage = stor
-	c.Slogger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	c.Slogger = libLog("torrent", slog.LevelError) // a piece it can't mark complete; peers' chatter stays out
 	cl, err := atorrent.NewClient(c)
 	if err != nil {
 		stor.Close()
@@ -790,4 +789,39 @@ func (s *Session) Close() {
 	if s.users > 0 || s.live {
 		s.stopLinesLocked()
 	}
+}
+
+// libLog is the torrent library's slog at level and above, through the log
+// package: into engine.log, scrubbed as the rest of it, and into a test's output.
+func libLog(name string, level slog.Level) *slog.Logger {
+	return slog.New(quiet{slog.NewTextHandler(logWriter{}, &slog.HandlerOptions{
+		Level: level,
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{} // log stamps the line
+			}
+			return a
+		},
+	})}).With("lib", name)
+}
+
+// quiet drops what the library repeats while nothing is wrong with a download:
+// a line with no DHT node to start from says so every bucket refresh.
+type quiet struct{ slog.Handler }
+
+func (q quiet) Handle(ctx context.Context, r slog.Record) error {
+	if strings.HasPrefix(r.Message, "error bootstrapping") {
+		return nil
+	}
+	return q.Handler.Handle(ctx, r)
+}
+
+func (q quiet) WithAttrs(as []slog.Attr) slog.Handler { return quiet{q.Handler.WithAttrs(as)} }
+func (q quiet) WithGroup(n string) slog.Handler       { return quiet{q.Handler.WithGroup(n)} }
+
+type logWriter struct{}
+
+func (logWriter) Write(p []byte) (int, error) {
+	log.Print(string(p))
+	return len(p), nil
 }
