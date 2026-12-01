@@ -29,7 +29,7 @@ type sharedTorrent struct {
 	impl storage.TorrentImpl
 	refs int
 	mu   sync.RWMutex // the pieces': writes share it, marking complete or not holds it alone
-	done map[int]bool // pieces marked complete through it (guarded by mu)
+	done sync.Map     // piece index: marked complete through it, and not found incomplete since
 }
 
 func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih metainfo.Hash) (storage.TorrentImpl, error) {
@@ -101,7 +101,7 @@ func (l lockedPiece) ReadAt(b []byte, off int64) (int, error) {
 func (l lockedPiece) WriteAt(b []byte, off int64) (int, error) {
 	l.st.mu.RLock()
 	defer l.st.mu.RUnlock()
-	if l.st.done[l.index] {
+	if _, ok := l.st.done.Load(l.index); ok {
 		return len(b), nil
 	}
 	return l.p.WriteAt(b, off)
@@ -112,10 +112,7 @@ func (l lockedPiece) MarkComplete() error {
 	defer l.st.mu.Unlock()
 	err := l.p.MarkComplete()
 	if err == nil {
-		if l.st.done == nil {
-			l.st.done = map[int]bool{}
-		}
-		l.st.done[l.index] = true
+		l.st.done.Store(l.index, true)
 	}
 	return err
 }
@@ -123,14 +120,21 @@ func (l lockedPiece) MarkComplete() error {
 func (l lockedPiece) MarkNotComplete() error {
 	l.st.mu.Lock()
 	defer l.st.mu.Unlock()
-	delete(l.st.done, l.index)
+	l.st.done.Delete(l.index)
 	return l.p.MarkNotComplete()
 }
 
+// Completion also forgets a piece the storage now finds incomplete (its file
+// was deleted, say): the storage marks that itself, not through MarkNotComplete,
+// and the piece's writes must go through again.
 func (l lockedPiece) Completion() storage.Completion {
 	l.st.mu.RLock()
 	defer l.st.mu.RUnlock()
-	return l.p.Completion()
+	c := l.p.Completion()
+	if c.Ok && !c.Complete {
+		l.st.done.Delete(l.index)
+	}
+	return c
 }
 
 // WriteTo keeps the file storage's own (hashing reads the piece through it).

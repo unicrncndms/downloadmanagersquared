@@ -94,3 +94,39 @@ func TestTwoLinesCompletingAtOnceLeaveTheFilePromoted(t *testing.T) {
 		stor.Close()
 	}
 }
+
+// A finished file deleted while seeding: the storage finds its pieces incomplete
+// by itself, and a write to fetch them again reaches the disk, not dropped as
+// a duplicate of a complete piece.
+func TestAPieceFoundIncompleteTakesWritesAgain(t *testing.T) {
+	t.Parallel()
+	const pieceLen = 16 << 10
+	data := bytes.Repeat([]byte{7}, pieceLen)
+	h := sha1.Sum(data)
+	info := metainfo.Info{Name: "file.bin", PieceLength: pieceLen, Length: pieceLen, Pieces: h[:]}
+	dir := t.TempDir()
+	stor := storage.NewFileOpts(storage.NewFileClientOpts{
+		ClientBaseDir: dir, PieceCompletion: storage.NewMapPieceCompletion(), Logger: slog.New(slog.DiscardHandler),
+	})
+	defer stor.Close()
+	impl, err := (&sharedStorage{ClientImpl: stor}).OpenTorrent(context.Background(), &info, metainfo.Hash{2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer impl.Close()
+	p := impl.Piece(info.Piece(0))
+	p.WriteAt(data, 0)
+	if err := p.MarkComplete(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "file.bin")); err != nil {
+		t.Fatal(err)
+	}
+	if c := p.Completion(); c.Complete {
+		t.Fatalf("the storage still says complete: %+v", c)
+	}
+	p.WriteAt(data, 0)
+	if _, err := os.Stat(filepath.Join(dir, "file.bin.part")); err != nil {
+		t.Fatalf("the write was dropped: %v", err)
+	}
+}
