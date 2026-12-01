@@ -129,8 +129,25 @@ func probeLink(ctx context.Context, client *http.Client, l Link, ua string) (pro
 	return r, nil
 }
 
-// pageAnswer ends each link error for "got a web page": the summary's GotPage looks for it.
-const pageAnswer = "a web page, not the file"
+// pageAnswer ends each link error for "got a web page", loginAnswer each one
+// for an HTTP 401 or 403: the summary's NeedsLogin looks for them.
+const (
+	pageAnswer  = "a web page, not the file"
+	loginAnswer = "the site may want a login"
+)
+
+// asksLogin: a link error that says the site may want a login.
+func asksLogin(msg string) bool {
+	return strings.Contains(msg, pageAnswer) || strings.Contains(msg, loginAnswer)
+}
+
+// withLogin adds loginAnswer to msg for a 401 or 403.
+func withLogin(msg string, status int) string {
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return msg + "; " + loginAnswer
+	}
+	return msg
+}
 
 // isPageAnswer: the answer is a web page, not the file. An attached .html is the file.
 func isPageAnswer(h http.Header) bool {
@@ -227,7 +244,7 @@ func (e *fetchError) Error() string { return e.msg }
 
 func statusError(resp *http.Response) *fetchError {
 	if linkRejected(resp.StatusCode) {
-		return &fetchError{kind: kindExpired, msg: "link rejected: " + resp.Status}
+		return &fetchError{kind: kindExpired, msg: withLogin("link rejected: "+resp.Status, resp.StatusCode)}
 	}
 	if serverBusy(resp.StatusCode) {
 		return &fetchError{kind: kindBusy, msg: "server busy: " + resp.Status, retryAfter: retryAfter(resp.Header.Get("Retry-After"), time.Now())}
@@ -308,7 +325,7 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 		return
 	}
 	if r.rejected() {
-		reason := fmt.Sprintf("link not valid on this connection (HTTP %d)", r.status)
+		reason := withLogin(fmt.Sprintf("link not valid on this connection (HTTP %d)", r.status), r.status)
 		if r.isPage {
 			reason = "link leads to " + pageAnswer
 		}

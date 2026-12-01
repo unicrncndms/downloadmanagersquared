@@ -73,8 +73,10 @@ test("the hint: lost grants once, per-IP links that wait, a failure that looks l
   const off = { names: ["logins", "perip"], on: [] };
   const all = { names: ["logins", "perip"], on: ["logins", "perip"] };
   const waiting = [{ id: "1", status: "running", links: { eth: { label: "Needs Firefox or a Firefox-based browser open" } } }];
-  const failed = [{ id: "2", status: "failed", gotPage: true, error: "all links failed", links: {} }];
-  const refused = [{ id: "3", status: "failed", error: "link not valid on this connection (HTTP 403)", links: {} }];
+  const failed = [{ id: "2", status: "failed", needsLogin: true, error: "all links failed", links: {} }];
+  // What the engine sends when every link got a web page or a 403: paused with an error, needsLogin set.
+  const refused = [{ id: "3", status: "paused", needsLogin: true, error: "Paused: no connection can reach the file; resume to try them again", links: {} }];
+  const pausedByUser = [{ id: "5", status: "paused", needsLogin: true, links: {} }];
   const other = [{ id: "4", status: "failed", error: "Log in to the drive: disk full", links: {} }];
   assert.match(accessHint(off, [], "lost"), /Logged-in downloads \/ Per-IP links/);
   assert.equal(accessHint(off, [], "none"), "");
@@ -84,7 +86,8 @@ test("the hint: lost grants once, per-IP links that wait, a failure that looks l
   assert.match(accessHint(off, failed, ""), /Logged-in downloads/);
   assert.equal(accessHint(all, failed, ""), "");
   assert.match(accessHint(off, refused, ""), /Logged-in downloads/);
-  assert.equal(accessHint(off, other, ""), "", "only the engine's gotPage or a 401/403 refusal, not words in the text");
+  assert.equal(accessHint(off, other, ""), "", "only the engine's needsLogin, not words in the text");
+  assert.equal(accessHint(off, pausedByUser, ""), "", "a pause the user made is not a failure");
   assert.equal(accessHint(null, failed, "lost"), "", "the Downloads window has no switches to point at");
   assert.equal(accessHint({ names: ["logins", "perip"], on: ["logins"] }, waiting, ""), "Some links give each connection its own address. Turn on Per-IP links in Settings to open them in this browser.");
 });

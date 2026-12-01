@@ -46,6 +46,7 @@ type Link struct {
 
 	retryAt time.Time
 	pageHit bool         // got a web page for the source URL; what that means is decided once every interface has answered
+	login   bool         // its error said a web page or a 401/403 before a failed resolve replaced it (needsLogin)
 	held    *probeResult // a good answer waiting for the main interface's, which decides what the file is
 	heldAt  time.Time
 }
@@ -165,6 +166,7 @@ func (l *Link) resolved(url, cookie, referer string) {
 
 func (l *Link) resolveFailed(msg string) {
 	if l.Status == LinkResolving {
+		l.login = l.login || asksLogin(l.Error)
 		l.fail("Getting the link in the browser failed: " + msg)
 	}
 }
@@ -195,7 +197,7 @@ func (l *Link) resume(retryFailed bool) {
 // retry starts the link over from a fresh probe, as the user's Retry does.
 func (l *Link) retry() {
 	if l.Status != LinkProbing {
-		l.Status, l.Error, l.Resolves, l.retryAt, l.HTTPErrors, l.pageHit = LinkPending, "", 0, time.Time{}, 0, false
+		l.Status, l.Error, l.Resolves, l.retryAt, l.HTTPErrors, l.pageHit, l.login = LinkPending, "", 0, time.Time{}, 0, false, false
 		l.held = nil
 	}
 }

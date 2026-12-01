@@ -88,7 +88,8 @@ function turnOff(name, on, declared) {
 
 // The one line the downloads list shows where a feature that is off would have mattered, or "".
 // access: { names, on } (what is offered, what is on); notice: "lost" once after an update that took the grants away.
-// A failed download hints at logins when the engine says a link got a web page (gotPage) or was refused with HTTP 401/403.
+// A download that stopped (failed, or paused with an error) hints at logins when the engine says a link got a web page
+// or an HTTP 401/403 (needsLogin): a download whose every link was refused ends paused, not failed.
 function accessHint(access, downloads, notice) {
   if (!access) return "";
   const on = (n) => access.on.includes(n);
@@ -100,8 +101,8 @@ function accessHint(access, downloads, notice) {
   if (has("perip") && !on("perip") && links.some((l) => l.label === "Needs Firefox or a Firefox-based browser open")) {
     return "Some links give each connection its own address. Turn on Per-IP links in Settings to open them in this browser.";
   }
-  const login = /\b(401|403)\b|log.?in|sign.?in|html|web page/i;
-  if (has("logins") && !on("logins") && (downloads || []).some((d) => d.status === "failed" && (d.gotPage || /\(HTTP 40[13]\)/.test(d.error || "")))) {
+  const stopped = (d) => d.status === "failed" || (d.status === "paused" && !!d.error);
+  if (has("logins") && !on("logins") && (downloads || []).some((d) => stopped(d) && d.needsLogin)) {
     return "A download failed in a way that looks like a site that needs your login. Turn on Logged-in downloads in Settings.";
   }
   return "";

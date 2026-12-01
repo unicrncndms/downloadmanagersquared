@@ -2,7 +2,6 @@ package download
 
 import (
 	"slices"
-	"strings"
 	"time"
 
 	"downloadmanagersquared/engine/internal/archive"
@@ -42,20 +41,21 @@ func (l LinkSummary) Throttled() bool {
 
 // Summary is what the UI shows for a download.
 type Summary struct {
-	Kind     string  `json:"kind,omitempty"` // KindTorrent; empty for HTTP
-	ID       string  `json:"id"`
-	URL      string  `json:"url"`
-	PageURL  string  `json:"pageUrl,omitempty"`
-	Filename string  `json:"filename"`
-	Dir      string  `json:"dir"`
-	Size     int64   `json:"size"`
-	Done     int64   `json:"done"`
-	Status   Status  `json:"status"`
-	Error    string  `json:"error,omitempty"`
-	GotPage  bool    `json:"gotPage,omitempty"` // a link got a web page instead of the file: likely a site that needs a login
-	Speed    float64 `json:"speed"`
-	ETA      float64 `json:"eta"`             // seconds, -1 when unknown
-	Limit    int64   `json:"limit,omitempty"` // HTTP only: the download's speed cap, bytes per second
+	Kind     string `json:"kind,omitempty"` // KindTorrent; empty for HTTP
+	ID       string `json:"id"`
+	URL      string `json:"url"`
+	PageURL  string `json:"pageUrl,omitempty"`
+	Filename string `json:"filename"`
+	Dir      string `json:"dir"`
+	Size     int64  `json:"size"`
+	Done     int64  `json:"done"`
+	Status   Status `json:"status"`
+	Error    string `json:"error,omitempty"`
+	// NeedsLogin: a link got a web page instead of the file, or an HTTP 401 or 403: likely a site that needs a login.
+	NeedsLogin bool    `json:"needsLogin,omitempty"`
+	Speed      float64 `json:"speed"`
+	ETA        float64 `json:"eta"`             // seconds, -1 when unknown
+	Limit      int64   `json:"limit,omitempty"` // HTTP only: the download's speed cap, bytes per second
 	// LimitedBy names the speed limit holding a running download back ("Wi-Fi's limit"), LimitedTo its size in bytes per second; set by the engine.
 	LimitedBy string                 `json:"limitedBy,omitempty"`
 	LimitedTo int64                  `json:"limitedTo,omitempty"`
@@ -217,7 +217,7 @@ func (d *Download) summaryLocked() Summary {
 	now := time.Now()
 	for id, l := range d.st.Links {
 		ls := LinkSummary{Status: l.Status, Error: l.Error, Resolved: l.URL != d.st.URL && d.mirrorLocked(l.URL) == nil, Family: l.Family, Bytes: l.Bytes}
-		s.GotPage = s.GotPage || strings.Contains(l.Error, pageAnswer)
+		s.NeedsLogin = s.NeedsLogin || l.login || asksLogin(l.Error)
 		if len(d.st.Mirrors) > 0 {
 			ls.Mirror = hostOf(l.URL)
 		}
