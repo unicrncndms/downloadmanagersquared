@@ -418,7 +418,8 @@ func checkSaveDir(dir string) error {
 		//lint:ignore ST1005 shown to the user as is
 		return errors.New("Enter a folder")
 	}
-	if err := refuseDir(dir); err != nil {
+	// cleanDir, not refuseDir alone: C: or \ is the current folder's drive, which is the engine's own
+	if _, err := cleanDir(dir); err != nil {
 		return err
 	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {

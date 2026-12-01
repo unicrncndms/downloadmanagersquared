@@ -9,6 +9,34 @@ permissions:
   contents: read # nothing here writes; release.yml, which calls this, grants its own jobs more
 
 jobs:
+  # The engine's tests take most of the time: alone in a job, they run beside
+  # the checks and the build below instead of before them.
+  test:
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "0" # pure Go, as build.ps1 builds
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner is thrown away after the run: real-time scanning only slows the
+      # tests that write thousands of files and rename them (extraction, torrents).
+      - name: Turn off Defender's real-time scanning
+        shell: pwsh
+        run: |
+          try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop }
+          catch { Write-Output "::warning::Defender's real-time scanning stays on: $_" }
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+
+      - name: go test
+        working-directory: engine
+        run: go test ./...
+
   check:
     runs-on: windows-latest
     env:
@@ -18,6 +46,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # build.ps1 reads the version from the latest tag
+
+      # The runner is thrown away after the run: real-time scanning only slows the
+      # tests that write thousands of files and rename them (extraction, torrents).
+      - name: Turn off Defender's real-time scanning
+        shell: pwsh
+        run: |
+          try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop }
+          catch { Write-Output "::warning::Defender's real-time scanning stays on: $_" }
 
       - name: Commits carry no agent files and no Claude co-author
         shell: pwsh
@@ -57,10 +93,6 @@ jobs:
         working-directory: engine
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./... # 2026.2.2, default checks
 
-      - name: go test
-        working-directory: engine
-        run: go test ./...
-
       - name: Known vulnerabilities the engine reaches
         working-directory: engine
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./... # fails only on vulnerable code the engine actually calls
@@ -78,7 +110,7 @@ jobs:
         run: npx --yes web-ext@10.8.0 lint --source-dir extension --ignore-files "test/**" "dev/**"
 
       - name: Build
-        run: ./build.ps1 -NoTests # the go test and node --test steps above already ran the suites
+        run: ./build.ps1 -NoTests # the test job runs go test, and node --test runs above
 
       - name: Check what dist holds
         run: ./.github/scripts/check-dist.ps1

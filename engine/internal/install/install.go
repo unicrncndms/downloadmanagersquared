@@ -473,6 +473,21 @@ var (
 	runElevated = winutil.RunElevated
 )
 
+// longPath is p with its 8.3 short names (RUNNER~1) spelled out, as RealPath
+// gives them; links are not followed. p itself when it can't be read.
+func longPath(p string) string {
+	u, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return p
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetLongPathName(u, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || int(n) > len(buf) {
+		return p
+	}
+	return windows.UTF16ToString(buf[:n])
+}
+
 // RemoveLater deletes the install's files once this process (which runs from
 // the folder) has exited, then the folder if nothing else is left in it: a
 // cmd keeps trying while a file is still in use (see removeCommand). It runs
@@ -489,7 +504,7 @@ func (l Layout) RemoveLater() error {
 		}
 		// A junction or symlink in the path could be retargeted to another
 		// administrator-only folder before the elevated delete runs.
-		if real, err := winutil.RealPath(l.Dir); err != nil || !strings.EqualFold(real, filepath.Clean(l.Dir)) {
+		if real, err := winutil.RealPath(l.Dir); err != nil || !strings.EqualFold(real, filepath.Clean(longPath(l.Dir))) {
 			return fmt.Errorf("%s is a link to another folder; delete the install folder yourself", l.Dir)
 		}
 		_, err := runElevated(cmdExe, l.removeCommand(), false)
