@@ -44,3 +44,29 @@ func TestLinkKeyMemo(t *testing.T) {
 		t.Fatalf("after drop: %q, want %q", got, want)
 	}
 }
+
+// The same link added twice gets the first id back, with a fresh token too;
+// once that download is removed the link is new again.
+func TestALinkAddedTwiceIsKnownUntilRemoved(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	e.settings.SaveDir = t.TempDir()
+	first, known, err := e.AddUnlessKnown(AddRequest{URL: "https://cdn.example/f.iso?token=aaa"})
+	if err != nil || known {
+		t.Fatalf("first add: known %v, %v", known, err)
+	}
+	again, known, err := e.AddUnlessKnown(AddRequest{URL: "https://CDN.example/f.iso?token=bbb"})
+	if err != nil || !known || again != first {
+		t.Fatalf("second add: %s known %v (%v), want %s", again, known, err, first)
+	}
+	if err := e.Remove(first, false); err != nil {
+		t.Fatal(err)
+	}
+	third, known, err := e.AddUnlessKnown(AddRequest{URL: "https://cdn.example/f.iso?token=ccc"})
+	if err != nil || known || third == first {
+		t.Fatalf("after remove: %s known %v (%v)", third, known, err)
+	}
+}
