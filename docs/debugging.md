@@ -148,7 +148,7 @@ For a bug that depends on what is installed, or on a first install, use a Window
 2. Copy `downloadmanagersquared-windows.zip` from `dist\` (or from a release) into the VM, extract it and run `dms-engine.exe`. It shows the setup window ([installer/README.txt](../installer/README.txt)). Choose the install folder and *Add to ...* for the browser.
 3. Add the extension. A release is from the store; an unsigned or test build is loaded as described above (a store-signed Firefox does not take an unsigned `.xpi` permanently).
 4. The Downloads window needs the WebView2 runtime. If it is missing the engine shows the pages in the browser instead (`OpenWindow` in `engine/internal/engine/windowhost.go`, [ADR 0004](adr/0004-downloads-window-is-the-extension-pages-in-webview2.md)), which is itself a case worth trying.
-5. For anything about several connections you need a second line the VM can use: a second virtual adapter on another network, or a USB tether. DMS² uses each adapter that reaches the internet by itself.
+5. For anything about several connections you need a second line the VM can use: a second virtual adapter on another network, or a USB tether. DMS² uses each interface that reaches the internet by itself.
 
 To build in the VM: Go (`winget install GoLang.Go`), Node.js for the extension's tests, Python for the harness and Git.
 

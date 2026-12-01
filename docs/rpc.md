@@ -89,7 +89,7 @@ Ids are the ids in the state's `downloads`. An id that is in no row answers `no 
 | `forgetSftpHostKey` | `host` | nothing | | pages |
 | `removeSftpLogin` | `host`, `user` | nothing | | pages |
 | `addFromFiles` | `vpn`, `dir` (as for `add`) | nothing, at once; the file picker opens and what it adds shows in the list | | pages |
-| `checkLines` | none | one `{id, name, ip, line, error}` per enabled connection: its public IP, found with a STUN server. The only time DMS² contacts a third party by itself | | pages |
+| `checkLines` | none | one `{id, name, ip, line, error}` per enabled interface: its public IP, found with a STUN server. The only time DMS² contacts a third party by itself | | pages |
 
 Most of these end with a state push within about 75 ms instead of waiting for the next one-second tick: `add`, `startNow`, `pause`, `resume`, `remove`, `removeMany`, `retryLink`, `deleteFile`, `again`, `setLimit`, `move`, `chooseFiles`, `setTorrentFiles`, `pauseAll`, `resumeAll`, `setHashes`, `retryExtraction`, `setFolder`, `setDir`, `renameFile`, `setPageUrl`, `setArchivePassword`, `answerAsk` (`changesList` in `api.go`).
 
@@ -130,18 +130,18 @@ A torrent is an id in the same list. `chooseFiles` and `chooseVpn` answer the tw
 
 Every change to the settings is pushed to all clients as a `settings` event.
 
-## Connections
+## Interfaces (the Connections page)
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
 | `setInterface` | `id`, and any of `enabled`, `connections`, `upload`, `uploadLimit`, `downloadLimit`, `color`, `label`, `piaRegion`, `tunnelColor`, `hidden` (`ifacePatch`) | the settings now | | pages |
-| `forgetInterface` | `id` | nothing; drops what is saved about a connection that is not connected, with its tunnel | `that connection is in use now` | pages |
-| `refreshInterfaces` | none | nothing; lists the adapters again | | pages |
+| `forgetInterface` | `id` | nothing; drops what is saved about an interface that is not connected, with its tunnel | `that connection is in use now` | pages |
+| `refreshInterfaces` | none | nothing; lists the interfaces again | | pages |
 | `keepAllConnections` | none | nothing; Windows asks for administrator rights. Waits for the user | the error from Windows | pages |
 
 ## Tunnels
 
-A tunnel belongs to a connection: the connection's `id` is the `iface` below.
+A tunnel belongs to an interface: the interface's `id` is the `iface` below.
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
@@ -150,7 +150,7 @@ A tunnel belongs to a connection: the connection's `id` is the `iface` below.
 | `setForwardedPort` | `iface`, `port` (0 clears it) | nothing; the tunnel's torrent listener moves to the port | the tunnel's error | pages |
 | `setPia` | `user`, `pass`, `region` (a region id; `region` may be sent alone) | nothing; with a `user`, logs in to PIA with it | PIA's error | pages |
 | `clearPia` | none | nothing; forgets the PIA login | | pages |
-| `piaRegions` | none | a list of `{id, name, portForward, country, ms}`, `ms` being the latency when it was measured. Asked through the main connection | `no connection`; PIA's error | pages |
+| `piaRegions` | none | a list of `{id, name, portForward, country, ms}`, `ms` being the latency when it was measured. Asked through the main interface | `no connection`; PIA's error | pages |
 
 ## Resolver
 
@@ -158,7 +158,7 @@ The extension that resolves links (Firefox) and the engine's own resolver (Chrom
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
-| `resolved` | `id`, `iface`, `url`, `cookie`, `referer` | nothing; the download takes the link for that connection | no download | background |
+| `resolved` | `id`, `iface`, `url`, `cookie`, `referer` | nothing; the download takes the link for that interface | no download | background |
 | `resolveFailed` | `id`, `iface`, `error` | nothing | no download | background |
 | `recordRecipe` | `id` | nothing; has the download's browser record its landing page now | `<name> has no landing page`; `the browser this download came from isn't running` | pages |
 | `learnEnded` | `id` | nothing; the browser says a recording is over | | background |
@@ -193,7 +193,7 @@ All events are lines like `{"event": name, "data": ...}`. A client that did not 
 | `recipes` | all the recipes | after one is set, forgotten or merged | every client |
 | `stepBacks` | the step-backs map | when one is added | every client |
 | `quit` | none | the user quit the engine from the tray: the extension does not start it again by reconnecting. An update's quit does not send it | every client |
-| `resolve` | `{id, iface, ifaceName, pageUrl, socksPort, learn, cookieStore}` | a link needs resolving through a connection, or a recipe is to be recorded (`learn`). Sent to the extension of the browser the download came from; the ones the engine's resolver runs are not sent | one extension |
+| `resolve` | `{id, iface, ifaceName, pageUrl, socksPort, learn, cookieStore}` | a link needs resolving through an interface, or a recipe is to be recorded (`learn`). Sent to the extension of the browser the download came from; the ones the engine's resolver runs are not sent | one extension |
 | `pageInfo` | `{id, pageUrl, cookieStore}` | the engine's resolver needs what the browser knows (cookies, page history) | one extension |
 | `stepBack` | `{id, url}` | the engine's resolver found a step-back | one extension |
 | `openManager` | `{hash}` | the Downloads window cannot be created (WebView2 is missing): the extension shows the view in the browser | one extension |
