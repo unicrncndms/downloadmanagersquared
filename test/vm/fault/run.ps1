@@ -109,8 +109,11 @@ if (5 -in $want) {
             $label = Get-Label $id
             if ((Get-Job1 $id).status -ne 'paused' -or $label -notmatch 'space|disk|full') { throw "no clear status: $((Get-Job1 $id).status) / $label" }
             # free the space by moving the disk's limit: the download is the only thing on it, so grow it instead
+            $letter = $part.DriveLetter
             Dismount-VHD $vhd; Resize-VHD $vhd -SizeBytes 8GB; Mount-VHD $vhd
-            $p = Get-Partition -DiskNumber (Get-DiskImage $vhd | Get-Disk).Number | Where-Object DriveLetter | Select-Object -First 1
+            $p = Get-Partition -DiskNumber (Get-DiskImage $vhd | Get-Disk).Number | Where-Object Type -eq 'Basic' | Select-Object -First 1
+            # Windows may give the remounted volume another letter: the download's folder must be where it was.
+            if ($p.DriveLetter -ne $letter) { if ("$($p.DriveLetter)" -match "^[A-Z]$") { $p | Remove-PartitionAccessPath -AccessPath "$($p.DriveLetter):\" }; $p | Set-Partition -NewDriveLetter $letter; $p = $p | Get-Partition }
             Resize-Partition -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber -Size (Get-PartitionSupportedSize -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber).SizeMax
             Call resume @{ id = $id } | Out-Null # "resumes once space is freed": the engine may do it itself; this only covers a missed retry
             $j = Wait-Done $id

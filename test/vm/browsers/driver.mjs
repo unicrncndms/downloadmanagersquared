@@ -81,9 +81,14 @@ async function firefox() {
       // and the background window's own eval, which sees the script-scope `Engine` and `Capture`.
       const uuid = process.env.DMS_FF_UUID;
       if (!uuid) throw new Error("set DMS_FF_UUID to the extension's internal UUID (about:debugging)");
-      const context = await ctx();
-      await c.send("browsingContext.navigate", { context, url: `moz-extension://${uuid}/ui/settings.html`, wait: "complete" });
-      return run(context, `browser.runtime.getBackgroundPage().then((w) => w.eval(${JSON.stringify(arg)}))`);
+      // In a tab of its own, closed after: the test page's tab stays where it was for the next click.
+      const { context } = await c.send("browsingContext.create", { type: "tab", background: true });
+      try {
+        await c.send("browsingContext.navigate", { context, url: `moz-extension://${uuid}/ui/settings.html`, wait: "complete" });
+        return await run(context, `browser.runtime.getBackgroundPage().then((w) => w.eval(${JSON.stringify(arg)}))`);
+      } finally {
+        await c.send("browsingContext.close", { context }).catch(() => {});
+      }
     }
     throw new Error(`unknown command ${cmd}`);
   } finally {
