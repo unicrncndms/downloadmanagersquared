@@ -674,7 +674,8 @@ func TestTheRulesAgreeWithTheExtension(t *testing.T) {
 		t.Error("siteOf")
 	}
 	if siteOf("https://evil.co.uk/") == siteOf("https://good.co.uk/") || siteOf("https://x.github.io/") == siteOf("https://y.github.io/") ||
-		siteOf("https://www.good.co.uk/") != siteOf("https://cdn.good.co.uk/") || siteOf("http://10.0.0.1/") == siteOf("http://192.168.0.1/") {
+		siteOf("https://www.good.co.uk/") != siteOf("https://cdn.good.co.uk/") || siteOf("http://10.0.0.1/") == siteOf("http://192.168.0.1/") ||
+		siteOf("https://EVIL.CO.UK/") == siteOf("https://GOOD.CO.UK/") || siteOf("https://A.Good.co.uk/") != "good.co.uk" {
 		t.Error("siteOf under a public suffix or an IP")
 	}
 }

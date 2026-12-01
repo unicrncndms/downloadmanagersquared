@@ -139,6 +139,12 @@ func TestPageCookiesOnlyForTheDownloadsSite(t *testing.T) {
 	if c := pageCookies("a=1", "https://cdn.other.test/f", "https://site.test/p"); c != nil {
 		t.Fatalf("another site's cookies copied: %+v", c)
 	}
+	if c := pageCookies("a=1", "https://EVIL.CO.UK/f", "https://GOOD.CO.UK/p"); c != nil {
+		t.Fatalf("upper-case hosts under one suffix taken as one site: %+v", c)
+	}
+	if c := pageCookies("a=1", "https://dl.Good.co.uk/f", "https://www.good.co.uk/p"); len(c) != 1 {
+		t.Fatalf("one site in two cases taken as two: %+v", c)
+	}
 	c := pageCookies("a=1; b=x=y", "http://dl.site.test/f", "http://www.site.test/p")
 	if len(c) != 2 || c[1].Value != "x=y" || c[1].Domain != "www.site.test" || c[0].Secure {
 		t.Fatalf("got %+v", c)

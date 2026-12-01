@@ -221,6 +221,7 @@ func pageCookies(header, downloadURL, pageURL string) []resolver.Cookie {
 // siteOf: "same site", the name under the host's public suffix (evil.co.uk and
 // good.co.uk are two); an IP address or a bare suffix is its own site.
 func siteOf(host string) string {
+	host = strings.ToLower(host) // publicsuffix wants lower case: EVIL.CO.UK would be the site "CO.UK"
 	if net.ParseIP(host) != nil {
 		return host
 	}
