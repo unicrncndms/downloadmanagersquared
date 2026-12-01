@@ -21,8 +21,8 @@ import (
 	"downloadmanagersquared/engine/internal/download"
 )
 
-// 10^4 idle connections open on the listener, which never say a word: the
-// listener goes on taking peers, and a real leecher still gets the whole file.
+// 10^4 idle connections from one host open on the listener, which never say a
+// word: the listener goes on taking peers, and a real leecher still gets the whole file.
 func TestAFloodOfInboundConnectionsLeavesTheListenerServing(t *testing.T) {
 	sw := newSwarm(t, 0, 1<<20)
 	leech := sw.leecher(t, "192.0.2.50:6881")
@@ -53,8 +53,11 @@ func TestAFloodOfInboundConnectionsLeavesTheListenerServing(t *testing.T) {
 			c.Close()
 		}
 	}()
+	// The flood comes from another address than the leecher: the client holds at
+	// most a few unfinished handshakes per address, so one host can't crowd out the rest.
+	attacker := net.Dialer{Timeout: 5 * time.Second, LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
 	for range 10000 {
-		c, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", port), 5*time.Second)
+		c, err := attacker.Dial("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 		if err != nil {
 			break // the system's own limit on connections: what was opened is the flood
 		}
