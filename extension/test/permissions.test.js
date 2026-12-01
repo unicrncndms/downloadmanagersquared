@@ -1,5 +1,6 @@
 "use strict";
 
+// lib/permissions.js: which optional permissions each Page access switch needs, and when a download shows the logged-in hint.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { declaredOf, available, needs, asRequest, isOn, turnOff } = require("../lib/permissions.js");

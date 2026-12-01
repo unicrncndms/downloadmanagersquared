@@ -1,3 +1,5 @@
+"use strict";
+
 // The cap on seeding and metadata torrents is on the settings page and wired to the engine's slotlessTorrents.
 const test = require("node:test");
 const assert = require("node:assert");
