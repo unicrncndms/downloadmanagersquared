@@ -6,15 +6,22 @@ import "slices"
 // download (download's fileMap).
 const mapCells = 96
 
+// maxNowSquares is how many squares at most say a piece is arriving now: a big
+// torrent receives pieces all over it, and a few are enough to show it moves.
+const maxNowSquares = 6
+
 // pieceMap is a torrent's chosen pieces as squares, in the format of an HTTP
 // download's map (download.Summary Map, MapBy, MapPart), for the pages' grid:
-// '#' all on disk from before this run, a letter all on disk and first
-// received by line by[letter], a digit where a piece of the square is being
-// received now by line by[digit], '.' some of it missing. part says, for a
-// square some of whose pieces are in, how much (a digit in tenths) and which
-// line brought most of them. complete, partial and first are per piece (first:
-// the line ID that first received blocks of it, "" for none); want marks the
-// chosen pieces. All "" when none is chosen.
+// '#' on disk from before this run, a letter on disk and first received by
+// line by[letter], a digit where a piece of the square is being received now
+// by line by[digit], '.' not shown as in. complete, partial and first are per
+// piece (first: the line ID that first received blocks of it, "" for none);
+// want marks the chosen pieces. All "" when none is chosen.
+//
+// A torrent fetches its pieces in any order, so on a big one nearly every
+// square holds a few: drawn as they are, 8% in looks half done. So as many
+// squares are filled as the share of pieces in says, the fullest first, and
+// part (the HTTP map's tenths) stays empty: "0-" for each square.
 func pieceMap(complete, partial, want []bool, first []string) (cells string, by []string, part string) {
 	var w []int
 	for i, ok := range want {
@@ -43,47 +50,69 @@ func pieceMap(complete, partial, want []bool, first []string) (cells string, by 
 		}
 		return ""
 	}
-	c := make([]byte, n)
-	p := make([]byte, 0, 2*n)
+	type square struct {
+		done, size int
+		now        string // a line receiving one of its pieces, "" for none
+		most       string // the line that brought most of its pieces in this run
+		mostN      int
+	}
+	sq := make([]square, n)
+	total := 0
 	for k := range n {
 		ps := w[k*len(w)/n : (k+1)*len(w)/n]
-		done, now := 0, -1
+		s := square{size: len(ps)}
 		count := map[string]int{}
+		nowSet := false
 		for _, i := range ps {
 			switch {
 			case complete[i]:
-				done++
+				s.done++
 				count[who(i)]++
-			case partial[i] && now < 0:
-				now = place(who(i))
+			case partial[i] && !nowSet:
+				s.now, nowSet = who(i), true
 			}
 		}
-		// The line that brought most of the square's pieces in this run.
-		most, mostN := "", 0
 		for id, m := range count {
-			if id != "" && (m > mostN || m == mostN && id < most) {
-				most, mostN = id, m
+			if id != "" && (m > s.mostN || m == s.mostN && id < s.most) {
+				s.most, s.mostN = id, m
 			}
 		}
-		d, wb := byte('0'), byte('-')
+		total += s.done
+		sq[k] = s
+	}
+	// The squares to fill: the share of pieces in, rounded, fullest first (left first on a tie).
+	fill := make([]bool, n)
+	order := make([]int, n)
+	for k := range order {
+		order[k] = k
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return sq[b].done*sq[a].size - sq[a].done*sq[b].size })
+	budget := (total*n + len(w)/2) / len(w)
+	for _, k := range order[:budget] {
+		if sq[k].done > 0 {
+			fill[k] = true
+		}
+	}
+	c := make([]byte, n)
+	p := make([]byte, 0, 2*n)
+	nowShown := 0
+	for k, s := range sq {
 		switch {
-		case done == len(ps):
+		case fill[k]:
 			c[k] = '#'
-			if l := place(most); l >= 0 && mostN*2 >= len(ps) {
+			if l := place(s.most); l >= 0 && s.mostN*2 >= s.done {
 				c[k] = byte('a' + l)
 			}
-		case now >= 0:
-			c[k] = byte('0' + now)
+		case s.now != "" && nowShown < maxNowSquares:
+			if l := place(s.now); l >= 0 {
+				c[k], nowShown = byte('0'+l), nowShown+1
+			} else {
+				c[k] = '.'
+			}
 		default:
 			c[k] = '.'
 		}
-		if done > 0 && done < len(ps) {
-			d = byte('0' + min(9, max(1, done*10/len(ps))))
-			if l := place(most); l >= 0 {
-				wb = byte('a' + l)
-			}
-		}
-		p = append(p, d, wb)
+		p = append(p, '0', '-')
 	}
 	return string(c), by, string(p)
 }
