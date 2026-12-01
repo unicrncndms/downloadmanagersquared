@@ -169,26 +169,30 @@ func refuseDir(dir string) error {
 		return nil // a mapped share, as above: resolving waits on it at every start when it is off
 	}
 	d := strings.ToLower(resolved(dir))
-	for _, p := range protectedFolders() {
-		for _, q := range []string{p, resolved(p)} {
-			q = strings.TrimSuffix(strings.ToLower(filepath.Clean(q)), `\`)
-			if d == q || strings.HasPrefix(d, q+`\`) {
-				return errors.New("downloads cannot go into the Startup, Start Menu, program or Windows folders: choose another folder")
-			}
-		}
+	if under(d, protectedFolders()) {
+		return errors.New("downloads cannot go into the Startup, Start Menu, program or Windows folders: choose another folder")
 	}
 	ownMu.Lock()
 	own := slices.Clone(ownDirs)
 	ownMu.Unlock()
-	for _, p := range own {
+	if under(d, own) {
+		return errors.New("downloads cannot go into DMS²'s own data folder: choose another folder")
+	}
+	return nil
+}
+
+// under: d (resolved, lower case) is one of roots or inside one, each root
+// taken as given and with its links resolved.
+func under(d string, roots []string) bool {
+	for _, p := range roots {
 		for _, q := range []string{p, resolved(p)} {
 			q = strings.TrimSuffix(strings.ToLower(filepath.Clean(q)), `\`)
 			if d == q || strings.HasPrefix(d, q+`\`) {
-				return errors.New("downloads cannot go into DMS²'s own data folder: choose another folder")
+				return true
 			}
 		}
 	}
-	return nil
+	return false
 }
 
 func (e *Engine) Add(r AddRequest) (string, error) {
