@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"downloadmanagersquared/engine/internal/netif"
 )
 
 // PIA's own CA, which signs its WireGuard and port forwarding servers
@@ -428,7 +430,7 @@ func (a API) public(in []Server) []Server {
 	var out []Server
 	for _, s := range in {
 		ip := net.ParseIP(s.IP)
-		if ip != nil && (a.AllowLocal || ip.IsGlobalUnicast() && !ip.IsPrivate()) {
+		if ip != nil && (a.AllowLocal || !netif.InternalIP(ip)) {
 			out = append(out, s)
 		}
 	}

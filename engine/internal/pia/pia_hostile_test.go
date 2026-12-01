@@ -64,9 +64,12 @@ func TestARegionNameOfAMegabyteOrWithControlCharactersIsBoundedAndClean(t *testi
 // its IPs are dialled on the line asked for. Fakes here live on loopback, so
 // the switch AllowLocal is for those fakes.
 func TestAServerIPOnLoopbackOrTheLANIsRefused(t *testing.T) {
-	body := `{"regions":[{"id":"a","name":"A","servers":{"meta":[{"ip":"127.0.0.1","cn":"m"}],"wg":[{"ip":"192.168.1.5","cn":"c"}]}}]}`
-	if _, err := listServer(t, body).Regions(t.Context(), http.DefaultClient); err == nil {
-		t.Fatal("a server on a private address was accepted")
+	// CGNAT, and IPv6 forms that carry 10.0.0.1 (NAT64) or 127.0.0.1 (6to4), are internal too.
+	for _, ip := range []string{"127.0.0.1", "192.168.1.5", "100.64.0.1", "64:ff9b::a00:1", "2002:7f00:1::"} {
+		body := `{"regions":[{"id":"a","name":"A","servers":{"meta":[{"ip":"` + ip + `","cn":"m"}],"wg":[{"ip":"` + ip + `","cn":"c"}]}}]}`
+		if _, err := listServer(t, body).Regions(t.Context(), http.DefaultClient); err == nil {
+			t.Errorf("a server on %s was accepted", ip)
+		}
 	}
 }
 
