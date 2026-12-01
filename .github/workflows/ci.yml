@@ -103,8 +103,14 @@ jobs:
           go install github.com/google/go-licenses@v1.6.0
           go-licenses check ./... --ignore downloadmanagersquared/engine --allowed_licenses=MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,MPL-2.0
 
+      # The tests start Windows PowerShell 5.1. From a pwsh step it inherits
+      # PowerShell 7's PSModulePath and can't load Get-FileHash's module: unset,
+      # 5.1 builds its own. The tests are a glob: Node 24 doesn't take a folder.
       - name: Extension tests
-        run: node --test "extension/test/*.test.js" # a glob: Node 24 doesn't take a folder
+        shell: cmd
+        run: |
+          set PSModulePath=
+          node --test "extension/test/*.test.js"
 
       - name: Lint the extension
         run: npx --yes web-ext@10.8.0 lint --source-dir extension --ignore-files "test/**" "dev/**"
