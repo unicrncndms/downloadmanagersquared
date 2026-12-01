@@ -13,6 +13,7 @@ const abandonedGuard = `Local\downloadmanagersquared-updating-abandoned-test`
 
 // TestGuardHolder is the child of the test below: it takes the guard and dies holding it.
 func TestGuardHolder(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("DMS_GUARD_HOLDER") == "" {
 		t.Skip("run by TestWaitUpdateTreatsAnAbandonedGuardAsReleased")
 	}

@@ -17,6 +17,7 @@ func hostileConf(t *testing.T, iface, peer string) string {
 }
 
 func TestPostUpPreUpAndTableLinesAreIgnoredNeverRun(t *testing.T) {
+	t.Parallel()
 	conf := hostileConf(t, "PreUp = calc.exe\nPostUp = cmd /c calc\nPostDown = x\nTable = off\nSaveConfig = true", "")
 	if _, err := ParseConf(conf); err != nil {
 		t.Fatalf("a conf with script lines was refused: %v", err)
@@ -32,6 +33,7 @@ func TestPostUpPreUpAndTableLinesAreIgnoredNeverRun(t *testing.T) {
 }
 
 func TestAHugeConfIsRefusedOrCapped(t *testing.T) {
+	t.Parallel()
 	// 10^5 lines, and one line of 1 MiB after a complete conf (the scanner's limit used to end the read silently).
 	many := hostileConf(t, strings.Repeat("# filler line\n", 100000), "")
 	if _, err := ParseConf(many); err == nil {
@@ -44,6 +46,7 @@ func TestAHugeConfIsRefusedOrCapped(t *testing.T) {
 }
 
 func TestAllowedIPsAreCapped(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	for i := range 100000 {
 		fmt.Fprintf(&b, "10.%d.%d.%d/32, ", i>>16&255, i>>8&255, i&255)
@@ -64,6 +67,7 @@ func TestAllowedIPsAreCapped(t *testing.T) {
 }
 
 func TestAnAllZeroPresharedKeyIsRefused(t *testing.T) {
+	t.Parallel()
 	zero := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	if _, err := ParseConf(hostileConf(t, "", "PresharedKey = "+zero)); err == nil {
 		t.Fatal("an all-zero PresharedKey was accepted: WireGuard reads it as none")
@@ -79,6 +83,7 @@ func TestAnAllZeroPresharedKeyIsRefused(t *testing.T) {
 // parser keeps what the conf says, and this pins that; whether to warn is
 // in the bug ticket st-24-vpn-conf-local-endpoint-and-dns.md.
 func TestEndpointAndDNSInsideTheLANAreKeptAsWritten(t *testing.T) {
+	t.Parallel()
 	for _, ep := range []string{"127.0.0.1:51820", "192.168.1.1:51820", "localhost:51820"} {
 		conf := strings.Replace(hostileConf(t, "DNS = 192.168.1.1, 127.0.0.1", ""), "Endpoint = 1.2.3.4:51820", "Endpoint = "+ep, 1)
 		cfg, err := ParseConf(conf)
@@ -90,6 +95,7 @@ func TestEndpointAndDNSInsideTheLANAreKeptAsWritten(t *testing.T) {
 
 // The settings page warns on a tunnel that points at this computer or the LAN.
 func TestLocalNoteNamesAnEndpointOrDNSOnThisComputerOrTheLAN(t *testing.T) {
+	t.Parallel()
 	for _, ep := range []string{"127.0.0.1:51820", "192.168.1.1:51820", "localhost:51820", "[::1]:51820"} {
 		cfg, err := ParseConf(strings.Replace(hostileConf(t, "", ""), "Endpoint = 1.2.3.4:51820", "Endpoint = "+ep, 1))
 		if err != nil || cfg.LocalNote() == "" {
@@ -109,6 +115,7 @@ func TestLocalNoteNamesAnEndpointOrDNSOnThisComputerOrTheLAN(t *testing.T) {
 }
 
 func TestAConfWithASecondPeerOrAnIPv6OnlyAddressIsRefused(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseConf(hostileConf(t, "", "\n[Peer]\nPublicKey = AAAA")); err == nil {
 		t.Error("two peers were accepted")
 	}

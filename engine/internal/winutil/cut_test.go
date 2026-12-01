@@ -6,6 +6,7 @@ import (
 )
 
 func TestCutUTF16StopsAtACharacterBoundary(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		in   string
 		max  int

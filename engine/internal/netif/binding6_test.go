@@ -37,6 +37,7 @@ func loopback6(t *testing.T) Interface {
 // A binding on an IPv6 address dials and listens from that address, pinned to
 // its interface with IPV6_UNICAST_IF.
 func TestBindingDialsAndListensOverIPv6(t *testing.T) {
+	t.Parallel()
 	b := NewBinding(loopback6(t), rate.NewShaper())
 	defer b.Close()
 	ln, err := b.Listen6(0)
@@ -82,6 +83,7 @@ func TestBindingDialsAndListensOverIPv6(t *testing.T) {
 // A literal IPv4 address can't be reached from an IPv6-only interface (no
 // NAT64 prefix discovery), and the error says why.
 func TestALiteralIPv4URLFailsOnAnIPv6OnlyInterface(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 	b := NewBinding(loopback6(t), rate.NewShaper())

@@ -46,6 +46,7 @@ func answer(t *testing.T, r *bufio.Reader) response {
 }
 
 func TestAnOversizedLineIsRefusedAndTheConnectionCarriesOn(t *testing.T) {
+	t.Parallel()
 	c, r := served(t)
 	go func() {
 		huge := bytes.Repeat([]byte("x"), MaxMessage+1)
@@ -61,6 +62,7 @@ func TestAnOversizedLineIsRefusedAndTheConnectionCarriesOn(t *testing.T) {
 }
 
 func TestMalformedLinesAreSkipped(t *testing.T) {
+	t.Parallel()
 	c, r := served(t)
 	go c.Write([]byte("not json\n{\"id\":\"one\"}\n\n[1,2]\n{\"id\":3,\"method\":\"ok\"}\n"))
 	if resp := answer(t, r); resp.ID != 3 {
@@ -69,6 +71,7 @@ func TestMalformedLinesAreSkipped(t *testing.T) {
 }
 
 func TestAPanickingCallAnswersWithAnErrorAndTheEngineLives(t *testing.T) {
+	t.Parallel()
 	c, r := served(t)
 	go c.Write([]byte(`{"id":1,"method":"boom"}` + "\n"))
 	if resp := answer(t, r); resp.ID != 1 || resp.Error == "" {

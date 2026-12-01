@@ -11,6 +11,7 @@ import (
 // Removing a download deletes its state file, and with it the sealed login and cookie it held:
 // nothing the engine saved for it stays in the data folder.
 func TestRemovingADownloadDeletesItsStateFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {
@@ -49,6 +50,7 @@ func TestRemovingADownloadDeletesItsStateFile(t *testing.T) {
 
 // A state whose file name is a wildcard, removed with its file: only that one name is touched, never the folder's others.
 func TestAWildcardFilenameDeletesNothingBeyondItself(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	save := t.TempDir()
 	for _, n := range []string{"a.txt", "b.txt", "*"} {
@@ -83,6 +85,7 @@ func TestAWildcardFilenameDeletesNothingBeyondItself(t *testing.T) {
 // A state loaded with Folder.Out pointing at a folder of the user's that already holds files, removed with
 // deleteFile, leaves that folder alone: only what the engine made is deleted. Today Discard is RemoveAll(Out).
 func TestRemovingAFolderDownloadLeavesAFolderItDidNotMake(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	save := filepath.Join(t.TempDir(), "save")
 	mine := filepath.Join(save, "mine")
@@ -111,5 +114,6 @@ func TestRemovingAFolderDownloadLeavesAFolderItDidNotMake(t *testing.T) {
 
 // A Recycle of a path that is a junction does not follow it: the target's files stay.
 func TestRecyclingAJunctionDoesNotFollowIt(t *testing.T) {
+	t.Parallel()
 	t.Skip("manual: the Recycle Bin and the shell's handling of a junction are not run from a test; check on the VM (DMSTEST) with a junction to a folder of files")
 }

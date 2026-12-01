@@ -71,11 +71,13 @@ func TestPIATunnelForwardsAPortAndTakesPeersOnIt(t *testing.T) {
 	if ifs := e.torrentIfacesFor(paths.VPNOnly); len(ifs) != 1 || ifs[0].Port != 47000 {
 		t.Fatalf("VPN-only torrents listen on %+v, want port 47000", ifs)
 	}
-	c, err := f.VPN.T.DialContext(t.Context(), "tcp4", "10.9.0.2:47000")
-	if err != nil {
-		t.Fatalf("a peer coming in through PIA couldn't connect: %v", err)
-	}
-	c.Close()
+	waitFor(t, "a peer coming in through PIA to connect", 10*time.Second, func() bool { // the listener comes up in the background
+		c, err := f.VPN.T.DialContext(t.Context(), "tcp4", "10.9.0.2:47000")
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	})
 }
 
 func vpnTorrentInSwarm(t *testing.T, e *Engine) {

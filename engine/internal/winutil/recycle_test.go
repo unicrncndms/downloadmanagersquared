@@ -9,6 +9,7 @@ import (
 // A path that names more than one thing (a wildcard, a folder's contents, a drive root)
 // is refused, and nothing is moved: the shell operation behind Recycle would take them all.
 func TestRecycleRefusesWhatIsNotOneFileOrFolder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	keep := filepath.Join(dir, "keep.txt")
 	os.WriteFile(keep, []byte("x"), 0o644)

@@ -25,6 +25,7 @@ func plantState(t *testing.T, dir, kind, name, js string) string {
 // repaired: set aside as .broken, not listed, not saved, and nothing written beside the data folder.
 // Decision pinned here: refused (the user is told, as for an unreadable file), not sanitised.
 func TestHostileStatesAreSetAsideOnLoad(t *testing.T) {
+	t.Parallel()
 	sys := `C:\\Windows\\System32`
 	for name, js := range map[string]string{
 		"id with a path":          `{"id":"..\\..\\evil","url":"https://example.com/a","dir":"C:\\Users","status":"queued"}`,
@@ -74,6 +75,7 @@ func TestHostileStatesAreSetAsideOnLoad(t *testing.T) {
 // folders that are not allowed, so a user's own folder and a link on this machine load as ever.
 // Pinned: a link to 127.0.0.1 loads (links the user adds may point there); a file: link loads and fails when started, reading nothing.
 func TestPlainStatesStillLoad(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	save := t.TempDir()
 	js := func(id, url string) string {
@@ -101,6 +103,7 @@ func TestPlainStatesStillLoad(t *testing.T) {
 // settings.json naming a device or a place downloads must not go: the default download folder is used.
 // A network share is still allowed (decided with the device-path refusal): pinned.
 func TestSettingsSaveDirIsCheckedOnLoad(t *testing.T) {
+	t.Parallel()
 	for dir, kept := range map[string]bool{
 		`\\\\.\\pipe\\x`:               false,
 		`\\\\?\\GLOBALROOT\\Device\\x`: false,
@@ -119,6 +122,7 @@ func TestSettingsSaveDirIsCheckedOnLoad(t *testing.T) {
 
 // A settings file or a saved state far bigger than the engine ever writes is refused before it is read into memory.
 func TestAnOversizedFileIsRefusedBeforeItIsRead(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {
@@ -152,6 +156,7 @@ func TestAnOversizedFileIsRefusedBeforeItIsRead(t *testing.T) {
 
 // A recipes.json over 4 MiB is set aside unread, and the engine starts without recipes.
 func TestHugeRecipesFileIsSetAside(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "recipes.json")
 	f, err := os.Create(path)
@@ -171,6 +176,7 @@ func TestHugeRecipesFileIsSetAside(t *testing.T) {
 
 // A stepbacks.json over 4 MiB is not read: the engine starts without step-backs.
 func TestHugeStepBacksFileIsNotRead(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	f, err := os.Create(filepath.Join(dir, "stepbacks.json"))
 	if err != nil {
@@ -186,6 +192,7 @@ func TestHugeStepBacksFileIsNotRead(t *testing.T) {
 
 // A junction at downloads\ is moved aside, so the target's files are never touched as state.
 func TestJunctionAtDownloadsIsMovedAside(t *testing.T) {
+	t.Parallel()
 	dir, target := t.TempDir(), t.TempDir()
 	os.WriteFile(filepath.Join(target, "x.json"), []byte("{}"), 0o644)
 	link := filepath.Join(dir, "downloads")
@@ -221,6 +228,7 @@ func TestJunctionAtDownloadsIsMovedAside(t *testing.T) {
 
 // The data folder gets a protected DACL for the user and SYSTEM only, set once.
 func TestDataFolderIsOwnerOnly(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ownerOnly(dir)
 	sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)

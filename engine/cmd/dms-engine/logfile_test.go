@@ -9,6 +9,7 @@ import (
 )
 
 func TestLogDedupe(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "engine.log")
 	l := &logFile{path: path, max: 1 << 20}
 	if err := l.open(); err != nil {
@@ -38,6 +39,7 @@ func TestLogDedupe(t *testing.T) {
 
 // What reaches engine.log is scrubbed: no URL path, public address or file name.
 func TestLogLinesAreScrubbed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	l := &logFile{path: filepath.Join(dir, "engine.log"), max: 1 << 20, data: dir}
 	if err := l.open(); err != nil {

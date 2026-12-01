@@ -72,6 +72,7 @@ func mapUPnPFor(t *testing.T, gw Gateway) error {
 }
 
 func TestAControlURLOnAnotherHostIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, ctl := range []string{"http://evil.example/ctl", "//evil.example/x", "http://127.0.0.2/ctl", "https://127.0.0.1/ctl"} {
 		gw, soap := upnpRouter(t, func(w http.ResponseWriter) {
 			fmt.Fprint(w, `<root><device><serviceList>`+service(ctl)+`</serviceList></device></root>`)
@@ -86,6 +87,7 @@ func TestAControlURLOnAnotherHostIsRefused(t *testing.T) {
 }
 
 func TestAControlURLOnTheRouterIsUsed(t *testing.T) {
+	t.Parallel()
 	for _, ctl := range []string{"/ctl", "ctl", "./a/../ctl"} {
 		gw, soap := upnpRouter(t, func(w http.ResponseWriter) {
 			fmt.Fprint(w, `<root><device><serviceList>`+service(ctl)+`</serviceList></device></root>`)
@@ -98,6 +100,7 @@ func TestAControlURLOnTheRouterIsUsed(t *testing.T) {
 
 // Some routers name an absolute control URL on their own address but another port.
 func TestAControlURLOnTheRoutersOtherPortIsUsed(t *testing.T) {
+	t.Parallel()
 	var soap atomic.Int32
 	ctlSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { soap.Add(1); fmt.Fprint(w, "<ok/>") }))
 	t.Cleanup(ctlSrv.Close)
@@ -110,6 +113,7 @@ func TestAControlURLOnTheRoutersOtherPortIsUsed(t *testing.T) {
 }
 
 func TestADescriptionOfTenMegabytesAndTwoServicesAreBounded(t *testing.T) {
+	t.Parallel()
 	// The service sits past the 1 MiB the reader takes.
 	gw, soap := upnpRouter(t, func(w http.ResponseWriter) {
 		fmt.Fprint(w, `<root><device><pad>`)
@@ -148,6 +152,7 @@ func TestADescriptionOfTenMegabytesAndTwoServicesAreBounded(t *testing.T) {
 }
 
 func TestAnSSDPAnswerOverTwoKiBOrWithAnInjectedLocationIsRefused(t *testing.T) {
+	t.Parallel()
 	good := httptest.NewServer(http.NotFoundHandler())
 	defer good.Close()
 	for name, raw := range map[string]string{
@@ -166,6 +171,7 @@ func TestAnSSDPAnswerOverTwoKiBOrWithAnInjectedLocationIsRefused(t *testing.T) {
 }
 
 func TestAReplyFromAnotherSourceIsIgnored(t *testing.T) {
+	t.Parallel()
 	// The real router is silent. Another socket sends the one answer a mapping
 	// wants, to the port the request came from.
 	router := listenUDP(t)
@@ -195,6 +201,7 @@ func TestAReplyFromAnotherSourceIsIgnored(t *testing.T) {
 }
 
 func TestNATPMPAnswersWithAZeroLifetimeOrOddAddressesAreHandledAsStated(t *testing.T) {
+	t.Parallel()
 	// A lifetime of 0 in the answer to a mapping is no mapping.
 	zero := listenUDP(t)
 	go func() {
@@ -241,6 +248,7 @@ func TestNATPMPAnswersWithAZeroLifetimeOrOddAddressesAreHandledAsStated(t *testi
 }
 
 func TestARedirectFromTheRouterIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	var elsewhere atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		elsewhere.Add(1)
@@ -258,6 +266,7 @@ func TestARedirectFromTheRouterIsNotFollowed(t *testing.T) {
 }
 
 func TestRemoveDeletesTheMappingOverNATPMPOrUPnP(t *testing.T) {
+	t.Parallel()
 	for name, r := range map[string]*router{"NAT-PMP": newRouter(t, true, false), "UPnP": newRouter(t, false, true)} {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		if err := Remove(ctx, r.gw, 6881); err != nil {

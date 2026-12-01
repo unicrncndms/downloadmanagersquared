@@ -57,6 +57,7 @@ func importConf(t *testing.T, e *Engine, srv *vpnServer, clientPriv string) {
 }
 
 func TestHTTPUnderVPNOnlyWaitsForATunnelThenUsesOnlyIt(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	clientPriv, clientPub, _ := tunnel.GenerateKey()
 	srv := newVPNServer(t, clientPub)
@@ -87,6 +88,7 @@ func TestHTTPUnderVPNOnlyWaitsForATunnelThenUsesOnlyIt(t *testing.T) {
 }
 
 func TestTunnelGetsItsOwnProxyForResolving(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	clientPriv, clientPub, _ := tunnel.GenerateKey()
 	srv := newVPNServer(t, clientPub)
@@ -121,6 +123,7 @@ func TestTunnelGetsItsOwnProxyForResolving(t *testing.T) {
 }
 
 func TestTunnelKeysStayOutOfTheSettings(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	clientPriv, clientPub, _ := tunnel.GenerateKey()
 	importConf(t, e, newVPNServer(t, clientPub), clientPriv)
@@ -142,6 +145,7 @@ func waitTunnelUp(t *testing.T, e *Engine) {
 }
 
 func TestVPNOnlyTorrentsGetNoBareSocket(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	clientPriv, clientPub, _ := tunnel.GenerateKey()
 	srv := newVPNServer(t, clientPub)
@@ -179,6 +183,7 @@ func TestVPNOnlyTorrentsGetNoBareSocket(t *testing.T) {
 }
 
 func TestVPNOnlyTorrentPausesWithoutATunnelAndResumesWithOne(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	m := fmt.Sprintf("magnet:?xt=urn:btih:%040x&dn=vpn", 9)
 	tor, err := e.session(paths.VPNOnly).Add(torrentState(m, paths.VPNOnly, t.TempDir()))
@@ -202,6 +207,7 @@ func TestVPNOnlyTorrentPausesWithoutATunnelAndResumesWithOne(t *testing.T) {
 }
 
 func TestNewTorrentAsksAboutTheVPNBeforeJoiningTheSwarm(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	if e.settings.VPNTorrent != paths.Off {
 		t.Fatalf("torrents default to %q, want off", e.settings.VPNTorrent)
@@ -232,6 +238,7 @@ func TestNewTorrentAsksAboutTheVPNBeforeJoiningTheSwarm(t *testing.T) {
 }
 
 func TestStayingOnTheCurrentConnectionJoinsAtOnce(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	id, _ := e.Add(AddRequest{URL: testMagnet})
 	if _, err := e.Call(nil, "chooseVpn", []byte(`{"id":"`+id+`","vpn":"off"}`)); err != nil {
@@ -245,6 +252,7 @@ func TestStayingOnTheCurrentConnectionJoinsAtOnce(t *testing.T) {
 }
 
 func TestChosenVPNModeAsksNothing(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	id, _ := e.Add(AddRequest{URL: testMagnet, VPN: "off"}) // chosen in the add box
 	if summaryOf(t, e, id).AskVPN {
@@ -258,6 +266,7 @@ func TestChosenVPNModeAsksNothing(t *testing.T) {
 }
 
 func TestTorrentFileTakesTheVPNChoiceWithItsFiles(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	data := make([]byte, 100<<10)
 	path := filepath.Join(t.TempDir(), "notes.txt")
@@ -291,6 +300,7 @@ func setVPNSettings(t *testing.T, e *Engine, patch string) {
 }
 
 func TestVPNForDownloadsMovesEveryUnfinishedDownload(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	a, _ := e.Add(AddRequest{URL: "http://203.0.113.1/a.bin", VPN: "off"})
 	b, _ := e.Add(AddRequest{URL: "http://203.0.113.1/b.bin", VPN: "alongside"})
@@ -318,6 +328,7 @@ func TestVPNForDownloadsMovesEveryUnfinishedDownload(t *testing.T) {
 }
 
 func TestVPNForTorrentsMovesEveryTorrentToThatSession(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	id, _ := e.Add(AddRequest{URL: testMagnet})
 	if _, err := e.Call(nil, "chooseVpn", []byte(`{"id":"`+id+`","vpn":"off"}`)); err != nil {
@@ -352,6 +363,7 @@ func TestVPNForTorrentsMovesEveryTorrentToThatSession(t *testing.T) {
 // VPN-only download at once: it waits for the VPN, and no byte of it goes any
 // other way meanwhile.
 func TestVPNOnlyDownloadStopsWhenItsTunnelGoes(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	clientPriv, clientPub, _ := tunnel.GenerateKey()
 	srv := newVPNServer(t, clientPub)

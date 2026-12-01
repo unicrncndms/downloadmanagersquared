@@ -9,6 +9,7 @@ import (
 )
 
 func TestRenameDelay(t *testing.T) {
+	t.Parallel()
 	for n, want := range map[int]time.Duration{1: time.Second, 2: 2 * time.Second, 5: 16 * time.Second, 6: 30 * time.Second, 40: 30 * time.Second} {
 		if got := renameDelay(n); got != want {
 			t.Errorf("renameDelay(%d) = %v, want %v", n, got, want)
@@ -19,6 +20,7 @@ func TestRenameDelay(t *testing.T) {
 // A part still open (a Set's reader) can't be renamed on Windows: keepPart
 // holds off instead of trying again at once, then names it once it is let go.
 func TestKeepPartBacksOff(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("only Windows refuses to rename an open file")
 	}

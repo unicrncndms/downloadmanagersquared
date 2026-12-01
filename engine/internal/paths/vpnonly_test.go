@@ -8,6 +8,7 @@ import (
 // Under VPN only no bare interface is ever a path, whatever is up, default or
 // main: a bare IPv4 or IPv6 address cannot be dialled for such a download.
 func TestVPNOnlyNeverHasABarePath(t *testing.T) {
+	t.Parallel()
 	for mask := range 1 << 6 {
 		s := Snapshot{Main: "a"}
 		for i, id := range []string{"a", "b", "c"} {

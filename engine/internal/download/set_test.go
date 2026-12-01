@@ -146,6 +146,7 @@ func checkSet(t *testing.T, whole []byte, out string) {
 // The parts are added in any order and download one at a time, as with one
 // download at once; the set extracts them into one folder and leaves no part.
 func TestASplit7zExtractsAcrossItsPartsDownloads(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"split-solid.7z", "split-nonsolid.7z"} {
 		whole, srv := serveParts(t, name)
 		into := t.TempDir()
@@ -195,6 +196,7 @@ func TestASplit7zExtractsAcrossItsPartsDownloads(t *testing.T) {
 }
 
 func TestASplit7zWaitsForAMissingPartAndSaysWhich(t *testing.T) {
+	t.Parallel()
 	whole, srv := serveParts(t, "split-nonsolid.7z")
 	into := t.TempDir()
 	env := &setEnv{testEnv: testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth"}}
@@ -230,6 +232,7 @@ func TestASplit7zWaitsForAMissingPartAndSaysWhich(t *testing.T) {
 // starts that block over: the bytes freed of it are fetched again, from a
 // part already completed too.
 func TestAStoppedSetFetchesTheFreedBytesOfItsBlockAgain(t *testing.T) {
+	// not parallel: it stops the download partway, which other tests' load makes it miss
 	was, wasStep := archive.LargeEntry, archive.FreeStep
 	archive.LargeEntry, archive.FreeStep = 1<<10, 16<<10
 	t.Cleanup(func() { archive.LargeEntry, archive.FreeStep = was, wasStep })
@@ -269,6 +272,7 @@ func TestAStoppedSetFetchesTheFreedBytesOfItsBlockAgain(t *testing.T) {
 // A RAR in volumes extracts across its parts' downloads, with either naming:
 // x.part1.rar… (RAR5) and x.rar, x.r00… (RAR4), parts 2 and 3 added late.
 func TestARarSetExtractsAcrossItsVolumesDownloads(t *testing.T) {
+	t.Parallel()
 	seven, err := os.ReadFile(filepath.Join("..", "archive", "testdata", "solid.7z"))
 	if err != nil {
 		t.Fatal(err)
@@ -313,6 +317,7 @@ func TestARarSetExtractsAcrossItsVolumesDownloads(t *testing.T) {
 }
 
 func TestWhichNamesAreSetParts(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]int{
 		"x.7z.001": 1, "x.7z.012": 12, "x.part1.rar": 1, "x.part03.rar": 3, "x.r00": 2, "x.r11": 13,
 		"x.z01": 1, "x.z12": 12, "x.zip.003": 3,
@@ -336,6 +341,7 @@ func TestWhichNamesAreSetParts(t *testing.T) {
 // (WinRAR), the .zip keyed as the last part until it says how many there
 // are, and x.zip.001… (7-Zip), a ZIP cut in pieces.
 func TestASplitZipExtractsAcrossItsPartsDownloads(t *testing.T) {
+	t.Parallel()
 	seven, err := os.ReadFile(filepath.Join("..", "archive", "testdata", "solid.7z"))
 	if err != nil {
 		t.Fatal(err)
@@ -378,6 +384,7 @@ func TestASplitZipExtractsAcrossItsPartsDownloads(t *testing.T) {
 // An encrypted archive in parts asks for its password on part 1, as one
 // download does: a wrong one asks again, the right one extracts the set.
 func TestAnEncryptedSplit7zAsksForItsPassword(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"password.7z", "password-header.7z"} {
 		whole, err := os.ReadFile(filepath.Join("..", "archive", "testdata", name))
 		if err != nil {
@@ -422,6 +429,7 @@ func TestAnEncryptedSplit7zAsksForItsPassword(t *testing.T) {
 // A 7z's list of files is at the end of its last part: once part 1 has said
 // how the parts lie, the Set wants that part first, until it has read the list.
 func TestASplit7zWantsItsLastPartsTailFirst(t *testing.T) {
+	t.Parallel()
 	_, srv := serveParts(t, "split-nonsolid.7z")
 	into := t.TempDir()
 	env := &setEnv{testEnv: testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth"}}
@@ -446,6 +454,7 @@ func TestASplit7zWantsItsLastPartsTailFirst(t *testing.T) {
 // parts it is in pause and say so, as one archive's download does. Resumed
 // with the right bytes, the set finishes.
 func TestASetsBlockWrongTwicePausesItsParts(t *testing.T) {
+	t.Parallel()
 	var good, wrong [][]byte
 	var whole []byte
 	var served []string
@@ -522,6 +531,7 @@ func TestASetsBlockWrongTwicePausesItsParts(t *testing.T) {
 // freed, where its headers are: the next run fetches the freed bytes again and
 // extracts it from the start, instead of taking it for something else.
 func TestARarSetStoppedAfterFreeingItsFrontStartsOver(t *testing.T) {
+	// not parallel: it changes archive.LargeEntry and archive.FreeStep, which every extraction reads
 	was, wasStep := archive.LargeEntry, archive.FreeStep
 	archive.LargeEntry, archive.FreeStep = 1<<10, 4<<10
 	t.Cleanup(func() { archive.LargeEntry, archive.FreeStep = was, wasStep })
@@ -575,6 +585,7 @@ func TestARarSetStoppedAfterFreeingItsFrontStartsOver(t *testing.T) {
 // Moving part 1's folder while the Set reads its .part: the Set lets go of its
 // files for the move, and goes on from the new place.
 func TestMovingASetsPartWhileItExtractsMovesItsPart(t *testing.T) {
+	// not parallel: it stops the download partway, which other tests' load makes it miss
 	whole, srv := serveParts(t, "split-solid.7z")
 	into, moved := t.TempDir(), t.TempDir()
 	env := &setEnv{testEnv: testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth"}}
@@ -606,6 +617,7 @@ func TestMovingASetsPartWhileItExtractsMovesItsPart(t *testing.T) {
 
 // A step that fails again is not tried five times a second.
 func TestASetStepThatFailsIsTriedAgainAfterAWait(t *testing.T) {
+	t.Parallel()
 	s := NewSet("k", "big.7z")
 	var calls atomic.Int32
 	s.stepFn = func(context.Context, *setRun) (bool, error) {
@@ -624,6 +636,7 @@ func TestASetStepThatFailsIsTriedAgainAfterAWait(t *testing.T) {
 // of finish) is deleted by the next Set over the parts, as after a restart,
 // once the part's record can be saved.
 func TestAFinishedSetDeletesTheLeftoverParts(t *testing.T) {
+	t.Parallel()
 	whole, srv := serveParts(t, "split-nonsolid.7z")
 	into := t.TempDir()
 	env := &failingSetEnv{setEnv: setEnv{testEnv: testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth"}}}
@@ -686,6 +699,7 @@ func (e *failingSetEnv) Finished(*Download) {}
 // A finished Set with nothing left to sweep stops stepping, and steps again
 // when its members change.
 func TestAFinishedSetParksItsLoopUntilItsMembersChange(t *testing.T) {
+	t.Parallel()
 	s := NewSet("k", "big.7z")
 	var calls atomic.Int32
 	s.stepFn = func(_ context.Context, run *setRun) (bool, error) {

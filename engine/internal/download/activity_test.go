@@ -18,6 +18,7 @@ func texts(evs []Event) []string {
 // The log records what changed between summaries, once per change, with the
 // interface it concerns.
 func TestActivityLogRecordsChanges(t *testing.T) {
+	t.Parallel()
 	d := New(nil, State{ID: "a", URL: "https://files.example/f.iso", Status: StatusQueued,
 		Links: map[string]*Link{"eth": {URL: "https://files.example/f.iso", Status: LinkPending}}})
 	d.Summary()
@@ -52,6 +53,7 @@ func TestActivityLogRecordsChanges(t *testing.T) {
 // Only the last maxEvents are kept, and they survive a restart without the
 // current state being logged again.
 func TestActivityLogKeepsLastAndSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	d := New(nil, State{ID: "a", URL: "https://x.example/f", Status: StatusQueued, Links: map[string]*Link{}})
 	for i := range maxEvents + 20 {
 		d.mu.Lock()
@@ -81,6 +83,7 @@ func TestActivityLogKeepsLastAndSurvivesRestart(t *testing.T) {
 
 // No query string (where tokens live) reaches the log, and cookies never do.
 func TestActivityLogScrubsLinks(t *testing.T) {
+	t.Parallel()
 	d := New(nil, State{ID: "a", URL: "https://x.example/f?token=secret", Status: StatusQueued, Cookie: "sid=hunter2",
 		Links: map[string]*Link{"eth": {Status: LinkFailed, Error: `Get "https://cdn.example/f.iso?sig=abc&exp=1": EOF`}}})
 	d.Summary()
@@ -97,6 +100,7 @@ func TestActivityLogScrubsLinks(t *testing.T) {
 
 // A pause error that starts with the label is not prefixed with it again.
 func TestJoinSaysTheLabelOnce(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][3]string{
 		{"Paused", "Paused: no connection can reach the file", "Paused: no connection can reach the file"},
 		{"Failed", "HTTP 404", "Failed: HTTP 404"},

@@ -9,6 +9,7 @@ import (
 )
 
 func TestInterfacesBehindOneRouterAreNamedButStayEnabled(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

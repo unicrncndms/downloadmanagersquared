@@ -15,6 +15,7 @@ func at(day, hm string) time.Time { // 2026-11-08 is a Sunday
 }
 
 func TestWindowOpen(t *testing.T) {
+	t.Parallel()
 	var none Week
 	if !none.Open(at("mon", "12:00")) {
 		t.Fatal("no window set must always be open")

@@ -22,6 +22,7 @@ func planPart(id string, n int, dir string, folder bool) setFact {
 }
 
 func TestPlanSetsOrder(t *testing.T) {
+	t.Parallel()
 	k := planKey("/out", "x.zip")
 	zip := func(id string, n int, lone bool) setFact {
 		return setFact{id: id, key: k, set: "x.zip", part: n, lone: lone, status: StatusQueued}
@@ -44,6 +45,7 @@ func TestPlanSetsOrder(t *testing.T) {
 }
 
 func TestPlanSetsAdopt(t *testing.T) {
+	t.Parallel()
 	out := filepath.Clean("/out")
 	stray := planPart("s", 2, planSave, false)
 	for _, tc := range []struct {
@@ -64,6 +66,7 @@ func TestPlanSetsAdopt(t *testing.T) {
 }
 
 func TestPlanSetsHold(t *testing.T) {
+	t.Parallel()
 	k := planKey("/out", "x.7z")
 	mk := func(running2 bool) []setFact {
 		fs := []setFact{planPart("1", 1, "/out", true), planPart("2", 2, "/out", true), planPart("3", 3, "/out", true), planPart("4", 4, "/out", true)}
@@ -114,6 +117,7 @@ func TestPlanSetsHold(t *testing.T) {
 }
 
 func TestPlanSetsTail(t *testing.T) {
+	t.Parallel()
 	k := planKey("/out", "x.7z")
 	fs := []setFact{planPart("1", 1, "/out", true), planPart("2", 2, "/out", true), planPart("3", 3, "/out", true)}
 	st := map[string]setState{k: {tail: "3"}} // sequential unset: not held
@@ -138,6 +142,7 @@ func TestPlanSetsTail(t *testing.T) {
 // A later part that took the only slot before the others were added gives
 // it to the first part still queued a tick later, so a Set fetches in order.
 func TestPlanSetsALaterPartGivesItsSlotToAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	fs := []setFact{planPart("5", 5, "/out", true), planPart("1", 1, "/out", true), planPart("2", 2, "/out", true)}
 	fs[0].running, fs[0].status = true, StatusRunning
 	p := planSets(fs, nil, true, planSave, nil)

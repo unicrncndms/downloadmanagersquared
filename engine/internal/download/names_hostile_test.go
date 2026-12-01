@@ -70,6 +70,7 @@ func addHostile(t *testing.T, srvURL, save string) *Download {
 // download is refused or saved under a plain name directly in its folder: nothing is
 // written anywhere else, no stream is made, and no file that was there is touched.
 func TestHostileFileNamesNeverLeaveTheFolderOrDisguiseTheFile(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 199)
 	for name, disp := range map[string][]string{
 		"star with ..%2f":        {`attachment; filename*=UTF-8''..%2e%2e%2f`},
@@ -135,6 +136,7 @@ func TestHostileFileNamesNeverLeaveTheFolderOrDisguiseTheFile(t *testing.T) {
 
 // The URL's own path names the file when the server gives none: %5c..%5c and %00 stay in the folder too.
 func TestHostileURLPathsNameNothingOutsideTheFolder(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{"/%5c..%5c..%5cevil.exe", "/..%2f..%2fevil.exe", "/a%00b.exe", "/x.exe%20", "/%e2%80%aefdp.exe", "/CON", "/a:b.exe"} {
 		t.Run(p, func(t *testing.T) {
 			root := t.TempDir()
@@ -161,6 +163,7 @@ func TestHostileURLPathsNameNothingOutsideTheFolder(t *testing.T) {
 
 // A finished download never takes the name of a file already there, whatever the case.
 func TestAFinishedDownloadNeverReplacesAFileWithTheSameNameInAnotherCase(t *testing.T) {
+	t.Parallel()
 	save := t.TempDir()
 	os.WriteFile(filepath.Join(save, "Report.PDF"), []byte("mine"), 0o644)
 	srv := serveRaw(t, `attachment; filename="report.pdf"`)

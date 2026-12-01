@@ -16,6 +16,7 @@ import (
 )
 
 func TestPipeDACLHoldsTheUserAndNobodyElse(t *testing.T) {
+	t.Parallel()
 	sid, err := winutil.CurrentUserSID()
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +51,7 @@ func TestPipeDACLHoldsTheUserAndNobodyElse(t *testing.T) {
 // TestPipeProbe is the child process of the test below: it opens the pipe named
 // in the environment and prints what Windows said.
 func TestPipeProbe(t *testing.T) {
+	t.Parallel()
 	name := os.Getenv("DMS_PIPE_PROBE")
 	if name == "" {
 		t.Skip("run by TestPipeRefusesARestrictedTokenAndALowIntegrityProcess")

@@ -10,6 +10,7 @@ import (
 // A link that gets a web page or a 401/403, and whose resolve then fails, stops
 // the download paused (not failed) with NeedsLogin set: the popup's logged-in hint reads it.
 func TestASiteThatWantsALoginPausesWithNeedsLogin(t *testing.T) {
+	t.Parallel()
 	for name, answer := range map[string]http.HandlerFunc{
 		"web page": func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html")

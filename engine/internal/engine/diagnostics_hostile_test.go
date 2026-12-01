@@ -13,6 +13,7 @@ import (
 // A name the user gave an interface ("Home WiFi Robin") is theirs, not the
 // adapter's: the report names the adapter.
 func TestDiagnosticsLeaveOutAnInterfaceLabelWithAPersonalName(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	e.mu.Lock()
 	if e.settings.Interfaces == nil {
@@ -51,6 +52,7 @@ func TestDiagnosticsLeaveOutAnInterfaceLabelWithAPersonalName(t *testing.T) {
 // Lines an earlier period wrote unscrubbed (engine.log.old, written at Off)
 // are scrubbed when the report copies them.
 func TestDiagnosticsScrubTheRotatedLog(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	id, err := e.Add(AddRequest{URL: "https://files.example/f.iso"})
 	if err != nil {

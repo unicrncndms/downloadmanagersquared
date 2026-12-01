@@ -301,6 +301,7 @@ func ftpState(id, url, dir string) State {
 }
 
 func TestFTPSplitOverTwoInterfacesIgnoresPasvAddress(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	f := newFakeFTP(t, data)
 	f.noEPSV, f.delay = true, 10*time.Millisecond
@@ -328,6 +329,7 @@ func TestFTPSplitOverTwoInterfacesIgnoresPasvAddress(t *testing.T) {
 }
 
 func TestFTPLoginLimitCostsConnectionsNotTheLink(t *testing.T) {
+	t.Parallel()
 	data := randomData(12 << 20)
 	f := newFakeFTP(t, data)
 	f.maxLogins, f.delay = 1, 5*time.Millisecond
@@ -352,6 +354,7 @@ func TestFTPLoginLimitCostsConnectionsNotTheLink(t *testing.T) {
 }
 
 func TestFTPWithoutRestUsesOneConnection(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	f := newFakeFTP(t, data)
 	f.noRest, f.delay = true, 2*time.Millisecond
@@ -375,6 +378,7 @@ func TestFTPWithoutRestUsesOneConnection(t *testing.T) {
 }
 
 func TestFTPResumesWithRest(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	f := newFakeFTP(t, data)
 	f.dropAt = 3 << 20
@@ -395,6 +399,7 @@ func TestFTPResumesWithRest(t *testing.T) {
 }
 
 func TestFTPChangedFileIsCaught(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	f := newFakeFTP(t, data)
 	f.dropAt = 1 << 20 // the connection breaks, and the retry finds another file
@@ -415,6 +420,7 @@ func TestFTPChangedFileIsCaught(t *testing.T) {
 }
 
 func TestFTPLoginFromTheLinkStaysOutOfIt(t *testing.T) {
+	t.Parallel()
 	clean, login, err := SplitLogin("ftp://bob:p%40ss%3Aword@example.org/a/b.bin")
 	if err != nil || clean != "ftp://example.org/a/b.bin" {
 		t.Fatalf("clean %q, %v", clean, err)
@@ -503,6 +509,7 @@ func TestFTPSReusesTheControlSession(t *testing.T) {
 }
 
 func TestFTPSUntrustedCertificateFailsTheLink(t *testing.T) {
+	t.Parallel()
 	cert, _ := selfSigned(t)
 	f := newFakeFTP(t, randomData(1<<20))
 	f.tlsCfg = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
@@ -540,6 +547,7 @@ func chunkedState(t *testing.T, id, url string, size int64) (State, string) {
 }
 
 func TestFTPKeepsItsLoginAcrossChunks(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	f := newFakeFTP(t, data)
 	f.start()
@@ -558,6 +566,7 @@ func TestFTPKeepsItsLoginAcrossChunks(t *testing.T) {
 }
 
 func TestFTPChangedFileIsCaughtInALaterChunk(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	f := newFakeFTP(t, data)
 	f.onRetr = func(f *fakeFTP) {
@@ -577,6 +586,7 @@ func TestFTPChangedFileIsCaughtInALaterChunk(t *testing.T) {
 }
 
 func TestFTPDroppedControlConnectionRecovers(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	f := newFakeFTP(t, data)
 	f.dropCtlAfter = 3

@@ -7,6 +7,7 @@ import (
 )
 
 func TestGroupsSummarizeAndOrder(t *testing.T) {
+	t.Parallel()
 	part := func(id, name string, st Status, size, done int64, set *SetSummary) Summary {
 		return Present(Summary{ID: id, Filename: name, Status: st, Size: size, Done: done, Group: "parts:x", GroupName: "x",
 			Folder: &FolderSummary{On: true, Into: "out", Set: set}})
@@ -103,6 +104,7 @@ func TestGroupsSummarizeAndOrder(t *testing.T) {
 // picks its own (x.part2 (1).rar, when its file is laid out): it is a copy,
 // not a part, so it is a plain row from the start. The one added first stays.
 func TestACopyOfAPartIsNotInTheGroup(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
 	part := func(id, name string, added time.Time) Summary {
 		return Summary{ID: id, Filename: name, Status: StatusQueued, Group: "parts:x", GroupName: "x.rar", Added: added}
@@ -128,6 +130,7 @@ func TestACopyOfAPartIsNotInTheGroup(t *testing.T) {
 }
 
 func TestGroupAccessor(t *testing.T) {
+	t.Parallel()
 	if g := New(nil, State{ID: "a", Group: "parts:x"}).Group(); g != "parts:x" {
 		t.Fatalf("Group = %q", g)
 	}

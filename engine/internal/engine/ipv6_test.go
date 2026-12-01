@@ -21,6 +21,7 @@ import (
 // An IPv6-only connection is one more line: it and an IPv4 one fetch one file
 // together, each over its own family, from a server with both.
 func TestAnIPv6OnlyAndAnIPv4InterfaceDownloadOneFileTogether(t *testing.T) {
+	// not parallel: it changes netif.DNSPort, which every lookup reads
 	lo := loopbackIfaces()[0]
 	if lo.Index == 0 {
 		t.Skip("no loopback interface")
@@ -102,6 +103,7 @@ func TestAnIPv6OnlyAndAnIPv4InterfaceDownloadOneFileTogether(t *testing.T) {
 // The resolve proxy of an interface with IPv6 takes IPv6 targets through its
 // binding; one without IPv6, and a tunnel (IPv4 inside), refuse them.
 func TestTheResolveProxyHasIPv6OnlyWhereItsInterfaceHas(t *testing.T) {
+	t.Parallel()
 	lo := loopbackIfaces()[0]
 	v4, dual := lo, lo
 	v4.ID, dual.ID, dual.IPv6 = "a", "b", net.IPv6loopback

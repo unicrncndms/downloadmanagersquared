@@ -13,6 +13,7 @@ import (
 // text) cannot start a line of its own, so a fake line with a stamp or a
 // secret pattern cannot be forged.
 func TestALogRecordStaysOneLine(t *testing.T) {
+	t.Parallel()
 	l := &logFile{path: filepath.Join(t.TempDir(), "engine.log"), max: 1 << 20, level: func() logprivacy.Level { return logprivacy.Standard }}
 	if err := l.open(); err != nil {
 		t.Fatal(err)
@@ -33,6 +34,7 @@ func TestALogRecordStaysOneLine(t *testing.T) {
 
 // Earlier crashes' traces are scrubbed at the next start, and a crash.log past the cap becomes crash.log.old.
 func TestCrashLogIsScrubbedAndCapped(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "crash.log")
 	trace := "panic: GET https://files.example/dl/tok3n/f.iso?token=abc123 failed password=hunter2\n\ngoroutine 1 [running]:\nmain.run(...)\n\tset.go:412 +0x1\n"

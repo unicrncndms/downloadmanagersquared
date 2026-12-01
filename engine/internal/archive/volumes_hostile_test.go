@@ -14,6 +14,7 @@ import (
 // A RAR header that asks for part 10,000 of a set that has three: the poll in
 // volumeFS.Open ends once the download stops (the gate closes).
 func TestAskingForAPartThatNeverComesEndsWhenTheDownloadStops(t *testing.T) {
+	t.Parallel()
 	d := newDownload(t, make([]byte, 100))
 	p := NewParts([]int64{100})
 	p.Set(0, Sparse(d.f))
@@ -47,6 +48,7 @@ func TestAskingForAPartThatNeverComesEndsWhenTheDownloadStops(t *testing.T) {
 // Part numbers in odd spellings: read as the number they say, or not at all;
 // a number too big for an int is the largest int, a part that never comes.
 func TestOddPartNamesAreReadOrRefusedWithoutAWrongSet(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, set string
 		part      int
@@ -75,6 +77,7 @@ func TestOddPartNamesAreReadOrRefusedWithoutAWrongSet(t *testing.T) {
 // the same, so two names differing in case are one file there). A name can't
 // hold the "|" the key joins with, because CleanPart takes it out.
 func TestSetKeysKeepSetsApart(t *testing.T) {
+	t.Parallel()
 	if SetKey(`C:\a`, "m.rar") == SetKey(`C:\b`, "m.rar") {
 		t.Error("two folders share a set")
 	}
@@ -92,6 +95,7 @@ func TestSetKeysKeepSetsApart(t *testing.T) {
 // A part of size 0, and a set with a zero-length part among the others, don't
 // panic Open, ReadAt or Cut.
 func TestAZeroLengthPartIsHandled(t *testing.T) {
+	t.Parallel()
 	p := NewParts([]int64{0, 5, 0})
 	d := newDownload(t, []byte("hello"))
 	d.arrive(0, 5)
@@ -121,6 +125,7 @@ func TestAZeroLengthPartIsHandled(t *testing.T) {
 // Parts.Grow while the decompressor reads, with every kind of read at once,
 // stays bounded and never panics.
 func TestGrowWhileReadingIsBounded(t *testing.T) {
+	t.Parallel()
 	d := newDownload(t, make([]byte, 1000))
 	d.arrive(0, 1000)
 	p := NewParts([]int64{1000})

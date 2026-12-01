@@ -120,6 +120,7 @@ func TestTheWindowsClientGetsBroadcastsButNoResolves(t *testing.T) {
 }
 
 func TestTheWindowDoesNotReplaceTheBrowsersUserAgent(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -138,6 +139,7 @@ func TestTheWindowDoesNotReplaceTheBrowsersUserAgent(t *testing.T) {
 }
 
 func TestGetAutostartAndVersionAnswer(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -164,6 +166,7 @@ func TestGetAutostartAndVersionAnswer(t *testing.T) {
 // An idle engine sends its state once, not every second: nothing changed, so
 // the pages have nothing to redraw.
 func TestAnUnchangedStateIsNotSentAgain(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -185,6 +188,7 @@ func TestAnUnchangedStateIsNotSentAgain(t *testing.T) {
 // A page in the Downloads window that says hello with a browser exe must not
 // get the engine to start it: only dms-host's hello names one.
 func TestTheWindowsHelloCannotNameABrowserExeToStart(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

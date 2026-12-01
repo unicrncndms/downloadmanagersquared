@@ -12,6 +12,7 @@ import (
 // The engine in this test listens on no wildcard address: a LAN neighbour could not reach it.
 // (The real socket list with a torrent on a second adapter is a manual check on the VM.)
 func TestTheEngineListensOnNoWildcardAddress(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	e.Add(AddRequest{URL: testMagnet, VPN: "off"})
 	out, err := exec.Command("netstat", "-ano", "-p", "tcp").Output()
@@ -32,6 +33,7 @@ func TestTheEngineListensOnNoWildcardAddress(t *testing.T) {
 // After a crash in the resume window, the first entry that started is set aside;
 // after a clean stop, or with no record, nothing is.
 func TestACrashSoonAfterStartSetsAsideTheFirstToResume(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "torrents"), 0o755)
 	os.WriteFile(filepath.Join(dir, "torrents", "t1.json"), []byte(`{"id":"t1"}`), 0o600)
@@ -58,6 +60,7 @@ func TestACrashSoonAfterStartSetsAsideTheFirstToResume(t *testing.T) {
 // Only a crash trace in the last run's part of crash.log counts as a crash: a
 // power cut or a Windows shutdown leaves none.
 func TestCrashedLastRunReadsTheLastRunsTrace(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	log := func(s string) { os.WriteFile(filepath.Join(dir, "crash.log"), []byte(s), 0o644) }
 	mark := func(n int) string {
@@ -91,6 +94,7 @@ func TestCrashedLastRunReadsTheLastRunsTrace(t *testing.T) {
 }
 
 func TestACrashLoopIsBrokenAfterTheFirstCrash(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "downloads"), 0o755)
 	bad := filepath.Join(dir, "downloads", "d1.json")

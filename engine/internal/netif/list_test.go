@@ -102,6 +102,7 @@ func ips(s ...string) []net.IP {
 }
 
 func TestWithIPv6OffTheListIsIPv4OnlyAndIPv6OnlyAdaptersAreNamed(t *testing.T) {
+	t.Parallel()
 	list, only := fromAdapters(adapters(testAdapters...), false)
 	want := []Interface{
 		{ID: "v4", Index: 1, Name: "Ethernet", IPv4: ips("192.168.1.20")[0], Gateway: ips("192.168.1.1")[0], DNS: ips("192.168.1.1")},
@@ -119,6 +120,7 @@ func TestWithIPv6OffTheListIsIPv4OnlyAndIPv6OnlyAdaptersAreNamed(t *testing.T) {
 }
 
 func TestWithIPv6OnAdaptersGetTheirGlobalAddressGatewayAndDNS(t *testing.T) {
+	t.Parallel()
 	list, only := fromAdapters(adapters(testAdapters...), true)
 	if only != nil {
 		t.Errorf("IPv6-only adapters %v with IPv6 on", only)
@@ -153,6 +155,7 @@ func TestWithIPv6OnAdaptersGetTheirGlobalAddressGatewayAndDNS(t *testing.T) {
 }
 
 func TestTheIPv6DefaultRouteIsMainOnlyWhenNoInterfaceHasIPv4(t *testing.T) {
+	t.Parallel()
 	// The IPv4 route leaves through 1, the IPv6 one through 2.
 	best := func(sa windows.Sockaddr) (uint32, error) {
 		if _, v6 := sa.(*windows.SockaddrInet6); v6 {
@@ -175,6 +178,7 @@ func TestTheIPv6DefaultRouteIsMainOnlyWhenNoInterfaceHasIPv4(t *testing.T) {
 }
 
 func TestWiFiAdaptersAreFoundEvenWhenWindowsDroppedThem(t *testing.T) {
+	t.Parallel()
 	head := adapters(adapter{id: "wifi-down"}, adapter{id: "cable"}, adapter{id: "wifi-up"}, adapter{id: "wifi-gone"})
 	a := head
 	a.IfType, a.OperStatus = ifTypeIEEE80211, windows.IfOperStatusDown

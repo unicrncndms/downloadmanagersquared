@@ -10,6 +10,7 @@ import (
 // A browser is started with a page, never with an option of its own: the
 // refusal comes before anything is started.
 func TestOpenBrowserRefusesOptionsAndOddURLs(t *testing.T) {
+	t.Parallel()
 	for _, u := range []string{"--renderer-cmd-prefix=calc", "-osint", "file:///C:/x", "javascript:alert(1)", "calc.exe", " https://x", `\\server\share`} {
 		if err := OpenBrowser(`C:\x\chrome.exe`, u); err == nil {
 			t.Errorf("OpenBrowser took %q", u)
@@ -24,6 +25,7 @@ func TestOpenBrowserRefusesOptionsAndOddURLs(t *testing.T) {
 
 // Only a drive-letter absolute path is started by path.
 func TestBrowserLaunchNeverStartsAnOddPathByPath(t *testing.T) {
+	t.Parallel()
 	for _, exe := range []string{`\\server\share\chrome.exe`, `chrome.exe`, `..\chrome.exe`, `--flag`, `-osint`, `\\?\C:\x\chrome.exe`, `\\.\C:\x\chrome.exe`} {
 		if browserLaunch(exe) != launchDefault {
 			t.Errorf("browserLaunch(%q) starts it by path", exe)
@@ -32,6 +34,7 @@ func TestBrowserLaunchNeverStartsAnOddPathByPath(t *testing.T) {
 }
 
 func TestCommandExeOfHostileCommandLines(t *testing.T) {
+	t.Parallel()
 	for cmd, want := range map[string]string{
 		`"C:\x\a.exe" & calc`:                 `C:\x\a.exe`, // quoted: the rest is arguments, never a shell
 		`C:\a.exe.d\b\chrome.exe -x`:          `C:\a.exe`,   // not chrome.exe: its name is not a browser's, so it is not listed
@@ -53,6 +56,7 @@ func TestCommandExeOfHostileCommandLines(t *testing.T) {
 
 // Explorer is started by absolute path, and a path with a quote is refused.
 func TestShowInFolderIsExplorerByAbsolutePath(t *testing.T) {
+	t.Parallel()
 	if p := explorerExe(); !filepath.IsAbs(p) || !strings.EqualFold(filepath.Base(p), "explorer.exe") {
 		t.Errorf("explorerExe() = %q", p)
 	}

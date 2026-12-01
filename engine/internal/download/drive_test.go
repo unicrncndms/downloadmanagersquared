@@ -11,6 +11,7 @@ import (
 )
 
 func TestDrivePauseNamesTheDriveAndWhatToDo(t *testing.T) {
+	t.Parallel()
 	full := &fs.PathError{Op: "write", Path: `E:\dl\a.dms.part`, Err: errDiskFull}
 	if pe := drivePause(fmt.Errorf("x: %w", full), `E:\dl`, 3e9); pe == nil || pe.msg != "Paused: drive E: is full (3.0 GB still to download): free some space, then resume" || pe.drive != "" {
 		t.Errorf("disk full: %+v", pe)
@@ -68,6 +69,7 @@ func TestADriveThatGoesPausesAndResumes(t *testing.T) {
 // last flush aren't counted done in the state, so a power loss can't leave
 // the state saying so of bytes only Windows' cache had.
 func TestSavedProgressCountsOnlyFlushedBytes(t *testing.T) {
+	t.Parallel()
 	data := randomData(32 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()
@@ -94,6 +96,7 @@ func TestSavedProgressCountsOnlyFlushedBytes(t *testing.T) {
 // A paused download whose partial file was deleted starts over when resumed,
 // instead of failing on a file that isn't there.
 func TestADeletedPartStartsOver(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()

@@ -9,6 +9,7 @@ import (
 // Add takes the folder to save into, an absolute one; setDir moves a paused
 // download's save folder (the move itself is download.SetDir's test).
 func TestAddAndSetDirTakeAFolderChosen(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +53,7 @@ func TestAddAndSetDirTakeAFolderChosen(t *testing.T) {
 // pickSaveFolder shows the picker at the current download folder and saves
 // the folder chosen; cancelled, nothing changes.
 func TestPickSaveFolderSetsTheDownloadFolder(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -4,6 +4,7 @@ import "testing"
 
 // The peer limit is the setting for each line, which is a peer of its own, and follows it.
 func TestThePeerLimitIsPerInterfaceAndFollowsTheSetting(t *testing.T) {
+	t.Parallel()
 	per := 100
 	s, err := NewSession(Config{PeersPerLine: func() int { return per }})
 	if err != nil {

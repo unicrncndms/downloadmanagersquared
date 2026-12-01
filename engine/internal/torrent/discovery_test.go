@@ -14,6 +14,7 @@ import (
 )
 
 func TestPrivateTorrentOffersNoPEX(t *testing.T) {
+	t.Parallel()
 	for _, private := range []bool{false, true} {
 		var sw *swarm
 		if private {
@@ -78,6 +79,7 @@ func (n *dhtNode) asked(hash []byte) bool {
 }
 
 func TestPrivateTorrentStaysOffTheDHT(t *testing.T) {
+	t.Parallel()
 	for _, private := range []bool{false, true} {
 		var sw *swarm
 		if private {
@@ -113,6 +115,7 @@ func TestPrivateTorrentStaysOffTheDHT(t *testing.T) {
 }
 
 func TestInterfaceListensOnItsOwnForwardedPort(t *testing.T) {
+	// not parallel: it waits on fixed forwarded ports
 	sw := newSwarm(t, 0, 256<<10)
 	s, err := NewSession(Config{Port: freePort(t)})
 	if err != nil {
@@ -153,6 +156,7 @@ func (a *announceRecorder) Announce(_ [20]byte, port int, implied bool) (atorren
 }
 
 func TestDHTAnnouncesTheInterfacesPort(t *testing.T) {
+	t.Parallel()
 	rec := &announceRecorder{}
 	portedDHT{DhtServer: rec, port: 47123}.Announce([20]byte{}, 6881, true)
 	if rec.port != 47123 || rec.implied {

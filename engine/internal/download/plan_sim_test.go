@@ -105,6 +105,7 @@ func simulate(ordered bool, bounds, starts []int64, size int64) (half, avg, most
 // archive read front to back has to keep on disk. That stays within a few
 // strides of the download's speed, whatever the archive's size.
 func TestOrderedPlanHoldsBackLess(t *testing.T) {
+	t.Parallel()
 	const speed = 34 << 20 // of all six connections
 	for _, big := range []int64{20 << 20, 300 << 20} {
 		for seed := int64(1); seed <= 6; seed++ {

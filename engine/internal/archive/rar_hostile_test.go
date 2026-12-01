@@ -32,6 +32,7 @@ func extractRarHere(t *testing.T, b []byte, parent string) (Result, error) {
 }
 
 func TestAHandWrittenRarIsReadAndExtracted(t *testing.T) {
+	t.Parallel()
 	parent := t.TempDir()
 	b := rar5Bytes(rarFile{name: "d", dir: true}, rarFile{name: "d/a.txt", data: []byte("hello")}, rarFile{name: "empty.txt"})
 	res, err := extractRarHere(t, b, parent)
@@ -47,6 +48,7 @@ func TestAHandWrittenRarIsReadAndExtracted(t *testing.T) {
 // land outside the folder stops the extraction with a reason, any other is kept
 // inside the folder. Nothing is written beside it.
 func TestHostileRarNamesNeverWriteOutsideTheFolder(t *testing.T) {
+	t.Parallel()
 	names := []string{"../x", `..\x`, `C:\x`, `\\server\share\x`, "x/./../y", "/abs", "a:b", "a:b:$DATA", "a\u202eb.exe", "CON", "x/CON.txt", ".."}
 	for _, name := range names {
 		for _, dir := range []bool{false, true} {
@@ -77,6 +79,7 @@ func TestHostileRarNamesNeverWriteOutsideTheFolder(t *testing.T) {
 // A dictionary above rarMaxDict is turned down at Read, before the decoder
 // allocates its window.
 func TestARarWithAHugeDictionaryIsTurnedDown(t *testing.T) {
+	t.Parallel()
 	// RAR5 dictionary: 128 KiB << bits; 15 is 4 GiB.
 	_, err := extractRarHere(t, rar5Bytes(rarFile{name: "a", data: []byte("x"), method: 3, dictBits: 15, unknown: true}), t.TempDir())
 	if !errors.Is(err, errRarDict) {
@@ -91,6 +94,7 @@ func TestARarWithAHugeDictionaryIsTurnedDown(t *testing.T) {
 // Many file headers are read in bounded time and memory: Read looks at the
 // front only, and the extraction handles each header as it comes.
 func TestAMillionRarHeadersAreReadWithinABound(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("writes a RAR of 1,000,000 headers")
 	}
@@ -113,6 +117,7 @@ func TestAMillionRarHeadersAreReadWithinABound(t *testing.T) {
 }
 
 func TestTwentyThousandRarFilesAreExtractedWithinABound(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("writes 20,000 files")
 	}
@@ -133,6 +138,7 @@ func TestTwentyThousandRarFilesAreExtractedWithinABound(t *testing.T) {
 // A link or file-copy record in a file's extra area names another file: the file
 // is skipped, nothing is made that points anywhere, and the target is not read.
 func TestARarRedirectRecordIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	for redirect := uint64(1); redirect <= 5; redirect++ {
 		parent := t.TempDir()
 		secret := filepath.Join(parent, "secret.txt")
@@ -158,6 +164,7 @@ func TestARarRedirectRecordIsNotFollowed(t *testing.T) {
 // (A RAR that unpacks to more than the drive has room for is
 // TestARarStopsAndRemovesItsFilesWhenTheDriveFills.)
 func TestRarSizesThatLieOrAreUnknownDontHang(t *testing.T) {
+	t.Parallel()
 	cases := map[string]rarFile{
 		"huge size, tiny data":   {name: "a", data: []byte("tiny"), usize: 1 << 50},
 		"size 2^63-1":            {name: "a", data: []byte("tiny"), usize: 1<<63 - 1},
@@ -198,6 +205,7 @@ func TestRarSizesThatLieOrAreUnknownDontHang(t *testing.T) {
 // size or a count that is huge) is an error or an entry that fails, within
 // a time and with no panic.
 func TestRarHeadersDamagedByteByByteAreBounded(t *testing.T) {
+	t.Parallel()
 	good := rar5Bytes(rarFile{name: "d/a.txt", data: []byte("hello")}, rarFile{name: "b", data: []byte("world")})
 	start := time.Now()
 	for i := range min(len(good), 120) {

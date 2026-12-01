@@ -129,6 +129,7 @@ func resolvingExtension(t *testing.T, e *Engine, link func(iface string) string)
 // address, not by anything the test adds, so a binding that sent everything out
 // one address would get the second connection only web pages and fail here.
 func TestOneFileComesOverBothInterfacesThroughTheirOwnAddresses(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -23,6 +23,7 @@ import (
 const turnstileDemo = "https://peet.ws/turnstile-test/managed.html"
 
 func TestTurnstileBisect(t *testing.T) {
+	t.Parallel()
 	exe := os.Getenv("DMS_CDP_EXE")
 	if exe == "" || os.Getenv("DMS_TURNSTILE") == "" {
 		t.Skip("set DMS_CDP_EXE and DMS_TURNSTILE=1")

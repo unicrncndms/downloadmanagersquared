@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/tunnel"
@@ -33,14 +34,17 @@ func TestATypedInPortIsListenedOnInsideTheTunnel(t *testing.T) {
 	if ifs := e.torrentIfacesFor(paths.VPNOnly); len(ifs) != 1 || ifs[0].Port != 41000 {
 		t.Fatalf("VPN-only torrents listen on %+v, want port 41000", ifs)
 	}
-	c, err := srv.T.DialContext(t.Context(), "tcp4", "10.9.0.2:41000")
-	if err != nil {
-		t.Fatalf("a peer coming in through the VPN server couldn't connect: %v", err)
-	}
-	c.Close()
+	waitFor(t, "a peer coming in through the VPN server to connect", 10*time.Second, func() bool { // the listener comes up in the background
+		c, err := srv.T.DialContext(t.Context(), "tcp4", "10.9.0.2:41000")
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	})
 }
 
 func TestATypedInPortIsKeptAcrossARestartAndGoneWithTheTunnel(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	clientPriv, clientPub, _ := tunnel.GenerateKey()
 	importConf(t, e, newVPNServer(t, clientPub), clientPriv)
@@ -70,6 +74,7 @@ func TestATypedInPortIsKeptAcrossARestartAndGoneWithTheTunnel(t *testing.T) {
 }
 
 func TestForwardedPortsOutOfRangeOrWithoutATunnelAreRefused(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	if err := setForwarded(e, 41000); err == nil || !strings.Contains(err.Error(), "no imported VPN tunnel") {
 		t.Fatalf("a port without a tunnel: %v", err)

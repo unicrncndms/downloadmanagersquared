@@ -9,6 +9,7 @@ import (
 // A file that is there is selected; one that is gone opens its folder; a
 // folder that is gone is an error, not Explorer's Desktop.
 func TestShowInFolderOfAMissingFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.bin")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
@@ -28,6 +29,7 @@ func TestShowInFolderOfAMissingFile(t *testing.T) {
 
 // Opening a file that is gone says so in plain words.
 func TestOpenAMissingFile(t *testing.T) {
+	t.Parallel()
 	err := OpenFile(filepath.Join(t.TempDir(), "gone.bin"))
 	if err == nil || err.Error() != "gone.bin is not there any more: it was moved or deleted outside DMS²" {
 		t.Errorf("got %v", err)

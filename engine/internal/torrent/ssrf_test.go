@@ -8,6 +8,7 @@ import (
 )
 
 func TestPublicOnly(t *testing.T) {
+	t.Parallel()
 	look := func(_ context.Context, h string) ([]net.IP, error) {
 		switch h {
 		case "pub.example":
@@ -36,6 +37,7 @@ func TestPublicOnly(t *testing.T) {
 // 6to4 and IPv4-compatible forms, and the decimal and octal hosts a lookup
 // might read as IPv4. None may be dialed.
 func TestPublicOnlyRefusesOtherSpellingsOfAnInternalHost(t *testing.T) {
+	t.Parallel()
 	look := func(context.Context, string) ([]net.IP, error) {
 		return nil, errors.New("no such host") // as the interface's resolver answers a name that is not one
 	}
@@ -52,6 +54,7 @@ func TestPublicOnlyRefusesOtherSpellingsOfAnInternalHost(t *testing.T) {
 }
 
 func TestIsOtherLine(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

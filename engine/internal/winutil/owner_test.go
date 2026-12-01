@@ -7,6 +7,7 @@ import (
 )
 
 func TestProcessUserOfThisProcessIsTheCurrentUser(t *testing.T) {
+	t.Parallel()
 	me, err := CurrentUserSID()
 	if err != nil {
 		t.Fatal(err)

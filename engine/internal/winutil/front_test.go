@@ -8,6 +8,7 @@ import (
 // frontOwner makes a window to own a dialog and destroys it again; with no
 // window of ours in front, it never hands back the window it was given.
 func TestFrontOwnerMakesAndDestroysAWindow(t *testing.T) {
+	t.Parallel()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	h, done := frontOwner(0)

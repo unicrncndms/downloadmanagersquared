@@ -64,6 +64,7 @@ func finishTime(size int64, speeds []float64, setup float64) float64 {
 // that holds a few MiB (too small to split) keeps the fast ones idle. The
 // download should finish close to size over the sum of the speeds.
 func TestTheEndDoesNotWaitForTheSlowestConnection(t *testing.T) {
+	t.Parallel()
 	const MB = 1e6
 	// Four interfaces of four connections each, as in a real run: 0.7, 1.7, 1.6 and 3.5 MB/s each.
 	var speeds []float64
@@ -89,6 +90,7 @@ func TestTheEndDoesNotWaitForTheSlowestConnection(t *testing.T) {
 // A slow start for each new request (a tether with a long round trip) must not
 // make taking over small pieces cost more than it saves.
 func TestTakingOverSmallPiecesPaysOffOnASlowStart(t *testing.T) {
+	t.Parallel()
 	const MB = 1e6
 	speeds := []float64{0.7 * MB, 0.7 * MB, 1.7 * MB, 1.7 * MB, 3.5 * MB, 3.5 * MB, 3.5 * MB, 3.5 * MB}
 	var sum float64

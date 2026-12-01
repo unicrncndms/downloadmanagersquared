@@ -11,6 +11,7 @@ import (
 // A client's setRecipe is stored on the engine's disk and sent to every page:
 // a hostile host or a huge recipe is refused, a null recipe forgets, none panics.
 func TestSetRecipeRefusesHostileHostsAndHugeRecipes(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

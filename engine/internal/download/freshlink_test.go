@@ -87,6 +87,7 @@ func startExpiring(t *testing.T, srv *httptest.Server, expired *atomic.Bool, env
 // its landing page: the download goes back in the queue and finishes with
 // the bytes it had.
 func TestFreshLinkResumesAnExpiredDirectDownload(t *testing.T) {
+	t.Parallel()
 	data := randomData(12 << 20)
 	var expired atomic.Bool
 	srv := freshLinkServer(data, randomData(12<<20), &expired)
@@ -128,6 +129,7 @@ func TestFreshLinkResumesAnExpiredDirectDownload(t *testing.T) {
 // connection's file changed, so the download fails), and the bytes the
 // download had stay on disk.
 func TestFreshLinkToAnotherFileIsRefused(t *testing.T) {
+	t.Parallel()
 	data := randomData(12 << 20)
 	var expired atomic.Bool
 	srv := freshLinkServer(data, bytes.Repeat([]byte{7}, 12<<20), &expired)

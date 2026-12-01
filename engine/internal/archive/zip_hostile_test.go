@@ -123,6 +123,7 @@ func filesUnder(t *testing.T, root string) []string {
 // A name that would land outside the folder is refused at Read; any other is
 // kept inside it by Extract, and nothing at all appears beside the folder.
 func TestHostileZipNamesNeverWriteOutsideTheFolder(t *testing.T) {
+	t.Parallel()
 	names := []string{
 		"../x", `..\x`, `C:\x`, `\\?\C:\x`, `\\server\share\x`, "CON", "x/./../y",
 		"nul\x00.txt", "a\u202eb.exe", "a:b", "a:b:$DATA", "x/CON.txt", "..", `x\..\..\y`, "/abs", "COM1:",
@@ -167,6 +168,7 @@ func TestHostileZipNamesNeverWriteOutsideTheFolder(t *testing.T) {
 // Two entries of 2^62 bytes add up to more than an int64: the sum can't wrap
 // round to a small number that the free-space check then lets through.
 func TestZipSizesThatOverflowTheTotalAreRefused(t *testing.T) {
+	t.Parallel()
 	big := func(name string) hostileEntry {
 		return hostileEntry{name: name, method: Deflate, data: []byte{3, 0}, usize: 1 << 62}
 	}
@@ -185,6 +187,7 @@ func TestZipSizesThatOverflowTheTotalAreRefused(t *testing.T) {
 // A ZIP that says one huge file is declared as it says: Total is what the
 // free-space check goes by.
 func TestZipTotalIsTheDeclaredSize(t *testing.T) {
+	t.Parallel()
 	b := hostileZip([]hostileEntry{{name: "bomb", method: Deflate, data: []byte{3, 0}, usize: 1 << 40}}, true)
 	a, err := Read(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
@@ -198,6 +201,7 @@ func TestZipTotalIsTheDeclaredSize(t *testing.T) {
 // The end records are the attacker's: whatever they claim, Read refuses
 // without a panic or a huge allocation.
 func TestZipEndRecordsThatLieAreRefused(t *testing.T) {
+	// not parallel: it measures the whole process's allocations
 	good := hostileZip([]hostileEntry{storedEntry("a", "hello")}, true)
 	// Offsets in the ZIP64 end record: 40 dirSize, 48 dirStart from its start.
 	rec := bytes.LastIndex(good, []byte{0x50, 0x4b, 0x06, 0x06})
@@ -241,6 +245,7 @@ func TestZipEndRecordsThatLieAreRefused(t *testing.T) {
 
 // A million tiny entries are read in bounded time and memory.
 func TestAMillionTinyZipEntriesAreReadWithinABound(t *testing.T) {
+	// not parallel: it measures the whole process's allocations
 	if testing.Short() {
 		t.Skip("writes 1,000,000 entries")
 	}
@@ -290,6 +295,7 @@ func storedBlock(b []byte) []byte {
 // An entry that says Size 1 but whose stream unpacks to far more stops at the
 // declared size, for every method, and writes at most one byte past it.
 func TestAnEntryThatUnpacksBeyondItsDeclaredSizeStopsThere(t *testing.T) {
+	t.Parallel()
 	zeros := make([]byte, 8<<20)
 	var zbuf bytes.Buffer
 	zw, _ := zstd.NewWriter(&zbuf)
@@ -322,6 +328,7 @@ func TestAnEntryThatUnpacksBeyondItsDeclaredSizeStopsThere(t *testing.T) {
 // declared size is read at that size, so the room check sees it; unpacking it
 // still writes only what it says.
 func TestAHighRatioEntryIsDeclaredAtItsFullSize(t *testing.T) {
+	t.Parallel()
 	const size = 256 << 20
 	stream := deflated(t, make([]byte, size))
 	if len(stream) > 1<<20 {
@@ -339,6 +346,7 @@ func TestAHighRatioEntryIsDeclaredAtItsFullSize(t *testing.T) {
 
 // An archive inside the archive is one file in the output, not unpacked again.
 func TestAnArchiveInsideAnArchiveIsNotExtractedAgain(t *testing.T) {
+	t.Parallel()
 	inner := goZip(t, "", goFile{name: "inner.txt", data: []byte("inner")})
 	outer := goZip(t, "", goFile{name: "inner.zip", data: inner, store: true})
 	dir, res := extractWhole(t, outer)
@@ -358,6 +366,7 @@ func TestAnArchiveInsideAnArchiveIsNotExtractedAgain(t *testing.T) {
 // can't replace the other. The output folder is always a new one (the
 // download's nameOut), so no other file can already be there.
 func TestAnExecutableCantTakeTheNameOfAnotherEntry(t *testing.T) {
+	t.Parallel()
 	for _, other := range []string{"app.exe", "APP.EXE", "app.exe.", "app.exe ", "App.Exe"} {
 		b := hostileZip([]hostileEntry{storedEntry("app.exe", "good"), storedEntry(other, "evil")}, false)
 		_, err := Read(bytes.NewReader(b), int64(len(b)))

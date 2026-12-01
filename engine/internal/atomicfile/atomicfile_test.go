@@ -7,6 +7,7 @@ import (
 )
 
 func TestWriteJSONReplacesTheFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "sub", "settings.json")
 	if err := WriteJSON(path, map[string]int{"a": 1}); err != nil {
 		t.Fatal(err)
@@ -23,6 +24,7 @@ func TestWriteJSONReplacesTheFile(t *testing.T) {
 }
 
 func TestAFailedWriteLeavesTheOldFileIntact(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "settings.json")
 	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
@@ -44,6 +46,7 @@ func TestAFailedWriteLeavesTheOldFileIntact(t *testing.T) {
 }
 
 func TestRemoveStaleDeletesTempFilesBelowDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	keep := []string{"settings.json", "downloads/a.json", "tunnels/x.conf"}
 	stale := []string{"settings.json.tmp", "downloads/a.json.tmp", "tunnels/x.conf.tmp"}

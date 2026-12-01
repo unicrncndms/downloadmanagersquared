@@ -12,6 +12,7 @@ import (
 )
 
 func TestOursIsOnlyTheWindowsOwnPagesAndItsMissingNote(t *testing.T) {
+	t.Parallel()
 	for uri, want := range map[string]bool{
 		origin + "ui/popup.html?window":     true,
 		origin + "ui/settings.html#pia":     true,
@@ -85,6 +86,7 @@ func TestAFailedOpenLogsTheHostOnlyNeverTheCredentials(t *testing.T) {
 }
 
 func TestPageURLStaysOnTheWindowsOrigin(t *testing.T) {
+	t.Parallel()
 	for view, want := range map[string]string{
 		"":                      origin + "ui/popup.html?window",
 		Settings:                origin + "ui/settings.html#settings",
@@ -106,6 +108,7 @@ func TestPageURLStaysOnTheWindowsOrigin(t *testing.T) {
 }
 
 func TestReadPageServesOnlyTheCarriedPages(t *testing.T) {
+	t.Parallel()
 	pages := fstest.MapFS{"ui/popup.html": {Data: []byte("popup")}, "secret.txt": {Data: []byte("no")}}
 	for uri, want := range map[string]string{
 		origin + "ui/popup.html":       "popup",

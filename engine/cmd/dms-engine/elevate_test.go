@@ -14,6 +14,7 @@ import (
 // the install's copy, the uninstall's delete and KeepAllConnections. A new
 // one fails here until it is added on purpose.
 func TestRunElevatedHasThreeCallSites(t *testing.T) {
+	t.Parallel()
 	re := regexp.MustCompile(`\bRunElevated\b`)
 	n := 0
 	filepath.WalkDir(filepath.Join("..", ".."), func(p string, d fs.DirEntry, err error) error {
@@ -37,6 +38,7 @@ func TestRunElevatedHasThreeCallSites(t *testing.T) {
 // The engine has no debug listener or profiler a hostile environment value
 // could switch on (GOPPROF is read by anacrolix/envpprof at start).
 func TestEngineHoldsNoProfilerPackage(t *testing.T) {
+	t.Parallel()
 	// go.mod replaces envpprof with an empty package (third_party/envpprof), so the real one is not linked.
 	out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}} {{.Dir}}", ".").Output()
 	if err != nil {

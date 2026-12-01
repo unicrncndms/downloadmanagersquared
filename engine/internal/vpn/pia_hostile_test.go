@@ -10,6 +10,7 @@ import (
 )
 
 func TestAfterPIALogoutNoLoginOrTokenStaysOnDisk(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())

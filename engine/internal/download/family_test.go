@@ -39,6 +39,7 @@ func raceClient() *http.Client {
 // A dual-stack interface's link keeps the family its probe connected over:
 // every chunk asks over that family, and the family is saved and shown.
 func TestALinkKeepsTheFamilyItsProbeGot(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	var mu sync.Mutex
 	families := map[string]int{} // of the data requests

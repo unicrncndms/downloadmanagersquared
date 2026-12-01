@@ -10,6 +10,7 @@ import (
 // A paused download's partial file moves with it into the new folder, and
 // resuming finishes the file there.
 func TestAPausedDownloadResumesInTheNewFolder(t *testing.T) {
+	t.Parallel()
 	data := buildZip(t, manyFiles("", 40, 256<<10))
 	srv := newZipServer(data)
 	defer srv.Close()

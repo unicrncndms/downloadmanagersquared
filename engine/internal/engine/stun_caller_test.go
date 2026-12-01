@@ -13,6 +13,7 @@ import (
 // RPC, which the two buttons call; extension/test/privacy-outbound.test.js),
 // and StunServer is named nowhere else.
 func TestTheSTUNQueryHasOneCaller(t *testing.T) {
+	t.Parallel()
 	count := map[string][]string{}
 	filepath.WalkDir(filepath.Join("..", "..", "cmd"), func(p string, d fs.DirEntry, err error) error { return scan(p, d, err, count) })
 	filepath.WalkDir(filepath.Join(".."), func(p string, d fs.DirEntry, err error) error { return scan(p, d, err, count) })

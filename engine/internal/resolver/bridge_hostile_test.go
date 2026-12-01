@@ -49,6 +49,7 @@ func TestACaughtLinkThatIsNotAWebAddressIsNotReported(t *testing.T) {
 }
 
 func TestCookiesForOtherHostsAreNotSet(t *testing.T) {
+	t.Parallel()
 	in := []Cookie{
 		{Name: "ok", Domain: "host.example"},
 		{Name: "dot", Domain: ".host.example"},
@@ -172,6 +173,7 @@ func TestAReplayedSelectorIsDataNotCode(t *testing.T) {
 }
 
 func TestARecipeFileWithNullOrHugeEntriesOpensClean(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "recipes.json")
 	os.WriteFile(path, []byte(`{"null.example":null,"good.example":{"steps":[{"tag":"a","wait":5}],"downloadWait":1},
 	"huge.example":{"steps":[{"tag":"a","wait":4611686018427387904}],"downloadWait":1},"":{"steps":[]},"a/b":{"steps":[]}}`), 0o600)
@@ -191,6 +193,7 @@ func TestARecipeFileWithNullOrHugeEntriesOpensClean(t *testing.T) {
 }
 
 func TestSetRefusesWhatIsHostileOrHuge(t *testing.T) {
+	t.Parallel()
 	r, _ := OpenRecipes("")
 	many := make([]Step, 10_000)
 	for _, c := range []struct {

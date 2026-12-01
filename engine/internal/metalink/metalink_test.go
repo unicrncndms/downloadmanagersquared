@@ -28,6 +28,7 @@ const sample = `<?xml version="1.0" encoding="UTF-8"?>
 </metalink>`
 
 func TestParseReadsFilesHashesAndMirrorsInPriorityOrder(t *testing.T) {
+	t.Parallel()
 	fs, err := Parse([]byte(sample))
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestParseReadsFilesHashesAndMirrorsInPriorityOrder(t *testing.T) {
 }
 
 func TestParseRefusesWhatIsNotAMetalink4(t *testing.T) {
+	t.Parallel()
 	for _, b := range []string{
 		"<html>no</html>",
 		`<metalink version="3.0" xmlns="http://www.metalinker.org/"><files/></metalink>`,

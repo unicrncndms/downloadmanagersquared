@@ -6,6 +6,7 @@ import (
 )
 
 func TestPresentLabelsDownloads(t *testing.T) {
+	t.Parallel()
 	done := time.Date(2026, 11, 3, 18, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name        string
@@ -65,6 +66,7 @@ func TestPresentLabelsDownloads(t *testing.T) {
 }
 
 func TestPresentLabelsLinks(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		kind        string
@@ -101,6 +103,7 @@ func TestPresentLabelsLinks(t *testing.T) {
 }
 
 func TestPresentSection(t *testing.T) {
+	t.Parallel()
 	retry := map[string]LinkSummary{"eth": {Status: LinkFailed}}
 	on := func(f FolderSummary) *FolderSummary { f.On = true; return &f }
 	cases := []struct {
@@ -148,6 +151,7 @@ func TestPresentSection(t *testing.T) {
 // A label that only restates the status is plain, so the row leaves it off;
 // one that says more (Moving…, Failed, a checksum mismatch) is not.
 func TestPresentPlain(t *testing.T) {
+	t.Parallel()
 	moving := &FolderSummary{On: true, Into: "x", MovingNow: true}
 	cases := []struct {
 		name string
@@ -170,6 +174,7 @@ func TestPresentPlain(t *testing.T) {
 }
 
 func TestPresentOffersAgainOnlyOnAFinishedHTTPDownload(t *testing.T) {
+	t.Parallel()
 	done := Summary{Status: StatusCompleted, Probed: true, URL: "https://x.test/f"}
 	if a := Present(done).Actions; !a.Again || !a.Open || !a.DeleteFile {
 		t.Errorf("finished: %+v, want open, deleteFile and again", a)
@@ -189,6 +194,7 @@ func TestPresentOffersAgainOnlyOnAFinishedHTTPDownload(t *testing.T) {
 // A download whose every link is retrying or failed says why on its row, not
 // "Checking the link…"; one link still working keeps the row as it was.
 func TestPresentEveryLinkDown(t *testing.T) {
+	t.Parallel()
 	dns := "The server's name x.invalid can't be found: check the link, or this connection's DNS"
 	cases := []struct {
 		name        string
@@ -216,6 +222,7 @@ func TestPresentEveryLinkDown(t *testing.T) {
 
 // Only a server that pushed back makes a link busy; an error being retried does not.
 func TestPresentBusyOnlyWhenTheServerPushedBack(t *testing.T) {
+	t.Parallel()
 	s := Present(Summary{Status: StatusRunning, Links: map[string]LinkSummary{
 		"a": {Status: LinkRetrying, Error: "no such host"},
 		"b": {Status: LinkRetrying, busy: true, maxConns: 4},

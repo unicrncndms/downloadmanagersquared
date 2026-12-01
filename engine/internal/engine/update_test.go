@@ -152,6 +152,7 @@ func TestUpdateDevBuildNeverAsks(t *testing.T) {
 // An update or Quit asks first only from 1 GiB to download again, and says
 // how much and of what.
 func TestARestartCostWarnsFrom1GiB(t *testing.T) {
+	t.Parallel()
 	if w := (RestartCost{Bytes: 1<<30 - 1, Names: []string{"a.zip"}}).Warning("Updating now"); w != "" {
 		t.Fatalf("under 1 GiB: %q", w)
 	}

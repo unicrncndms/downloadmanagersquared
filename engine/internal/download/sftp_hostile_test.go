@@ -168,6 +168,7 @@ func TestSFTPHugeSizeIsRefused(t *testing.T) {
 // login to that server, a device may never end). 2 MiB stands for the 1 GiB
 // file: the cap is 1 MiB.
 func TestSFTPKeyFileMustBeAPlainSmallLocalFile(t *testing.T) {
+	t.Parallel()
 	big := filepath.Join(t.TempDir(), "big.key")
 	if err := os.WriteFile(big, make([]byte, 2<<20), 0o600); err != nil {
 		t.Fatal(err)
@@ -186,6 +187,7 @@ func TestSFTPKeyFileMustBeAPlainSmallLocalFile(t *testing.T) {
 
 // The host key and login stores are keyed by host:port, with one spelling per server.
 func TestSFTPHostPortHasOneSpelling(t *testing.T) {
+	t.Parallel()
 	for _, group := range [][]string{
 		{"sftp://bob@Example.COM/x", "sftp://bob@example.com:22/x", "sftp://bob@EXAMPLE.com:22/y"},
 		{"sftp://bob@[::1]/x", "sftp://bob@[0:0:0:0:0:0:0:1]:22/x", "sftp://bob@[0000::0001]/x"},

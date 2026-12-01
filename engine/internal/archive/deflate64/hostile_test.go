@@ -55,6 +55,7 @@ func decode(b []byte) ([]byte, error) {
 }
 
 func TestADistanceBeyondTheWindowIsCorrupt(t *testing.T) {
+	t.Parallel()
 	// 'a', then a copy of 3 from 2 back: only one byte is behind it.
 	b := fixed().sym('a').sym(257).code(1, 5).sym(256).b
 	if _, err := decode(b); !errors.As(err, new(CorruptInputError)) {
@@ -70,6 +71,7 @@ func TestADistanceBeyondTheWindowIsCorrupt(t *testing.T) {
 // Length code 285 is 3 plus 16 extra bits in Deflate64 (258 in DEFLATE): the
 // table is pinned, so a copy of 1000 from 1 back gives 1001 bytes.
 func TestLengthCode285IsThreePlus16BitsInDeflate64(t *testing.T) {
+	t.Parallel()
 	b := fixed().sym('a').sym(285).bits(997, 16).code(0, 5).sym(256).b
 	got, err := decode(b)
 	if err != nil || !bytes.Equal(got, bytes.Repeat([]byte("a"), 1001)) {
@@ -91,6 +93,7 @@ func TestLengthCode285IsThreePlus16BitsInDeflate64(t *testing.T) {
 // A dynamic block that gives no literal or length code a length has no end
 // marker either: corrupt, not a panic or a hang.
 func TestADynamicBlockWithNoLiteralCodesIsCorrupt(t *testing.T) {
+	t.Parallel()
 	w := (&bitw{}).bits(1, 1).bits(2, 2) // final, dynamic
 	w.bits(0, 5).bits(0, 5).bits(0, 4)   // 257 literals, 1 distance, 4 code length codes
 	w.bits(0, 3).bits(0, 3).bits(1, 3).bits(1, 3)
@@ -112,6 +115,7 @@ func TestADynamicBlockWithNoLiteralCodesIsCorrupt(t *testing.T) {
 // A stored block's length and its one's complement have to agree (the other
 // cases are in TestInflateRefusesBadInput).
 func TestAStoredBlockWithABadComplementIsCorrupt(t *testing.T) {
+	t.Parallel()
 	for _, nlen := range []uint16{0, 0x0004, 0xfffe, 0x5} {
 		b := []byte{1, 5, 0, byte(nlen), byte(nlen >> 8), 'h', 'e', 'l', 'l', 'o'}
 		if _, err := decode(b); !errors.As(err, new(CorruptInputError)) {
@@ -135,6 +139,7 @@ func (e *endless) Read(p []byte) (int, error) {
 // A stream that never ends is cut where the reader above it says: the decoder
 // holds a 64 KiB window, not what it has seen.
 func TestAnEndlessStreamStopsAtTheLimit(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	n, err := io.Copy(io.Discard, io.LimitReader(NewReader(&endless{}), 100<<20))
 	if n != 100<<20 || err != nil {
@@ -166,6 +171,7 @@ func seeds(t testing.TB) [][]byte {
 // Every seed of the fuzz target decodes to output or an error, within a time
 // bound and with no panic.
 func TestTheSeedsDecodeWithoutAPanic(t *testing.T) {
+	t.Parallel()
 	for i, s := range seeds(t) {
 		start := time.Now()
 		io.Copy(io.Discard, io.LimitReader(NewReader(bytes.NewReader(s)), 64<<20))

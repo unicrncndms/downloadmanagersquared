@@ -9,6 +9,7 @@ import (
 // P-XFER-UI: what the downloads list is sent (Summary, drawn by the popup and the Downloads window, and shown in the
 // state event) holds no cookie and no login, for a download added with both.
 func TestTheSummaryHoldsNoCookieOrLogin(t *testing.T) {
+	t.Parallel()
 	const cookie, login, linkCookie, linkLogin = "sid=SECRETCOOKIE1", "user:SECRETLOGIN2", "sid=SECRETCOOKIE3", "me:SECRETLOGIN4"
 	d := New(&testEnv{finished: make(chan struct{})}, State{
 		ID: "s1", URL: "https://example.com/f.bin", Dir: t.TempDir(), Cookie: cookie, Login: login,

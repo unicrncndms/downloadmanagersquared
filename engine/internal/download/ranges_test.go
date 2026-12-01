@@ -6,6 +6,7 @@ import (
 )
 
 func TestOnDiskIsEndExclusive(t *testing.T) {
+	t.Parallel()
 	m := []Range{{10, 20}}
 	for _, c := range []struct {
 		start, end int64
@@ -23,6 +24,7 @@ func TestOnDiskIsEndExclusive(t *testing.T) {
 }
 
 func TestSubtractRangesCutsAroundEachCut(t *testing.T) {
+	t.Parallel()
 	got := subtractRanges([]Range{{0, 100}}, []Range{{10, 20}, {50, 60}})
 	if want := []Range{{0, 10}, {20, 50}, {60, 100}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("subtract = %v, want %v", got, want)
@@ -40,6 +42,7 @@ func TestSubtractRangesCutsAroundEachCut(t *testing.T) {
 }
 
 func TestMergeRangesJoinsTouchingOnly(t *testing.T) {
+	t.Parallel()
 	got := mergeRanges([]Range{{20, 30}, {0, 10}, {10, 15}})
 	if want := []Range{{0, 15}, {20, 30}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("merge = %v, want %v", got, want)

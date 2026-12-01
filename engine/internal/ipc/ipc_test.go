@@ -25,6 +25,7 @@ func testPipe(t *testing.T) {
 }
 
 func TestPipeNameHoldsTheUsersSID(t *testing.T) {
+	t.Parallel()
 	sid, err := winutil.CurrentUserSID()
 	if err != nil {
 		t.Fatal(err)

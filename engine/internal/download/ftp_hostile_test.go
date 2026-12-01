@@ -141,6 +141,7 @@ func plainDial(ctx context.Context, network, addr string) (net.Conn, error) {
 }
 
 func TestFTPPathWithLineBreaksIsRefusedBeforeAnyCommand(t *testing.T) {
+	t.Parallel()
 	s := newScriptFTP(t)
 	for _, p := range []string{"a%0d%0aDELE%20x", "a%0aDELE%20x", "a%0dDELE%20x"} {
 		if _, err := probeFTP(context.Background(), plainDial, Link{URL: s.url(p)}, ""); err == nil {
@@ -153,6 +154,7 @@ func TestFTPPathWithLineBreaksIsRefusedBeforeAnyCommand(t *testing.T) {
 }
 
 func TestFTPLoginWithLineBreaksIsRefused(t *testing.T) {
+	t.Parallel()
 	s := newScriptFTP(t)
 	for _, login := range []string{"us%0d%0aDELE%20x:pw", "bob:p%0d%0aDELE%20x", "bob:p%0aDELE"} {
 		if _, err := probeFTP(context.Background(), plainDial, Link{URL: s.url("f.bin")}, login); err == nil {
@@ -165,6 +167,7 @@ func TestFTPLoginWithLineBreaksIsRefused(t *testing.T) {
 }
 
 func TestFTPRepliesPastTheLimitFailTheConnection(t *testing.T) {
+	t.Parallel()
 	long := newScriptFTP(t)
 	long.banner = "220 " + strings.Repeat("a", 5000) + "\r\n"
 	lines := newScriptFTP(t)
@@ -186,6 +189,7 @@ func TestFTPRepliesPastTheLimitFailTheConnection(t *testing.T) {
 // A hostile PASV or EPSV reply never makes a data connection to another host
 // or to a port that is not one: only the control connection's own address is dialed.
 func TestFTPPassiveRepliesNeverLeadElsewhere(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, epsv, pasv string
 		wantPort         string // "": refused before any data connection
@@ -248,6 +252,7 @@ func TestFTPPassiveRepliesNeverLeadElsewhere(t *testing.T) {
 // A SIZE that does not fit is not believed (-1: unknown); one that fits but
 // not the disk is refused before a file is made.
 func TestFTPHugeSizes(t *testing.T) {
+	t.Parallel()
 	for _, sz := range []string{"9223372036854775808", "-5", "99999999999999999999"} {
 		s := newScriptFTP(t)
 		s.size = sz
@@ -278,6 +283,7 @@ func TestFTPHugeSizes(t *testing.T) {
 
 // A server that sends more than its SIZE: only SIZE bytes are written.
 func TestFTPMoreBytesThanSizeAreNotWritten(t *testing.T) {
+	t.Parallel()
 	s := newScriptFTP(t)
 	s.send = func(dc net.Conn) { dc.Write([]byte(strings.Repeat("x", 5000))) }
 	dir := t.TempDir()

@@ -318,6 +318,7 @@ func TestSFTPSessionLimitCostsConnectionsNotTheLink(t *testing.T) {
 }
 
 func TestSFTPStoreSealsLoginsAndRemovesThem(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "sftp.json")
 	s := OpenSFTPStore(path)
 	s.SaveLogin("h:22", "bob", Secret("phunter2"))

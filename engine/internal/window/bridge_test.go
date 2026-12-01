@@ -23,6 +23,7 @@ func (f *fakeEngine) Call(_ *ipc.Conn, method string, _ json.RawMessage) (any, e
 }
 
 func TestTheBridgeCarriesLinesBothWays(t *testing.T) {
+	t.Parallel()
 	f := &fakeEngine{connected: make(chan *ipc.Conn, 1), disconnected: make(chan struct{})}
 	ours, theirs := net.Pipe()
 	go ipc.ServeConn(theirs, f)

@@ -11,6 +11,7 @@ import (
 // The log starts a new file past its limit while the engine runs, keeping
 // the one before as .old.
 func TestTheLogRotatesWhileRunning(t *testing.T) {
+	t.Parallel()
 	l := &logFile{path: filepath.Join(t.TempDir(), "engine.log"), max: 100}
 	if err := l.open(); err != nil {
 		t.Fatal(err)
@@ -32,6 +33,7 @@ func TestTheLogRotatesWhileRunning(t *testing.T) {
 
 // Uninstall names the folders that hold unfinished downloads, once each.
 func TestUnfinishedFoldersAreThoseWithAPartFile(t *testing.T) {
+	t.Parallel()
 	data, a, b := t.TempDir(), t.TempDir(), t.TempDir()
 	if err := os.MkdirAll(filepath.Join(data, "downloads"), 0o755); err != nil {
 		t.Fatal(err)

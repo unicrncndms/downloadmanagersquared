@@ -127,6 +127,7 @@ func pauseHalfway(t *testing.T, id string) (d *Download, env *testEnv, files []z
 // Paused halfway through a large Entry and resumed, the download goes on where
 // its decompressor stopped: nothing freed is fetched again.
 func TestAPausedLargeEntryGoesOnWhereItStopped(t *testing.T) {
+	// not parallel: it changes archive.LargeEntry and archive.FreeStep, which every extraction reads
 	d, env, files, sent, missing, _ := pauseHalfway(t, "l3")
 	env.finished = make(chan struct{})
 	d.Start()
@@ -148,6 +149,7 @@ func TestAPausedLargeEntryGoesOnWhereItStopped(t *testing.T) {
 // Stopped halfway through a large Entry, as by a crash, the download fetches
 // again only the bytes of it that were freed, and ends correct.
 func TestAStopHalfwayRefetchesOnlyTheFreedPart(t *testing.T) {
+	// not parallel: it changes archive.LargeEntry and archive.FreeStep, which every extraction reads
 	d, env, files, sent, missing, freed := pauseHalfway(t, "l2")
 	st := d.State()
 	d.dropParked() // as after a crash: the decompressor is gone
@@ -194,6 +196,7 @@ func leftoverParts(t *testing.T, dir string) []string {
 // A wrong byte in a large Entry fails it whole: all of it is fetched again,
 // freed bytes included, and it ends correct.
 func TestACorruptedLargeEntryIsFetchedAgainWhole(t *testing.T) {
+	// not parallel: it changes archive.LargeEntry and archive.FreeStep, which every extraction reads
 	lowerLarge(t, 1<<20, 1<<20)
 	files, data, e := largeZip(t, 16<<20)
 	srv, sent := countingServer(data)

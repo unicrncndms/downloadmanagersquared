@@ -6,6 +6,7 @@ import (
 )
 
 func TestBrowserLaunchByPath(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		exe  string
 		want launch
@@ -25,6 +26,7 @@ func TestBrowserLaunchByPath(t *testing.T) {
 }
 
 func TestCommandExe(t *testing.T) {
+	t.Parallel()
 	for cmd, want := range map[string]string{
 		`"C:\Program Files\Mozilla Firefox\firefox.exe" -osint -url "%1"`: `C:\Program Files\Mozilla Firefox\firefox.exe`,
 		`C:\Program Files\LibreWolf\librewolf.exe -osint -url "%1"`:       `C:\Program Files\LibreWolf\librewolf.exe`,
@@ -39,6 +41,7 @@ func TestCommandExe(t *testing.T) {
 }
 
 func TestFirefoxFamilyByExe(t *testing.T) {
+	t.Parallel()
 	for exe, want := range map[string]bool{
 		`C:\Program Files\Mozilla Firefox\firefox.exe`:          true,
 		`C:\Program Files\Waterfox\Waterfox.exe`:                true,
@@ -53,6 +56,7 @@ func TestFirefoxFamilyByExe(t *testing.T) {
 }
 
 func TestBrowsersFindsOnlyExistingKnownFamilies(t *testing.T) {
+	t.Parallel()
 	for _, b := range Browsers() {
 		if !(isFirefoxFamily(b.Exe) || isChromiumFamily(b.Exe)) || b.Chromium != isChromiumFamily(b.Exe) || b.Name == "" {
 			t.Errorf("found %+v", b)
@@ -62,6 +66,7 @@ func TestBrowsersFindsOnlyExistingKnownFamilies(t *testing.T) {
 }
 
 func TestChromiumFamilyByExe(t *testing.T) {
+	t.Parallel()
 	for exe, want := range map[string]bool{
 		`C:\Program Files\Google\Chrome\Application\chrome.exe`:        true,
 		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`: true,
@@ -75,6 +80,7 @@ func TestChromiumFamilyByExe(t *testing.T) {
 }
 
 func TestSortBrowsersFirefoxFamilyThenChromium(t *testing.T) {
+	t.Parallel()
 	got := []Browser{
 		{"Microsoft Edge", `C:\e\msedge.exe`, true},
 		{"Waterfox", `C:\w\waterfox.exe`, false},

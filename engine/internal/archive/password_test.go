@@ -37,6 +37,7 @@ func openWith(t *testing.T, name, password, out string) (Result, error) {
 }
 
 func TestAnEncryptedArchiveAsksForItsPassword(t *testing.T) {
+	t.Parallel()
 	for _, name := range passwordArchives {
 		b := testdata7z(t, name)
 		if _, err := ReadWith(bytes.NewReader(b), int64(len(b)), ""); !errors.Is(err, ErrPassword) {
@@ -46,6 +47,7 @@ func TestAnEncryptedArchiveAsksForItsPassword(t *testing.T) {
 }
 
 func TestAWrongPasswordIsRefusedAndNothingIsFreedOrFailed(t *testing.T) {
+	t.Parallel()
 	for _, name := range passwordArchives {
 		r, err := openWith(t, name, "wrong", t.TempDir())
 		if !errors.Is(err, ErrWrongPassword) {
@@ -58,6 +60,7 @@ func TestAWrongPasswordIsRefusedAndNothingIsFreedOrFailed(t *testing.T) {
 }
 
 func TestTheRightPasswordExtractsIt(t *testing.T) {
+	t.Parallel()
 	want := want7z(t, testdata7z(t, "solid.7z"))
 	for _, name := range passwordArchives {
 		out := t.TempDir()

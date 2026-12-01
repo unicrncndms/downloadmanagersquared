@@ -17,6 +17,7 @@ import (
 // A hoster whose fresh links pass the probe once and then refuse the data
 // (one-time or IP-bound links): the engine asks for 3 new links, not forever.
 func TestResolveCapHoldsWhenFreshLinksProbeFineButFailOnData(t *testing.T) {
+	t.Parallel()
 	data := randomData(2 << 20)
 	var mu sync.Mutex
 	probed := map[string]bool{}
@@ -65,6 +66,7 @@ func TestResolveCapHoldsWhenFreshLinksProbeFineButFailOnData(t *testing.T) {
 
 // A link saved while it waited for the browser is asked for again after a restart.
 func TestRestartedResolvingLinkGoesPending(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{ifaces: []Iface{iface("eth", 1, 0)}, main: "eth"},
 		State{ID: "r", URL: "http://127.0.0.1/x", Dir: t.TempDir(),
 			Links: map[string]*Link{"eth": {URL: "http://127.0.0.1/x", Status: LinkResolving, Resolves: 1}}})
@@ -76,6 +78,7 @@ func TestRestartedResolvingLinkGoesPending(t *testing.T) {
 // A data GET answered with an HTML page (200, the server ignores ranges) means
 // the link died: it is resolved again and the page never reaches the file.
 func TestHTMLAnswerToDataGetIsAnExpiredLink(t *testing.T) {
+	t.Parallel()
 	data := randomData(2 << 20)
 	var dead atomic.Bool // set once the old link has served its page
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

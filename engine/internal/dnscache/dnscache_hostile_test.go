@@ -10,6 +10,7 @@ import (
 )
 
 func TestAMillionDistinctNamesKeepTheCacheBounded(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	c := &Cache{Now: func() time.Time { return now }}
 	ip := answer("192.0.2.1")
@@ -34,6 +35,7 @@ func TestAMillionDistinctNamesKeepTheCacheBounded(t *testing.T) {
 }
 
 func TestNamesWithATrailingDotOrOtherCaseShareOneKey(t *testing.T) {
+	t.Parallel()
 	var asks atomic.Int32
 	c := &Cache{}
 	look := func(context.Context) ([]net.IP, error) { asks.Add(1); return []net.IP{net.ParseIP("192.0.2.1")}, nil }
@@ -46,6 +48,7 @@ func TestNamesWithATrailingDotOrOtherCaseShareOneKey(t *testing.T) {
 }
 
 func TestAClockSetBackDoesNotKeepAnAnswerForever(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	c := &Cache{Now: func() time.Time { return now }}
 	var asks atomic.Int32
@@ -63,6 +66,7 @@ func TestAClockSetBackDoesNotKeepAnAnswerForever(t *testing.T) {
 // guard (netif.TestGuardRefusesWhatAServerChose); a CNAME loop is the
 // resolver's, which ends it with an error that is not kept.
 func TestAnAnswerOfTenThousandAddressesIsKeptWhole(t *testing.T) {
+	t.Parallel()
 	c := &Cache{}
 	var ips []net.IP
 	for i := range 10000 {

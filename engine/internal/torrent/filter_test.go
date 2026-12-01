@@ -32,6 +32,7 @@ func msg(m pp.Message) []byte {
 }
 
 func TestUploadFilterSendsNothingThatLetsAPeerDownload(t *testing.T) {
+	t.Parallel()
 	keep := [][]byte{
 		handshake(),
 		msg(pp.Message{Type: pp.Bitfield, Bitfield: []bool{true, false, true}}),
@@ -71,6 +72,7 @@ func TestUploadFilterSendsNothingThatLetsAPeerDownload(t *testing.T) {
 }
 
 func TestUploadFilterRefusesAnEncryptedHandshake(t *testing.T) {
+	t.Parallel()
 	key := make([]byte, 96) // an MSE handshake starts with a random public key
 	rand.Read(key)
 	key[0] = 0x13 // even when it happens to start like the plain one
@@ -86,6 +88,7 @@ func TestUploadFilterRefusesAnEncryptedHandshake(t *testing.T) {
 func (r *recorder) Close() error { r.closed = true; return nil }
 
 func TestSwitchingUploadOnSendsTheUnchokeThePeerMissed(t *testing.T) {
+	t.Parallel()
 	r := &recorder{}
 	g := newUploadGate(r, false)
 	g.Write(handshake())
@@ -103,6 +106,7 @@ func TestSwitchingUploadOnSendsTheUnchokeThePeerMissed(t *testing.T) {
 }
 
 func TestSwitchingUploadOffChokesThePeer(t *testing.T) {
+	t.Parallel()
 	r := &recorder{}
 	g := newUploadGate(r, true)
 	g.Write(handshake())
@@ -116,6 +120,7 @@ func TestSwitchingUploadOffChokesThePeer(t *testing.T) {
 }
 
 func TestEncryptedPeerIsClosedWhenUploadGoesOff(t *testing.T) {
+	t.Parallel()
 	r := &recorder{}
 	g := newUploadGate(r, true)
 	key := make([]byte, 96)

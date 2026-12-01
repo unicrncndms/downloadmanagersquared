@@ -176,6 +176,7 @@ func closedPort(t *testing.T) int {
 func port(a net.Addr) int { return a.(*net.UDPAddr).Port }
 
 func TestNATPMPMapsTCPAndUDP(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, true, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -188,6 +189,7 @@ func TestNATPMPMapsTCPAndUDP(t *testing.T) {
 }
 
 func TestUPnPMapsWhenNATPMPIsMissing(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, false, true)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -201,6 +203,7 @@ func TestUPnPMapsWhenNATPMPIsMissing(t *testing.T) {
 }
 
 func TestUPnPAsksOnlyTheGatewayAndItsOwnScheme(t *testing.T) {
+	t.Parallel()
 	for _, loc := range []string{"http://127.0.0.2/desc.xml", "ftp://127.0.0.1/desc.xml"} {
 		ssdp := listenUDP(t)
 		go func() {
@@ -231,6 +234,7 @@ func TestUPnPAsksOnlyTheGatewayAndItsOwnScheme(t *testing.T) {
 }
 
 func TestNoRouterSupportIsAnError(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, false, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -240,6 +244,7 @@ func TestNoRouterSupportIsAnError(t *testing.T) {
 }
 
 func TestAHomeRouterGrantingAnotherPortIsAnError(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, true, false)
 	r.public = 40000
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -250,6 +255,7 @@ func TestAHomeRouterGrantingAnotherPortIsAnError(t *testing.T) {
 }
 
 func TestMapReturnsTheLifetimeTheRouterGranted(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, true, false)
 	r.lifetime = 120
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -261,6 +267,7 @@ func TestMapReturnsTheLifetimeTheRouterGranted(t *testing.T) {
 }
 
 func TestUPnPRouterTakingOnlyPermanentLeasesIsAskedForOne(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, false, true)
 	r.onlyPermanent = true
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -274,6 +281,7 @@ func TestUPnPRouterTakingOnlyPermanentLeasesIsAskedForOne(t *testing.T) {
 }
 
 func TestMapPMPTakesThePortAndLifetimeTheGatewayGrants(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, true, true) // UPnP too: MapPMP must not fall back to it
 	r.public, r.lifetime = 51234, 45
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -291,6 +299,7 @@ func TestMapPMPTakesThePortAndLifetimeTheGatewayGrants(t *testing.T) {
 }
 
 func TestMapPMPRefusedIsAnErrorForThatProtocolOnly(t *testing.T) {
+	t.Parallel()
 	r := newRouter(t, true, false)
 	r.refuseUDP = true
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -304,6 +313,7 @@ func TestMapPMPRefusedIsAnErrorForThatProtocolOnly(t *testing.T) {
 }
 
 func TestExternalAddressProbesForNATPMP(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	ip, err := ExternalAddress(ctx, newRouter(t, true, false).gw)

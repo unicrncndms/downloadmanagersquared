@@ -10,6 +10,7 @@ import (
 // the extraction goes on: nothing panics out of Extract. (An entry that unpacks
 // past its declared size is in zip_hostile_test.go.)
 func TestHostileDeflate64EntriesFailTheEntryNotTheExtraction(t *testing.T) {
+	t.Parallel()
 	badStreams := map[string][]byte{
 		"noise":           random(2000),
 		"block type 3":    {0x07},

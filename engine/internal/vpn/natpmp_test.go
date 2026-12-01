@@ -40,6 +40,7 @@ func (r *rig) upWithoutWaiting(t *testing.T) {
 }
 
 func TestImportedTunnelForwardsAPortByNATPMPAsSoonAsItIsUp(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, nil)
 	r.waitUp(t)
 	if s := r.status(t, "lo", time.Now()); s.Incoming != "reachable" {
@@ -54,6 +55,7 @@ func TestImportedTunnelForwardsAPortByNATPMPAsSoonAsItIsUp(t *testing.T) {
 }
 
 func TestNATPMPLeaseIsRenewedAtHalfItsLifeForAnHourOnOnePort(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, nil)
 	r.waitUp(t)
 	start := time.Now()
@@ -78,6 +80,7 @@ func TestNATPMPLeaseIsRenewedAtHalfItsLifeForAnHourOnOnePort(t *testing.T) {
 }
 
 func TestShorterGrantedLeaseIsRenewedSooner(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, func(f *vpntest.PMP) { f.Lifetime = 20 })
 	r.waitUp(t)
 	r.tick(time.Now().Add(11 * time.Second))
@@ -87,6 +90,7 @@ func TestShorterGrantedLeaseIsRenewedSooner(t *testing.T) {
 }
 
 func TestLostNATPMPRenewalIsRetriedWithinTheLease(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, nil)
 	r.waitUp(t)
 	start := time.Now()
@@ -106,6 +110,7 @@ func TestLostNATPMPRenewalIsRetriedWithinTheLease(t *testing.T) {
 }
 
 func TestAChangedNATPMPPortIsTheOneToListenOn(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, nil)
 	r.waitUp(t)
 	f.Set(func(f *vpntest.PMP) { f.Public = 52000 })
@@ -116,6 +121,7 @@ func TestAChangedNATPMPPortIsTheOneToListenOn(t *testing.T) {
 }
 
 func TestGatewayWithoutNATPMPIsOutgoingOnlyAndNotAskedAgain(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, func(f *vpntest.PMP) { f.Silent = true })
 	r.upWithoutWaiting(t)
 	if s := r.status(t, "lo", time.Now()); s.Incoming != "" {
@@ -140,6 +146,7 @@ func TestGatewayWithoutNATPMPIsOutgoingOnlyAndNotAskedAgain(t *testing.T) {
 }
 
 func TestRefusedUDPStillForwardsTCP(t *testing.T) {
+	t.Parallel()
 	r, _, _ := pmpTunnel(t, func(f *vpntest.PMP) { f.RefuseUDP = true })
 	r.waitUp(t)
 	up, _ := r.Up("lo")
@@ -149,6 +156,7 @@ func TestRefusedUDPStillForwardsTCP(t *testing.T) {
 }
 
 func TestATunnelRestartAsksNATPMPAgain(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, nil)
 	r.waitUp(t)
 	restart := func() {
@@ -174,6 +182,7 @@ func TestATunnelRestartAsksNATPMPAgain(t *testing.T) {
 
 // A tunnel whose gateway is slow to answer mustn't hold up another's renewal.
 func TestASlowTunnelDelaysNoOtherNATPMPRenewal(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{GatewayOK: vpntest.AnyGateway}, "lo", "lo2")
 	fakes := map[string]*vpntest.PMP{}
 	for _, id := range []string{"lo", "lo2"} {
@@ -199,6 +208,7 @@ func TestASlowTunnelDelaysNoOtherNATPMPRenewal(t *testing.T) {
 }
 
 func TestNATPMPIsOnlySentToPrivateGateways(t *testing.T) {
+	t.Parallel()
 	gws := func(addr, dns string) []string {
 		cfg := tunnel.Config{Address: netip.MustParseAddr(addr)}
 		if dns != "" {
@@ -227,6 +237,7 @@ func TestNATPMPIsOnlySentToPrivateGateways(t *testing.T) {
 }
 
 func TestATypedInPortWinsAndNATPMPIsNeverAsked(t *testing.T) {
+	t.Parallel()
 	r, _, f := pmpTunnel(t, nil) // its gateway would answer NAT-PMP
 	if err := r.SetForwardedPort("lo", 41000); err != nil {
 		t.Fatal(err)

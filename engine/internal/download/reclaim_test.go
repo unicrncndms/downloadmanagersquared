@@ -18,6 +18,7 @@ func (p *looks) partInfo() partInfo { p.n++; return p.fakePart.partInfo() }
 // With 100k Entries and half done, a resume looks at each part once and
 // fetches again only what a stopped Entry had freed (ADR 0006).
 func TestReclaimLooksAtAPartOnceForAHundredThousandEntries(t *testing.T) {
+	t.Parallel()
 	const n, each = 100_000, 1 << 10
 	arc := &archive.Archive{}
 	var done []int64

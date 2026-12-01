@@ -486,6 +486,7 @@ type slowSave struct {
 func (s slowSave) Saved() (string, any) { <-s.release; return s.fake.Saved() }
 
 func TestSaveSoonDoesNotBlockAndRunsOnce(t *testing.T) {
+	t.Parallel()
 	q := New(t.TempDir(), nil)
 	s := slowSave{&fake{id: "slow", status: download.StatusQueued}, make(chan struct{})}
 	q.Add(s)

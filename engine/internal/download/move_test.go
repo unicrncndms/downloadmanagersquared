@@ -77,6 +77,7 @@ func someExtracted(d *Download) bool {
 // Moved on the same drive while it downloads, the folder and the .part are
 // renamed into the new folder, and the download ends correct there.
 func TestASameDriveMoveMidDownloadEndsCorrect(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 40, 256<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -106,6 +107,7 @@ func TestASameDriveMoveMidDownloadEndsCorrect(t *testing.T) {
 // A file in the folder held open by another program: nothing moves, and the
 // download says why.
 func TestAMoveWithAFileHeldOpenChangesNothing(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 40, 256<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -205,6 +207,7 @@ func allocatedBytes(t *testing.T, path string) int64 {
 
 // copySparse copies only the allocated ranges, and the copy reads the same.
 func TestCopySparseCopiesOnlyAllocatedRanges(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a")
 	f, err := os.Create(src)
@@ -233,6 +236,7 @@ func TestCopySparseCopiesOnlyAllocatedRanges(t *testing.T) {
 // Moving while a large Entry is under way re-downloads its freed bytes, and
 // Details says how much before the move.
 func TestTheRedownloadWarningShowsTheFreedBytesOfTheEntryUnderWay(t *testing.T) {
+	// not parallel: it changes archive.LargeEntry and archive.FreeStep, which every extraction reads
 	lowerLarge(t, 1<<20, 1<<20)
 	_, data, e := largeZip(t, 32<<20)
 	srv := newZipServer(data)
@@ -260,6 +264,7 @@ func TestTheRedownloadWarningShowsTheFreedBytesOfTheEntryUnderWay(t *testing.T) 
 
 // A taken name at the target is numbered, for the folder and the .part.
 func TestAMoveNumbersATakenName(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 40, 256<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -402,6 +407,7 @@ func TestACrossDriveMoveWithAFileHeldOpenChangesNothing(t *testing.T) {
 // Removed with its files after a crash midway through a move between drives:
 // the half-made copies go too, not only the folder and the .part.
 func TestRemovingAfterACrashMidMoveDeletesTheCopies(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	from, to := filepath.Join(root, "a"), filepath.Join(root, "b")
 	oldOut, newOut := filepath.Join(from, "big"), filepath.Join(to, "big")
@@ -426,6 +432,7 @@ func TestRemovingAfterACrashMidMoveDeletesTheCopies(t *testing.T) {
 // A move asked for while stopped is called off when the mode goes off, so
 // switching it on again doesn't move to a folder chosen before.
 func TestSwitchingOffCallsOffAPendingMove(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	from := filepath.Join(root, "a")
 	os.MkdirAll(filepath.Join(from, "big"), 0o755)

@@ -14,6 +14,7 @@ import (
 // Both exes restrict the DLL search before anything else runs; the DLL load
 // itself is tested in winutil (TestRestrictDllSearchSkipsTheCurrentFolderAndPath).
 func TestEachExeRestrictsTheDllSearchFirst(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{"main.go", filepath.Join("..", "dms-host", "main.go")} {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 		if err != nil {
@@ -45,6 +46,7 @@ func TestEachExeRestrictsTheDllSearchFirst(t *testing.T) {
 // wintun.dll is loaded by name when wintun's Load runs; the tunnels use the
 // netstack path, so nothing may import or call it.
 func TestNothingImportsWintun(t *testing.T) {
+	t.Parallel()
 	filepath.WalkDir(filepath.Join("..", ".."), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") {
 			return nil

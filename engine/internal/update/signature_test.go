@@ -13,6 +13,7 @@ import (
 // st-29-release-checksum-signing.md). Each name is a case the signing must
 // refuse.
 func TestReleaseSignature(t *testing.T) {
+	t.Parallel()
 	for _, c := range []string{
 		"a valid digest and no signature file is refused",
 		"a signature by another key is refused",
@@ -30,6 +31,7 @@ func TestReleaseSignature(t *testing.T) {
 
 // The daily check has no off switch yet (fix ticket audit-2026-11-27-security/13).
 func TestAnOffSwitchStopsTheDailyCheck(t *testing.T) {
+	t.Parallel()
 	t.Skip("feature: no setting turns the daily update check off, see st-29-update-check-off-switch.md")
 }
 

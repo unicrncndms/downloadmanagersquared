@@ -21,6 +21,7 @@ func (deadListener) Addr() net.Addr              { return nil }
 // The torrent client calls Network and String on these addresses without
 // checking: none may be nil, even from a tunnel that has just closed.
 func TestAClosedTunnelsAddressesNeverReachTheClientAsNil(t *testing.T) {
+	t.Parallel()
 	s, err := NewSession(Config{})
 	if err != nil {
 		t.Fatal(err)

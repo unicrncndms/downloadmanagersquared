@@ -27,6 +27,7 @@ func listServer(t *testing.T, body string) API {
 }
 
 func TestAServerListOfAHundredThousandRegionsIsRefused(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`{"regions":[`)
 	for i := range 100000 {
@@ -42,6 +43,7 @@ func TestAServerListOfAHundredThousandRegionsIsRefused(t *testing.T) {
 }
 
 func TestARegionNameOfAMegabyteOrWithControlCharactersIsBoundedAndClean(t *testing.T) {
+	t.Parallel()
 	name, _ := json.Marshal(strings.Repeat("x", 1<<20) + "\x1b[31m\r\nred")
 	long := fmt.Sprintf(`{"regions":[{"id":"a","name":%s,"servers":{"wg":[{"ip":"1.2.3.4","cn":"c"}]}}]}`, name)
 	ctrl := `{"regions":[{"id":"b\u0007","name":"Evil\u001b[2J\nName\u0000","country":"D\rE","servers":{"wg":[{"ip":"1.2.3.4","cn":"c"}]}}]}`
@@ -64,6 +66,7 @@ func TestARegionNameOfAMegabyteOrWithControlCharactersIsBoundedAndClean(t *testi
 // its IPs are dialled on the line asked for. Fakes here live on loopback, so
 // the switch AllowLocal is for those fakes.
 func TestAServerIPOnLoopbackOrTheLANIsRefused(t *testing.T) {
+	t.Parallel()
 	// CGNAT, and IPv6 forms that carry 10.0.0.1 (NAT64) or 127.0.0.1 (6to4), are internal too.
 	for _, ip := range []string{"127.0.0.1", "192.168.1.5", "100.64.0.1", "64:ff9b::a00:1", "2002:7f00:1::"} {
 		body := `{"regions":[{"id":"a","name":"A","servers":{"meta":[{"ip":"` + ip + `","cn":"m"}],"wg":[{"ip":"` + ip + `","cn":"c"}]}}]}`
@@ -97,6 +100,7 @@ func okReply(over map[string]any) map[string]any {
 }
 
 func TestAKeyReplyWithTextInsteadOfAnAddressIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, over := range map[string]map[string]any{
 		"peer_ip with a peer section": {"peer_ip": "10.4.200.7\n[Peer]\nPublicKey = AAAA"},
 		"dns with an injected line":   {"dns_servers": []string{"10.0.0.1\nPrivateKey = AAAA"}},
@@ -116,6 +120,7 @@ func TestAKeyReplyWithTextInsteadOfAnAddressIsRefused(t *testing.T) {
 // Even a reply that got through is one config: the parser refuses a second
 // [Peer], and the joined text is what gets parsed.
 func TestAJoinedConfWithAnInjectedPeerIsRefusedByTheParser(t *testing.T) {
+	t.Parallel()
 	priv, _, _ := tunnel.GenerateKey()
 	_, pub, _ := tunnel.GenerateKey()
 	for _, k := range []Key{
@@ -131,6 +136,7 @@ func TestAJoinedConfWithAnInjectedPeerIsRefusedByTheParser(t *testing.T) {
 // A signature's port outside 1..65535 is covered by TestASignatureWithABadPortOrNoExpiryIsRefused.
 
 func TestARedirectFromTheTokenOrListHostToHTTPIsRefused(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -154,6 +160,7 @@ func TestARedirectFromTheTokenOrListHostToHTTPIsRefused(t *testing.T) {
 }
 
 func TestAKeyServerThatRedirectsIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
 	defer other.Close()
@@ -172,6 +179,7 @@ func TestAKeyServerThatRedirectsIsNotFollowed(t *testing.T) {
 }
 
 func TestAPasswordWithSpecialCharactersArrivesExactly(t *testing.T) {
+	t.Parallel()
 	for _, pass := range []string{"a&b=c", "x#y", "line1\nline2", `q"uote`, "100%", "a+b c", "ü€"} {
 		var got string
 		web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -195,6 +203,7 @@ func countDial(n *atomic.Int32) Dial {
 }
 
 func TestRegionProbesAndKeyRequestsUseOnlyTheLineGiven(t *testing.T) {
+	t.Parallel()
 	var mine atomic.Int32
 	api := Default
 	regions := []Region{

@@ -14,6 +14,7 @@ import (
 )
 
 func TestTorrentFileKeepsItsTrackersWebSeedsAndInfo(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 300<<10)
 	mi := metainfo.MetaInfo{
 		InfoBytes: sw.infoBytes(t),
@@ -41,6 +42,7 @@ func TestTorrentFileKeepsItsTrackersWebSeedsAndInfo(t *testing.T) {
 // A private tracker's announce URL carries the account passkey: the saved state
 // and what the UI is sent keep it out, while the torrent still announces there.
 func TestTrackerPasskeyIsSealedAndNotShown(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 300<<10)
 	mi := metainfo.MetaInfo{InfoBytes: sw.infoBytes(t), Announce: "https://t.example/PASSKEY/announce", UrlList: []string{"https://mirror.example/PASSKEY/f"}}
 	var buf bytes.Buffer
@@ -76,6 +78,7 @@ func TestTrackerPasskeyIsSealedAndNotShown(t *testing.T) {
 
 // A state saved readable by an earlier version still loads, and says it wants saving again.
 func TestReadableSavedMagnetStillLoads(t *testing.T) {
+	t.Parallel()
 	var st State
 	old := `{"id":"x","magnet":"magnet:?xt=urn:btih:` + strings.Repeat("ab", 20) + `&tr=https%3A%2F%2Ft.example%2FPASSKEY%2Fannounce"}`
 	if err := json.Unmarshal([]byte(old), &st); err != nil {
@@ -87,6 +90,7 @@ func TestReadableSavedMagnetStillLoads(t *testing.T) {
 }
 
 func TestNotATorrentFileIsRefused(t *testing.T) {
+	t.Parallel()
 	notInfo, _ := bencode.Marshal(map[string]string{"hello": "world"})
 	for _, b := range [][]byte{[]byte("<html>login first</html>"), notInfo} {
 		if _, _, err := ParseFile(b); err == nil {

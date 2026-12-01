@@ -47,6 +47,7 @@ func built(t *testing.T) string {
 }
 
 func TestTheReleaseProgramsAreBuiltFromThePinnedModules(t *testing.T) {
+	t.Parallel()
 	got := built(t)
 	if *update {
 		if err := os.WriteFile("modules.txt", []byte(got), 0o644); err != nil {
@@ -88,6 +89,7 @@ const envpprofStub = "github.com/anacrolix/envpprof v1.4.0 => ./third_party/envp
 
 // The stub must stay empty: a package clause, no imports, no code.
 func TestTheEnvpprofStubIsEmpty(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "third_party", "envpprof", "envpprof.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -105,6 +107,7 @@ func TestTheEnvpprofStubIsEmpty(t *testing.T) {
 // No replace directive swaps a module for another path or a local folder, and
 // every module in the binaries has a version.
 func TestNoModuleIsReplacedOrUnversioned(t *testing.T) {
+	t.Parallel()
 	for _, l := range strings.Split(built(t), "\n") {
 		f := strings.Fields(l)
 		if len(f) == 0 {

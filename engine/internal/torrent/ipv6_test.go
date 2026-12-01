@@ -48,6 +48,7 @@ func (sw *swarm) iface6(id string, peers *atomic.Int32) Iface {
 // An IPv6-only interface fetches a torrent from peers on IPv6, with its uTP
 // and DHT over IPv6.
 func TestATorrentComesFromIPv6PeersOverAnIPv6OnlyInterface(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm6(t, 1, 2<<20)
 	var peers atomic.Int32
 	s, err := NewSession(Config{})
@@ -88,6 +89,7 @@ func TestATorrentComesFromIPv6PeersOverAnIPv6OnlyInterface(t *testing.T) {
 // With IPv6 off (no IPv6 sockets to give), no IPv6 peer is dialled and no
 // IPv6 socket opened, as before.
 func TestWithoutIPv6NoIPv6PeerIsTried(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm6(t, 1, 1<<20)
 	var peers atomic.Int32
 	s, err := NewSession(Config{})

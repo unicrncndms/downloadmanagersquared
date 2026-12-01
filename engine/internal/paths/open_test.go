@@ -39,6 +39,7 @@ func snap(up bool) Snapshot {
 }
 
 func TestTunnelCarriesOnlyIPv4(t *testing.T) {
+	t.Parallel()
 	src := &fakeSource{
 		facts:  map[string]Facts{"a": {Binding: fakeBinding{six: true}}},
 		tunnel: map[string]Stack{"a": {Client: &http.Client{}}},
@@ -57,6 +58,7 @@ func TestTunnelCarriesOnlyIPv4(t *testing.T) {
 }
 
 func TestTunnelSharesItsInterfacesSettings(t *testing.T) {
+	t.Parallel()
 	src := &fakeSource{
 		facts:  map[string]Facts{"a": {Conns: 7, Upload: false, Gen: 3, Binding: fakeBinding{}}},
 		tunnel: map[string]Stack{"a": {Gen: 9, Port: 4100}},
@@ -71,6 +73,7 @@ func TestTunnelSharesItsInterfacesSettings(t *testing.T) {
 }
 
 func TestTunnelThatWentDownIsSkipped(t *testing.T) {
+	t.Parallel()
 	src := &fakeSource{facts: map[string]Facts{"a": {Binding: fakeBinding{}}}} // the snapshot said up, it is not
 	if ps := Build(VPNOnly, snap(true), src); len(ps) != 0 {
 		t.Errorf("got %d paths, want none", len(ps))
@@ -84,6 +87,7 @@ func TestTunnelThatWentDownIsSkipped(t *testing.T) {
 }
 
 func TestBareLooksUpItsBindingOnEachCall(t *testing.T) {
+	t.Parallel()
 	src := &fakeSource{facts: map[string]Facts{"a": {Binding: fakeBinding{}}}}
 	p := Build(Off, snap(false), src)[0]
 	if _, err := p.Listen(0); err != nil {

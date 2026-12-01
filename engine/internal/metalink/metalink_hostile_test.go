@@ -13,6 +13,7 @@ import (
 const head = `<metalink xmlns="urn:ietf:params:xml:ns:metalink">`
 
 func TestAHugeNumberOfFilesIsRefused(t *testing.T) {
+	t.Parallel()
 	var sb strings.Builder
 	sb.WriteString(head)
 	for i := range 100000 {
@@ -25,6 +26,7 @@ func TestAHugeNumberOfFilesIsRefused(t *testing.T) {
 }
 
 func TestASizeThatCannotBeRealIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, size := range []string{"9223372036854775807", "1125899906842625"} { // 2^63-1, 2^50+1
 		doc := head + `<file name="a"><size>` + size + `</size><url>https://a.example/a</url></file></metalink>`
 		if _, err := Parse([]byte(doc)); err == nil {
@@ -37,6 +39,7 @@ func TestASizeThatCannotBeRealIsRefused(t *testing.T) {
 }
 
 func TestAnEntityBombIsNotExpanded(t *testing.T) {
+	t.Parallel()
 	doc := `<?xml version="1.0"?><!DOCTYPE metalink [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;"><!ENTITY d "&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;">]>` +
 		head + `<file name="&d;"><url>https://a.example/&d;</url></file></metalink>`
 	start := time.Now()
@@ -52,6 +55,7 @@ func TestAnEntityBombIsNotExpanded(t *testing.T) {
 }
 
 func TestDeeplyNestedElementsAreAnErrorOrIgnored(t *testing.T) {
+	t.Parallel()
 	deep := head + `<file name="a"><url>https://a.example/a</url>` + strings.Repeat("<x>", 10000) + strings.Repeat("</x>", 10000) + `</file></metalink>`
 	done := make(chan struct{})
 	go func() {
@@ -67,6 +71,7 @@ func TestDeeplyNestedElementsAreAnErrorOrIgnored(t *testing.T) {
 }
 
 func TestAnOverlongURLIsLeftOut(t *testing.T) {
+	t.Parallel()
 	long := `<url>https://a.example/` + strings.Repeat("a", 1<<20) + `</url>`
 	fs, err := Parse([]byte(head + `<file name="a">` + long + `<url>https://b.example/a</url></file></metalink>`))
 	if err != nil || len(fs[0].URLs) != 1 || fs[0].URLs[0] != "https://b.example/a" {
@@ -80,6 +85,7 @@ func TestAnOverlongURLIsLeftOut(t *testing.T) {
 // The same hash type given twice: the last one wins. Pinned, not chosen: a
 // Metalink that gives two values is hostile or broken either way.
 func TestTheSameHashTwiceTheLastWins(t *testing.T) {
+	t.Parallel()
 	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	doc := head + `<file name="a"><hash type="sha-256">` + a + `</hash><hash type="sha-256">` + b + `</hash><url>https://a.example/a</url></file></metalink>`
 	fs, err := Parse([]byte(doc))
@@ -92,6 +98,7 @@ func TestTheSameHashTwiceTheLastWins(t *testing.T) {
 // private address is the connection's job (netif.WithGuard, set for each mirror
 // by the engine, see engine TestAMetalinkMirrorIsGuardedAndNamesAreClean).
 func TestPrivateMirrorsAreStillListedForTheGuardToRefuse(t *testing.T) {
+	t.Parallel()
 	doc := head + `<file name="a"><url>http://127.0.0.1/a</url><url>http://[::1]/a</url><url>http://10.0.0.1/a</url></file></metalink>`
 	fs, err := Parse([]byte(doc))
 	if err != nil || len(fs[0].URLs) != 3 {

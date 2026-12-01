@@ -72,6 +72,7 @@ func newFakePIA(t *testing.T) *fakePIA {
 }
 
 func TestLoginGivesATokenAndAWrongPasswordSaysSo(t *testing.T) {
+	t.Parallel()
 	f := newFakePIA(t)
 	tok, err := f.api.Token(t.Context(), http.DefaultClient, "p0123456", "right")
 	if err != nil || tok != "TOKEN" {
@@ -83,6 +84,7 @@ func TestLoginGivesATokenAndAWrongPasswordSaysSo(t *testing.T) {
 }
 
 func TestAPageThatIsNotALoginReplyIsNotARefusal(t *testing.T) {
+	t.Parallel()
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<html>Sign in to the hotspot</html>")
 	}))
@@ -94,6 +96,7 @@ func TestAPageThatIsNotALoginReplyIsNotARefusal(t *testing.T) {
 }
 
 func TestServerListIgnoresTheSignature(t *testing.T) {
+	t.Parallel()
 	f := newFakePIA(t)
 	regions, err := f.api.Regions(t.Context(), http.DefaultClient)
 	if err != nil {
@@ -105,6 +108,7 @@ func TestServerListIgnoresTheSignature(t *testing.T) {
 }
 
 func TestFastestSkipsRegionsThatDontAnswer(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +138,7 @@ func TestFastestSkipsRegionsThatDontAnswer(t *testing.T) {
 func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 func TestAddKeyBuildsATunnelConf(t *testing.T) {
+	t.Parallel()
 	f := newFakePIA(t)
 	priv, pub, _ := tunnel.GenerateKey()
 	k, err := f.api.AddKey(t.Context(), dial, f.server, "TOKEN", pub)
@@ -157,6 +162,7 @@ func TestAddKeyBuildsATunnelConf(t *testing.T) {
 }
 
 func TestAddKeyRefusesAServerWithoutPIAsCertificate(t *testing.T) {
+	t.Parallel()
 	f := newFakePIA(t)
 	f.api.CA = x509.NewCertPool() // not the CA that signed the server
 	_, pub, _ := tunnel.GenerateKey()
@@ -170,12 +176,14 @@ func TestAddKeyRefusesAServerWithoutPIAsCertificate(t *testing.T) {
 }
 
 func TestDefaultAPIHasPIAsCA(t *testing.T) {
+	t.Parallel()
 	if Default.CA == nil || Default.KeyPort != 1337 || !strings.HasPrefix(Default.TokenURL, "https://www.privateinternetaccess.com/") {
 		t.Fatalf("default API %+v", Default)
 	}
 }
 
 func TestASignatureWithABadPortOrNoExpiryIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{"port":70000,"expires_at":"2030-01-01T00:00:00Z"}`, `{"port":47123}`} {
 		payload := base64.StdEncoding.EncodeToString([]byte(body))
 		pf := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +202,7 @@ func TestASignatureWithABadPortOrNoExpiryIsRefused(t *testing.T) {
 }
 
 func TestPortForwardingSignsThenBinds(t *testing.T) {
+	t.Parallel()
 	var binds []string
 	expires := time.Now().Add(60 * 24 * time.Hour).UTC().Truncate(time.Second)
 	payload := base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf(`{"token":"x","port":47123,"expires_at":%q}`, expires.Format(time.RFC3339Nano))))
@@ -237,6 +246,7 @@ func TestPortForwardingSignsThenBinds(t *testing.T) {
 }
 
 func TestFailedRequestsDontRevealTheToken(t *testing.T) {
+	t.Parallel()
 	api := API{CA: x509.NewCertPool(), KeyPort: 1, PFPort: 1}
 	dead := Server{IP: "127.0.0.1", CN: "example.com"} // nothing listens on port 1
 	_, pub, _ := tunnel.GenerateKey()
@@ -250,6 +260,7 @@ func TestFailedRequestsDontRevealTheToken(t *testing.T) {
 }
 
 func TestSpreadGivesEachTunnelItsOwnNearbyRegion(t *testing.T) {
+	t.Parallel()
 	regions := []Region{{ID: "us", PortForward: false}, {ID: "de", PortForward: true}, {ID: "nl", PortForward: true}, {ID: "far", PortForward: true}}
 	lat := map[string]time.Duration{"us": 5 * time.Millisecond, "de": 20 * time.Millisecond, "nl": 30 * time.Millisecond}
 	for _, c := range []struct {

@@ -5,6 +5,7 @@ import (
 )
 
 func TestPlacementMustBeReachable(t *testing.T) {
+	t.Parallel()
 	work := []rect{{0, 0, 1920, 1040}}
 	for _, c := range []struct {
 		p    placement
@@ -23,6 +24,7 @@ func TestPlacementMustBeReachable(t *testing.T) {
 }
 
 func TestPlacementIsKeptInTheDataFolder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if _, ok := loadPlacement(dir); ok {
 		t.Fatal("found a placement in an empty folder")

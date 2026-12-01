@@ -7,6 +7,7 @@ import (
 )
 
 func TestSettingsHintsWhenWindowsWouldDropWiFiForAnotherLine(t *testing.T) {
+	t.Parallel()
 	wifi := []string{"wlan"}
 	cable := netif.Interface{ID: "eth"}
 	air := netif.Interface{ID: "wlan"}

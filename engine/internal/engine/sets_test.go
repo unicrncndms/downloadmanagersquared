@@ -32,6 +32,7 @@ func addParts(t *testing.T, e *Engine, names ...string) map[string]string {
 // The parts of a split archive start in the archive's order, however they
 // were added: part 1 is what extraction starts from.
 func TestPartsOfASetQueueInPartOrder(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +54,7 @@ func TestPartsOfASetQueueInPartOrder(t *testing.T) {
 // Download as folder is one switch and one folder for the whole set: set on
 // any part, every part takes it, and they stay one Set.
 func TestSetFolderOnOnePartAppliesToItsWholeSet(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +96,7 @@ func TestSetFolderOnOnePartAppliesToItsWholeSet(t *testing.T) {
 // back, after the end of the last part where that holds the list of files
 // (a 7z, a ZIP; a RAR's volumes need nothing from their end).
 func TestASetFetchesItsPartsInTheOrderThatKeepsTheLeastOnDisk(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		src, names []string
 		want       []int // the parts, in the order first asked for; its last alone where the first two may go either way
@@ -200,6 +203,7 @@ func serveNamed(t *testing.T, src, names []string) *httptest.Server {
 // parts stay one set, the file is extracted with the rest, and after a
 // restart the set is still finished, not extracting.
 func TestASetSwitchedToAFolderLateStaysOneSetAndStaysFinished(t *testing.T) {
+	// not parallel: beside the other tests under full load it twice never finished (.scratch/test-speed/issues/01)
 	names := []string{"big.part1.rar", "big.part2.rar", "big.part3.rar"}
 	srv := serveNamed(t, []string{"volume.part1.rar", "volume.part2.rar", "volume.part3.rar"}, names)
 	dir := t.TempDir()
@@ -294,6 +298,7 @@ func TestASetSwitchedToAFolderLateStaysOneSetAndStaysFinished(t *testing.T) {
 // save folder as a file: it takes the set's switch and folder, and the set
 // extracts.
 func TestAPartAddedAfterTheSwitchJoinsItsSet(t *testing.T) {
+	t.Parallel()
 	names := []string{"big.part1.rar", "big.part2.rar", "big.part3.rar"}
 	srv := serveNamed(t, []string{"volume.part1.rar", "volume.part2.rar", "volume.part3.rar"}, names)
 	e := loopbackEngine(t)
@@ -334,6 +339,7 @@ func TestAPartAddedAfterTheSwitchJoinsItsSet(t *testing.T) {
 // Parts of a set removed with their files while the set still waits for a
 // part: their .part files go, also the fetched ones the set has open.
 func TestRemovingASetsPartsWithFilesLeavesNoPart(t *testing.T) {
+	t.Parallel()
 	names := []string{"big.part1.rar", "big.part2.rar"}
 	srv := serveNamed(t, []string{"volume.part1.rar", "volume.part2.rar"}, names)
 	e := loopbackEngine(t)
@@ -387,6 +393,7 @@ func TestRemovingASetsPartsWithFilesLeavesNoPart(t *testing.T) {
 // where to extract once: part 1 asks (fetched or not), the others say they
 // take its answer, and once it is given every part extracts there.
 func TestASplitArchiveAsksOnceForItsFolder(t *testing.T) {
+	t.Parallel()
 	names := []string{"big.7z.001", "big.7z.002", "big.7z.003"}
 	srv := serveNamed(t, []string{"split-nonsolid.7z.001", "split-nonsolid.7z.002", "split-nonsolid.7z.003"}, names)
 	defer srv.Close()

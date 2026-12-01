@@ -63,6 +63,7 @@ func (f *fake) next(t *testing.T) wire {
 }
 
 func TestRepliesReachTheirCallsWhateverTheOrder(t *testing.T) {
+	t.Parallel()
 	b, f := newFake(t, nil)
 	type res struct {
 		got string
@@ -96,6 +97,7 @@ func TestRepliesReachTheirCallsWhateverTheOrder(t *testing.T) {
 }
 
 func TestAProtocolErrorIsTheCallsError(t *testing.T) {
+	t.Parallel()
 	b, f := newFake(t, nil)
 	go func() {
 		c := <-f.calls
@@ -108,6 +110,7 @@ func TestAProtocolErrorIsTheCallsError(t *testing.T) {
 }
 
 func TestEventsArriveInOrderAndMayCall(t *testing.T) {
+	t.Parallel()
 	var got []string
 	done := make(chan struct{})
 	var b *Browser
@@ -147,6 +150,7 @@ func TestEventsArriveInOrderAndMayCall(t *testing.T) {
 }
 
 func TestADeadBrowserFailsEveryPendingCallAndLaterOnes(t *testing.T) {
+	t.Parallel()
 	b, f := newFake(t, nil)
 	errs := make(chan error, 2)
 	for range 2 {
@@ -173,6 +177,7 @@ func TestADeadBrowserFailsEveryPendingCallAndLaterOnes(t *testing.T) {
 }
 
 func TestACallGivesUpWithItsContext(t *testing.T) {
+	t.Parallel()
 	b, f := newFake(t, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -183,6 +188,7 @@ func TestACallGivesUpWithItsContext(t *testing.T) {
 }
 
 func TestExePrefersChromeThenEdge(t *testing.T) {
+	t.Parallel()
 	ff := winutil.Browser{Name: "Firefox", Exe: `C:\ff\firefox.exe`}
 	edge := winutil.Browser{Name: "Edge", Exe: `C:\e\msedge.exe`, Chromium: true}
 	chrome := winutil.Browser{Name: "Chrome", Exe: `C:\c\chrome.exe`, Chromium: true}
@@ -204,6 +210,7 @@ func TestExePrefersChromeThenEdge(t *testing.T) {
 
 // The browser's own background traffic is switched off: it would leave outside every line.
 func TestFlagsSwitchOffTheBrowsersOwnNetworking(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-breakpad",
 		"--disable-sync", "--disable-default-apps", "--disable-client-side-phishing-detection", "--metrics-recording-only", "--no-pings"} {
 		found := false

@@ -15,6 +15,7 @@ import (
 // A server that answers with 100 MB of header lines is cut off by the client's header limit:
 // the download ends with an error and the process does not hold the headers.
 func TestAServerSendingHugeHeadersEndsTheDownloadAsFailed(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +68,7 @@ func linkError(t *testing.T, st State, want string) {
 
 // An endless redirect chain is stopped by the client's limit of 10.
 func TestAnEndlessRedirectChainStops(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)

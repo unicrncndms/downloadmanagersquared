@@ -20,6 +20,7 @@ import (
 var rars = []string{"solid.rar", "nonsolid.rar", "rar4.rar"}
 
 func TestARarIsOneEntryReadFromItsFront(t *testing.T) {
+	t.Parallel()
 	for _, name := range rars {
 		b := testdata7z(t, name)
 		size := int64(len(b))
@@ -37,6 +38,7 @@ func TestARarIsOneEntryReadFromItsFront(t *testing.T) {
 }
 
 func TestRarsDMSCantExtractAreTurnedDown(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]error{
 		"password.rar": errPassword, "password-header.rar": errPassword, "volume.part1.rar": errSplit,
 		"rar4-header.rar": errPassword, "rar4-volume.part1.rar": errSplit,
@@ -85,6 +87,7 @@ func rarDownload(t *testing.T, name string) (*download, *Archive) {
 }
 
 func TestASmallRarIsExtractedOnceItIsAllThere(t *testing.T) {
+	t.Parallel()
 	for _, name := range rars {
 		d, a := rarDownload(t, name)
 		out := t.TempDir()
@@ -191,6 +194,7 @@ func TestARarStopsAndRemovesItsFilesWhenTheDriveFills(t *testing.T) {
 }
 
 func TestAWrongByteFailsTheRar(t *testing.T) {
+	t.Parallel()
 	d, a := rarDownload(t, "nonsolid.rar")
 	clean := slices.Clone(d.data)
 	d.data[len(d.data)/2] ^= 0x55

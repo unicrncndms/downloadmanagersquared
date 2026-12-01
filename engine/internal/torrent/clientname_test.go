@@ -15,6 +15,7 @@ import (
 // traffic itself: TestMagnetDownloadsThroughTheGivenInterfacesOnly), and peers
 // connect in on the line's own listener (TestPeerConnectsInThroughTheInterfacesListener).
 func TestPeersAndTrackersAreToldTheStatedClientNameOnly(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("session.go")
 	if err != nil {
 		t.Fatal(err)

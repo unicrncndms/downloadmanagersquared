@@ -123,6 +123,7 @@ func importedTunnel(t *testing.T, o Options) (*rig, *vpntest.Server) {
 }
 
 func TestATunnelCarriesTrafficToWhatOnlyItReaches(t *testing.T) {
+	t.Parallel()
 	r, srv := importedTunnel(t, Options{})
 	r.waitUp(t)
 	up, _ := r.Up("lo")
@@ -143,6 +144,7 @@ func TestATunnelCarriesTrafficToWhatOnlyItReaches(t *testing.T) {
 }
 
 func TestTunnelGetsItsOwnProxyForResolving(t *testing.T) {
+	t.Parallel()
 	r, srv := importedTunnel(t, Options{})
 	r.waitUp(t)
 	port := r.status(t, "lo", time.Now()).SocksPort
@@ -163,6 +165,7 @@ func TestTunnelGetsItsOwnProxyForResolving(t *testing.T) {
 }
 
 func TestATunnelStopsWithItsInterfaceAndStartsAgainWithIt(t *testing.T) {
+	t.Parallel()
 	r, _ := importedTunnel(t, Options{})
 	r.waitUp(t)
 	first, _ := r.Up("lo")
@@ -187,6 +190,7 @@ func TestATunnelStopsWithItsInterfaceAndStartsAgainWithIt(t *testing.T) {
 }
 
 func TestRemovingATunnelDeletesItsConfig(t *testing.T) {
+	t.Parallel()
 	r, _ := importedTunnel(t, Options{})
 	r.waitUp(t)
 	if err := r.Remove("lo"); err != nil {
@@ -204,6 +208,7 @@ func TestRemovingATunnelDeletesItsConfig(t *testing.T) {
 }
 
 func TestAConfIsRefusedOnASecondConnection(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	r.ifaces = append(r.ifaces, Iface{ID: "wifi", Name: "Wi-Fi"})
 	r.tick(time.Now())
@@ -229,6 +234,7 @@ func TestAConfIsRefusedOnASecondConnection(t *testing.T) {
 }
 
 func TestAConfWithoutDNSIsRefusedSayingWhy(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	priv, _, _ := tunnel.GenerateKey()
 	_, peer, _ := tunnel.GenerateKey()
@@ -243,6 +249,7 @@ func TestAConfWithoutDNSIsRefusedSayingWhy(t *testing.T) {
 }
 
 func TestASavedConfWithoutDNSKeepsItsTunnelDownSayingWhy(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	conf := filepath.Join(r.dir, "tunnels", hex.EncodeToString([]byte("lo"))+".conf")
 	priv, _, _ := tunnel.GenerateKey()
@@ -269,6 +276,7 @@ func TestASavedConfWithoutDNSKeepsItsTunnelDownSayingWhy(t *testing.T) {
 }
 
 func TestAnUnreadableSavedConfIsSetAside(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	conf := filepath.Join(r.dir, "tunnels", hex.EncodeToString([]byte("wifi"))+".conf")
 	os.MkdirAll(filepath.Dir(conf), 0o755)
@@ -286,6 +294,7 @@ func TestAnUnreadableSavedConfIsSetAside(t *testing.T) {
 }
 
 func TestAnImportedConfIsSavedSealedAndAPlainOneIsSealedOnLoad(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	priv, pub, _ := tunnel.GenerateKey()
 	srv := vpntest.NewServer(t, pub)
@@ -322,6 +331,7 @@ func TestAnImportedConfIsSavedSealedAndAPlainOneIsSealedOnLoad(t *testing.T) {
 }
 
 func TestAConfTheServerNoLongerKnowsSaysItMayHaveExpired(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	clientPriv, _, _ := tunnel.GenerateKey()
 	_, otherPub, _ := tunnel.GenerateKey()

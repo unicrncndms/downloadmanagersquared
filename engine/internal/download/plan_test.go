@@ -10,6 +10,7 @@ import (
 func owned(s *segment, speed float64) { s.owner = &worker{speed: speed} }
 
 func TestPlanHandsOutFreeChunksLowestFirst(t *testing.T) {
+	t.Parallel()
 	p := newPlan(100, true, []Range{{60, 100}, {0, 30}})
 	if s := p.claim(0); s.written != 0 || s.end != 30 {
 		t.Fatalf("got chunk %d-%d, want 0-30", s.written, s.end)
@@ -17,6 +18,7 @@ func TestPlanHandsOutFreeChunksLowestFirst(t *testing.T) {
 }
 
 func TestPlanSplitsSoBothHalvesFinishTogether(t *testing.T) {
+	t.Parallel()
 	size := int64(100 * minSplit)
 	p := newPlan(size, true, []Range{{0, size}})
 	slow := p.claim(0)
@@ -36,6 +38,7 @@ func TestPlanSplitsSoBothHalvesFinishTogether(t *testing.T) {
 }
 
 func TestPlanDoesNotSplitSmallOrQuickChunks(t *testing.T) {
+	t.Parallel()
 	p := newPlan(2*minTake-1, true, []Range{{0, 2*minTake - 1}})
 	owned(p.claim(0), 1)
 	if p.claim(0) != nil {
@@ -50,6 +53,7 @@ func TestPlanDoesNotSplitSmallOrQuickChunks(t *testing.T) {
 }
 
 func TestPlanRangesAfterProgress(t *testing.T) {
+	t.Parallel()
 	size := int64(100 * minSplit)
 	p := newPlan(size, true, []Range{{0, size}})
 	a := p.claim(0)
@@ -68,6 +72,7 @@ func TestPlanRangesAfterProgress(t *testing.T) {
 }
 
 func TestPlanWithoutRangesIsOneChunkThatStartsOver(t *testing.T) {
+	t.Parallel()
 	p := newPlan(50, false, nil)
 	s := p.claim(0)
 	owned(s, 1)
@@ -85,6 +90,7 @@ func TestPlanWithoutRangesIsOneChunkThatStartsOver(t *testing.T) {
 }
 
 func TestPlanUnknownSizeEndsWithTheResponse(t *testing.T) {
+	t.Parallel()
 	p := newPlan(-1, false, nil)
 	s := p.claim(0)
 	s.written = 1234
@@ -102,6 +108,7 @@ func TestPlanUnknownSizeEndsWithTheResponse(t *testing.T) {
 // A cut puts a chunk boundary at a byte, so the bytes from there can be
 // claimed on their own; an owned chunk ends there and keeps the rest free.
 func TestPlanCutMakesABoundaryAtAByte(t *testing.T) {
+	t.Parallel()
 	p := newPlan(100, true, []Range{{0, 100}})
 	p.cut(90)
 	if got := p.ranges(); !reflect.DeepEqual(got, []Range{{0, 90}, {90, 100}}) {
@@ -130,6 +137,7 @@ func TestPlanCutMakesABoundaryAtAByte(t *testing.T) {
 
 // With a byte preferred, the free chunk from there is claimed first.
 func TestPlanClaimsThePreferredBytesFirst(t *testing.T) {
+	t.Parallel()
 	p := newPlan(100, true, []Range{{0, 100}})
 	p.cut(90)
 	p.prefer = 90
@@ -145,6 +153,7 @@ func TestPlanClaimsThePreferredBytesFirst(t *testing.T) {
 
 // Bytes given back are missing again and claimed like any others.
 func TestPlanAddGivesBytesBack(t *testing.T) {
+	t.Parallel()
 	p := newPlan(100, true, nil)
 	if p.remaining() != 0 {
 		t.Fatal("not empty")
@@ -164,6 +173,7 @@ func TestPlanAddGivesBytesBack(t *testing.T) {
 // fetched to its end and its connection kept. A slow or unknown connection
 // still gets orderedStride, so a big file makes few requests.
 func TestOrderedPlanKeepsConnectionsNearTheFront(t *testing.T) {
+	t.Parallel()
 	size := int64(1000 * orderedStride)
 	p := newPlan(size, true, []Range{{0, size}})
 	p.ordered = true
@@ -185,6 +195,7 @@ func TestOrderedPlanKeepsConnectionsNearTheFront(t *testing.T) {
 
 // The cut lands on an Entry boundary when one is within minSplit of it.
 func TestOrderedPlanCutsOnANearbyEntryBoundary(t *testing.T) {
+	t.Parallel()
 	size := int64(1000 * orderedStride)
 	p := newPlan(size, true, []Range{{0, size}})
 	p.ordered = true
@@ -196,6 +207,7 @@ func TestOrderedPlanCutsOnANearbyEntryBoundary(t *testing.T) {
 }
 
 func TestAFileIsDrawnAsSquares(t *testing.T) {
+	t.Parallel()
 	size := int64(mapCells * 100)
 	w := &worker{iface: "eth"}
 	p := newPlan(size, true, []Range{{250, 1000}, {4800, size}})
@@ -217,6 +229,7 @@ func TestAFileIsDrawnAsSquares(t *testing.T) {
 }
 
 func TestTheSquaresOnDiskShowWhichConnectionWroteThem(t *testing.T) {
+	t.Parallel()
 	size := int64(mapCells * 100)
 	eth, wifi := &worker{iface: "eth"}, &worker{iface: "wifi"}
 	p := newPlan(size, true, []Range{{0, size}})
@@ -241,6 +254,7 @@ func TestTheSquaresOnDiskShowWhichConnectionWroteThem(t *testing.T) {
 }
 
 func TestMapFillSaysHowFarEachSquareBeingWrittenIs(t *testing.T) {
+	t.Parallel()
 	size := int64(mapCells * 1000)
 	f := mapFill(size, []fetch{{0, "a"}, {1000 + 500, "b"}, {size - 1, "c"}})
 	if len(f) != mapCells || f[0] != '0' || f[1] != '5' || f[mapCells-1] != '9' || f[2] != '0' {
@@ -253,6 +267,7 @@ func TestMapFillSaysHowFarEachSquareBeingWrittenIs(t *testing.T) {
 
 // A square with some of its bytes on disk says so, with who wrote them.
 func TestPartMapShowsPartlyWrittenSquares(t *testing.T) {
+	t.Parallel()
 	const size = 9600
 	// Squares are 100 bytes: 0 whole, 1 three quarters, 2 a tenth, 3 untouched (missing from 300).
 	missing := []Range{{125, size}}
@@ -284,6 +299,7 @@ func TestPartMapShowsPartlyWrittenSquares(t *testing.T) {
 // front there is nine tenths through the square (mapFill) while only four
 // tenths of it are on disk (partMap), which is what the pages must show.
 func TestPartMapOfASquareAChunkBeginsIn(t *testing.T) {
+	t.Parallel()
 	const size = 9600 // squares of 100 bytes; square 12 is [1200, 1300)
 	// Chunk A ends at 1250, its front far behind at 100; chunk B begins there and has written up to 1290.
 	missing := []Range{{100, 1250}, {1290, size}}

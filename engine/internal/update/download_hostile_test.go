@@ -115,6 +115,7 @@ func TestDownloadCapsTheExeAndTheZip(t *testing.T) {
 // The address is checked against the allowed prefix, which holds the host and
 // the slash after it: a host that only starts with github.com is not it.
 func TestDownloadRefusesAddressesNotOnGitHub(t *testing.T) {
+	t.Parallel()
 	for _, u := range []string{
 		"https://github.com.evil.example/o/r/z", "https://github.com@evil.example/z", "http://github.com/o/r/z",
 		"https://GITHUB.com/z", "https://evil.example/https://github.com/z", "//github.com/z", "https://github.com:444@evil.example/z", "",
@@ -143,6 +144,7 @@ func TestDownloadFromARedirectIsStillChecked(t *testing.T) {
 // A saved update.json naming an older release, or one that is not a release,
 // shows no update.
 func TestAnOlderSavedReleaseIsNoUpdate(t *testing.T) {
+	t.Parallel()
 	for _, s := range []State{
 		{Latest: "0.1.0", URL: "https://github.com/o/r/releases/tag/v0.1.0"},
 		{Latest: "1.1.0", URL: "https://github.com/o/r/releases/tag/v1.1.0"}, // the same

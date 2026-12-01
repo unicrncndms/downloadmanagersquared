@@ -32,6 +32,7 @@ func request(t *testing.T, s *Server, greet, req []byte) []byte {
 }
 
 func TestBindAndUDPAssociateAreRefusedAndSOCKS4IsClosed(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{}
 	s := listen(t, p)
 	for cmd, name := range map[byte]string{2: "BIND", 3: "UDP ASSOCIATE"} {
@@ -49,6 +50,7 @@ func TestBindAndUDPAssociateAreRefusedAndSOCKS4IsClosed(t *testing.T) {
 }
 
 func TestAddressTypeZeroAndA255ByteHostAreNotDialled(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{}
 	s := listen(t, p)
 	rep := request(t, s, []byte{5, 1, 0}, []byte{5, 1, 0, 0, 93, 184, 215, 14, 1, 187})
@@ -73,6 +75,7 @@ func TestAddressTypeZeroAndA255ByteHostAreNotDialled(t *testing.T) {
 // (as inet_aton does) still gets nothing: the address is checked after the
 // lookup.
 func TestOddSpellingsOfLoopbackAreRefusedAfterTheLookup(t *testing.T) {
+	t.Parallel()
 	lo := []net.IP{net.IPv4(127, 0, 0, 1)}
 	p := &fakePath{names: map[string][]net.IP{"0x7f.1": lo, "2130706433": lo, "127.1": lo, "0177.0.0.1": lo}}
 	s := listen(t, p)
@@ -89,6 +92,7 @@ func TestOddSpellingsOfLoopbackAreRefusedAfterTheLookup(t *testing.T) {
 // One public and one private address for a name (DNS rebinding): only the
 // public one is ever dialled.
 func TestAMixedAnswerDialsOnlyThePublicAddress(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{names: map[string][]net.IP{"rebind.example": {net.IPv4(192, 168, 1, 10), net.IPv4(93, 184, 215, 14), net.IPv4(127, 0, 0, 1)}}}
 	s := listen(t, p)
 	if code := connect(t, s, "rebind.example"); code != repSucceeded {

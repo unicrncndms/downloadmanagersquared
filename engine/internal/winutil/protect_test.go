@@ -6,6 +6,7 @@ import (
 )
 
 func TestProtectedDataComesBackOnlyUnprotected(t *testing.T) {
+	t.Parallel()
 	secret := []byte(`{"user":"p0123456","pass":"hunter2"}`)
 	sealed, err := Protect(secret)
 	if err != nil {

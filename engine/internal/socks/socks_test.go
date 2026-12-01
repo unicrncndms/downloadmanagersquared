@@ -103,6 +103,7 @@ func connectATYP(t *testing.T, s *Server, host string) (code int, atyp byte) {
 }
 
 func TestAClientOfTheSameUserGetsThrough(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{}
 	s := listen(t, p)
 	if code := connect(t, s, "93.184.215.14"); code != repSucceeded {
@@ -133,6 +134,7 @@ func TestClientsOfOtherUsersAreClosed(t *testing.T) {
 }
 
 func TestOnlyPublicTargetsAreDialled(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{names: map[string][]net.IP{
 		"router.home":   {net.IPv4(192, 168, 1, 1)},
 		"mixed.example": {net.IPv4(10, 1, 2, 3), net.IPv4(93, 184, 215, 14)},
@@ -158,6 +160,7 @@ func TestOnlyPublicTargetsAreDialled(t *testing.T) {
 }
 
 func TestTheOwnProcessOwnsItsLoopbackConnection(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +197,7 @@ func TestAnOwnerWhoseUserCantBeReadIsRefused(t *testing.T) {
 }
 
 func TestNoLocalOrSpecialTargetIsDialled(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{names: map[string][]net.IP{
 		"localhost":      {net.IPv4(127, 0, 0, 1), net.IPv6loopback},
 		"mapped.example": {net.ParseIP("::ffff:127.0.0.1"), net.ParseIP("::ffff:192.168.0.1")},
@@ -214,6 +218,7 @@ func TestNoLocalOrSpecialTargetIsDialled(t *testing.T) {
 }
 
 func TestAnIPv6TargetIsRefusedUndialled(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{}
 	s := listen(t, p)
 	c, err := net.Dial("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(s.Port())))
@@ -242,6 +247,7 @@ func TestAnIPv6TargetIsRefusedUndialled(t *testing.T) {
 }
 
 func TestGarbageFromAClientClosesOnlyItsConnection(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{}
 	s := listen(t, p)
 	for _, junk := range [][]byte{
@@ -273,6 +279,7 @@ func TestGarbageFromAClientClosesOnlyItsConnection(t *testing.T) {
 // Through a path with IPv6, a public IPv6 target is dialled, given as an
 // address or found by name (AAAA), and the reply says IPv6.
 func TestAPublicIPv6TargetGoesThroughAPathWithIPv6(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{ipv6: true, names: map[string][]net.IP{
 		"v6only.example": {net.ParseIP("2606:2800:220:1::1")},
 		"dual.example":   {net.IPv4(93, 184, 215, 14), net.ParseIP("2606:2800:220:1::2")},
@@ -295,6 +302,7 @@ func TestAPublicIPv6TargetGoesThroughAPathWithIPv6(t *testing.T) {
 // No private IPv6 target, and no mapped or NAT64 address hiding a private
 // IPv4 one, is dialled; a NAT64 address of a public IPv4 one is.
 func TestPrivateIPv6TargetsAreRefused(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{ipv6: true, names: map[string][]net.IP{"lan.example": {net.ParseIP("fd00::1"), net.ParseIP("fe80::1")}}}
 	s := listen(t, p)
 	for _, target := range []string{
@@ -323,6 +331,7 @@ func TestPrivateIPv6TargetsAreRefused(t *testing.T) {
 // The 6to4 and Teredo prefixes carry an IPv4 address too: a private one is
 // refused, a public one is dialled.
 func TestSixToFourAndTeredoTargetsCheckTheirIPv4(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{ipv6: true}
 	s := listen(t, p)
 	for _, target := range []string{"2002:7f00:1::", "2001::80ff:fffe", "::7f00:1", "fec0::1"} {
@@ -342,6 +351,7 @@ func TestSixToFourAndTeredoTargetsCheckTheirIPv4(t *testing.T) {
 
 // Close ends a relay that is carrying traffic, not only the listener.
 func TestCloseEndsTheRelaysUnderWay(t *testing.T) {
+	t.Parallel()
 	p := &fakePath{}
 	s := listen(t, p)
 	c, err := net.Dial("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(s.Port())))
@@ -369,6 +379,7 @@ func TestCloseEndsTheRelaysUnderWay(t *testing.T) {
 }
 
 func TestViaTakesItsRouteAtEachUse(t *testing.T) {
+	t.Parallel()
 	up := false
 	var dialed []string
 	p := Via(func() (Route, error) {

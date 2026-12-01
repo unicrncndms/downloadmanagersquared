@@ -85,6 +85,7 @@ func driver(t *testing.T, events Events) (*Driver, *fakeBrowser) {
 }
 
 func TestAContextPerInterfaceThroughItsSocksPortAndANewOneWhenThePortChanges(t *testing.T) {
+	t.Parallel()
 	d, f := driver(t, Events{})
 	a, _ := d.Context("eth", 4001)
 	if again, _ := d.Context("eth", 4001); again != a {
@@ -107,6 +108,7 @@ func TestAContextPerInterfaceThroughItsSocksPortAndANewOneWhenThePortChanges(t *
 }
 
 func TestAContextWhoseDownloadsCannotBeDeniedIsNotUsed(t *testing.T) {
+	t.Parallel()
 	d, f := driver(t, Events{})
 	inner := f.reply
 	f.reply = func(m string, p map[string]any) (string, error) {
@@ -124,6 +126,7 @@ func TestAContextWhoseDownloadsCannotBeDeniedIsNotUsed(t *testing.T) {
 }
 
 func TestOurPagesAreWatchedOthersRunUnwatched(t *testing.T) {
+	t.Parallel()
 	d, f := driver(t, Events{})
 	ctx, _ := d.Context("eth", 4001)
 	d.event(ev("Target.attachedToTarget", "", map[string]any{"sessionId": "s1", "targetInfo": map[string]any{"targetId": "p1", "type": "page", "browserContextId": ctx}}))
@@ -141,6 +144,7 @@ func TestOurPagesAreWatchedOthersRunUnwatched(t *testing.T) {
 }
 
 func TestTheCatchDropsTheDownloadAndNamesItsPageEvenFromAnIframe(t *testing.T) {
+	t.Parallel()
 	var caught []string
 	var c Catch
 	d, f := driver(t, Events{Caught: func(target string, got Catch) { caught = append(caught, target); c = got }})
@@ -173,6 +177,7 @@ func TestTheCatchDropsTheDownloadAndNamesItsPageEvenFromAnIframe(t *testing.T) {
 }
 
 func TestMediaAndFontsAreNotFetchedUnlessACaptchaShows(t *testing.T) {
+	t.Parallel()
 	d, f := driver(t, Events{})
 	ctx, _ := d.Context("eth", 4001)
 	d.event(ev("Target.attachedToTarget", "", map[string]any{"sessionId": "s1", "targetInfo": map[string]any{"targetId": "p1", "type": "page", "browserContextId": ctx}}))
@@ -204,6 +209,7 @@ func TestMediaAndFontsAreNotFetchedUnlessACaptchaShows(t *testing.T) {
 }
 
 func TestPageEventsOfOurContextsOnly(t *testing.T) {
+	t.Parallel()
 	var log []string
 	d, _ := driver(t, Events{
 		Opened:  func(t, o, u string) { log = append(log, "open "+t+" by "+o+" "+u) },

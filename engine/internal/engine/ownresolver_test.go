@@ -136,6 +136,7 @@ func TestChromiumDownloadsResolveInTheEnginesBrowser(t *testing.T) {
 }
 
 func TestPageCookiesOnlyForTheDownloadsSite(t *testing.T) {
+	t.Parallel()
 	if c := pageCookies("a=1", "https://cdn.other.test/f", "https://site.test/p"); c != nil {
 		t.Fatalf("another site's cookies copied: %+v", c)
 	}

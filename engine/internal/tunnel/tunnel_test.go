@@ -100,6 +100,7 @@ func mustKey(t *testing.T) (priv, pub string) {
 }
 
 func TestHTTPGoesThroughTheTunnel(t *testing.T) {
+	t.Parallel()
 	server, client, sent := pair(t)
 	ln, err := server.Listen(80)
 	if err != nil {
@@ -149,6 +150,7 @@ func TestATunnelIsIdleOnlyOnceItsHandshakeIsOld(t *testing.T) {
 }
 
 func TestUDPGoesThroughTheTunnel(t *testing.T) {
+	t.Parallel()
 	server, client, _ := pair(t)
 	srv, err := server.ListenPacket(6881)
 	if err != nil {
@@ -189,6 +191,7 @@ var udpDeadline = time.Now().Add(15 * time.Second)
 func ctxDone(t *testing.T) bool { return time.Now().After(udpDeadline) }
 
 func TestTunnelWithoutAServerIsDown(t *testing.T) {
+	t.Parallel()
 	key, _ := mustKey(t)
 	_, pub := mustKey(t)
 	pc, _ := net.ListenPacket("udp4", "127.0.0.1:0") // nothing answers here
@@ -215,6 +218,7 @@ func TestTunnelWithoutAServerIsDown(t *testing.T) {
 }
 
 func TestBadConfIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, conf := range []string{
 		"",
 		"[Interface]\nPrivateKey = nope\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = x\nEndpoint = 1.2.3.4:51820\n",
@@ -227,6 +231,7 @@ func TestBadConfIsRefused(t *testing.T) {
 }
 
 func TestABareAddressInAllowedIPsIsOneHost(t *testing.T) {
+	t.Parallel()
 	key, _, _ := GenerateKey()
 	_, pub, _ := GenerateKey()
 	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nDNS = 10.8.0.1\n[Peer]\nPublicKey = %s\nAllowedIPs = 10.2.0.1, 0.0.0.0/0\nEndpoint = 1.2.3.4:51820\n", key, pub)
@@ -240,6 +245,7 @@ func TestABareAddressInAllowedIPsIsOneHost(t *testing.T) {
 }
 
 func TestAnMTUOutsideItsRangeIsRefused(t *testing.T) {
+	t.Parallel()
 	key, _, _ := GenerateKey()
 	_, pub, _ := GenerateKey()
 	for _, mtu := range []string{"0", "-5", "70000"} {
@@ -251,6 +257,7 @@ func TestAnMTUOutsideItsRangeIsRefused(t *testing.T) {
 }
 
 func TestAConfLineWithoutEqualsDoesNotEchoItsKey(t *testing.T) {
+	t.Parallel()
 	key, _, _ := GenerateKey()
 	key = strings.TrimRight(key, "=") // the padding is an "=", which would split the line
 	_, err := ParseConf("[Interface]\nPrivateKey " + key + "\n")
@@ -263,6 +270,7 @@ func TestAConfLineWithoutEqualsDoesNotEchoItsKey(t *testing.T) {
 }
 
 func TestAmneziaWGConfIsRefusedSayingWhy(t *testing.T) {
+	t.Parallel()
 	key, _, _ := GenerateKey()
 	_, pub, _ := GenerateKey()
 	conf := fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nJc = 4\nJmin = 40\nJmax = 70\nS1 = 0\nS2 = 0\nH1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 1.2.3.4:51820\n", key, pub)
@@ -273,6 +281,7 @@ func TestAmneziaWGConfIsRefusedSayingWhy(t *testing.T) {
 }
 
 func TestConfWithoutIPv4DNSIsRefusedSayingWhy(t *testing.T) {
+	t.Parallel()
 	key, _, _ := GenerateKey()
 	_, pub, _ := GenerateKey()
 	for name, dns := range map[string]string{
@@ -293,6 +302,7 @@ func TestConfWithoutIPv4DNSIsRefusedSayingWhy(t *testing.T) {
 }
 
 func TestTunnelWithoutDNSDoesntStart(t *testing.T) {
+	t.Parallel()
 	key, _, _ := GenerateKey()
 	_, pub, _ := GenerateKey()
 	cfg, _ := ParseConf(fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nDNS = 10.8.0.1\n[Peer]\nPublicKey = %s\nEndpoint = 127.0.0.1:9\n", key, pub))

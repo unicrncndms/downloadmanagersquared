@@ -6,6 +6,7 @@ import (
 )
 
 func TestModeDecidesThePaths(t *testing.T) {
+	t.Parallel()
 	wifi := Iface{ID: "wifi", Present: true, Enabled: true, Default: true}
 	eth := Iface{ID: "eth", Present: true, Enabled: true}
 	tests := []struct {
@@ -51,6 +52,7 @@ func TestModeDecidesThePaths(t *testing.T) {
 }
 
 func TestOldStateWithoutAModeReadsAsOff(t *testing.T) {
+	t.Parallel()
 	if m := ParseMode("", Off); m != Off {
 		t.Fatalf("got %q", m)
 	}

@@ -32,6 +32,7 @@ func (g *gate) Call(_ *Conn, method string, _ json.RawMessage) (any, error) {
 }
 
 func TestAClientRunsAtMostMaxInflightCallsAndPingStillAnswers(t *testing.T) {
+	t.Parallel()
 	g := &gate{release: make(chan struct{})}
 	busy, busyServer := net.Pipe()
 	go ServeConn(busyServer, g)
@@ -72,6 +73,7 @@ func TestAClientRunsAtMostMaxInflightCallsAndPingStillAnswers(t *testing.T) {
 }
 
 func TestMoreThanMaxQueuedLinesDropTheClient(t *testing.T) {
+	t.Parallel()
 	client, server := net.Pipe() // nobody reads client
 	t.Cleanup(func() { client.Close() })
 	c := NewConn(server)
@@ -122,6 +124,7 @@ func TestAClientThatNeverReadsIsClosedAfterTheWriteDeadlineAndOthersCarryOn(t *t
 // 1000 clients at once: the engine stays responsive. There is no cap on clients
 // (decision: each is one reader goroutine and one writer, and only the user can connect).
 func TestAThousandClientsLeaveTheEngineResponsive(t *testing.T) {
+	t.Parallel()
 	var wg sync.WaitGroup
 	conns := make([]net.Conn, 1000)
 	for i := range conns {

@@ -27,6 +27,7 @@ import (
 //
 //	$env:DMS_LIVE_NET = "1"; go test ./internal/netif -run TestListAndBind -v
 func TestListAndBind(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("DMS_LIVE_NET") != "1" {
 		t.Skip("set DMS_LIVE_NET=1 to test this machine's real connections")
 	}
@@ -111,6 +112,7 @@ func publicIP(t *testing.T, b *Binding, i Interface) (string, error) {
 // ties a link to an IP sees the right one. Loopback answers on all of
 // 127.0.0.0/8, which gives two addresses to tell apart without a second adapter.
 func TestBindingSendsFromItsOwnAddress(t *testing.T) {
+	t.Parallel()
 	var from atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -159,6 +161,7 @@ func loopback(t *testing.T) Interface {
 }
 
 func TestBindingHoldsHTTPToItsShapersLimit(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write(make([]byte, 300<<10))
 	}))
@@ -180,6 +183,7 @@ func TestBindingHoldsHTTPToItsShapersLimit(t *testing.T) {
 }
 
 func TestBindingHoldsPacketsToItsShapersLimit(t *testing.T) {
+	t.Parallel()
 	s := rate.NewShaper()
 	s.SetLimits(100<<10, 0)
 	pc, err := NewBinding(loopback(t), s).ListenPacket(0)

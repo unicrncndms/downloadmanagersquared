@@ -39,6 +39,7 @@ func extract7zHere(t *testing.T, b []byte, parent string) (*Archive, Result, err
 }
 
 func TestAHandWrittenSevenZipIsReadAndExtracted(t *testing.T) {
+	t.Parallel()
 	b := sevenZipBytes(szOf("a.txt", "hello"), szOf("d/b.txt", "world"), szFile{name: "d", empty: true, dir: true})
 	parent := t.TempDir()
 	a, res, err := extract7zHere(t, b, parent)
@@ -56,6 +57,7 @@ func TestAHandWrittenSevenZipIsReadAndExtracted(t *testing.T) {
 // A name that would land outside the folder is refused at Read; any other is
 // kept inside it. Nothing is written beside the folder.
 func TestHostileSevenZipNamesNeverWriteOutsideTheFolder(t *testing.T) {
+	t.Parallel()
 	names := []string{
 		"..", "../x", `..\x`, `C:\x`, `\\?\C:\x`, `\\server\share\x`, "CON", "x/./../y", "nul\x00.txt",
 		"a\u202eb.exe", "a:b", "a:b:$DATA", "/abs", "x/../../y",
@@ -95,6 +97,7 @@ func TestHostileSevenZipNamesNeverWriteOutsideTheFolder(t *testing.T) {
 // (which DMS² reads as no CRC): the size is what the room check sees, and the
 // entry fails on its length without leaving a file.
 func TestASevenZipThatUnpacksToLessThanItSaysFailsItsEntry(t *testing.T) {
+	t.Parallel()
 	f := szFile{name: "bomb.bin", data: []byte("tiny"), usize: 1 << 50}
 	parent := t.TempDir()
 	a, res, err := extract7zHere(t, sevenZipBytes(f), parent)
@@ -124,6 +127,7 @@ func TestASevenZipThatUnpacksToLessThanItSaysFailsItsEntry(t *testing.T) {
 // Windows reparse point or hard-link attribute is written as the plain file it
 // is in the archive: nothing in the output is a link.
 func TestSevenZipLinksSetThroughAttributesAreNotMade(t *testing.T) {
+	t.Parallel()
 	const unixExt, reparse = 0x8000, 0x400
 	symlink := unixExt | 0o120777<<16
 	b := sevenZipBytes(szFile{name: "l", data: []byte("/etc/passwd"), attr: uint32(symlink)})
@@ -148,6 +152,7 @@ func TestSevenZipLinksSetThroughAttributesAreNotMade(t *testing.T) {
 // An anti-item (an empty-stream entry that says "delete this") deletes
 // nothing: the library doesn't read the property, so the archive is turned down.
 func TestASevenZipAntiItemIsTurnedDownAndDeletesNothing(t *testing.T) {
+	t.Parallel()
 	for _, dir := range []bool{false, true} {
 		b := sevenZipBytes(szOf("keep.txt", "keep"), szFile{name: "gone.txt", empty: true, dir: dir, anti: true})
 		parent := t.TempDir()
@@ -166,6 +171,7 @@ func TestASevenZipAntiItemIsTurnedDownAndDeletesNothing(t *testing.T) {
 // 100,000 folders deep is read in bounded time; extracting it fails on the
 // path's length (or is made), never hangs or writes outside the folder.
 func TestAHundredThousandNestedFoldersAreBounded(t *testing.T) {
+	t.Parallel()
 	name := strings.Repeat("a/", 100_000) + "f"
 	b := sevenZipBytes(szOf(name, "x"))
 	parent := t.TempDir()
@@ -185,6 +191,7 @@ func TestAHundredThousandNestedFoldersAreBounded(t *testing.T) {
 // library that stops having them is an error for that archive, never a panic.
 // A nil File in the list stands for what a changed library would break.
 func TestBuild7zFailsTheArchiveWhenTheLibraryBreaksItsAssumptions(t *testing.T) {
+	t.Parallel()
 	a, err := build7z(&sevenzip.Reader{File: []*sevenzip.File{nil}}, 0, false)
 	if a != nil || !errors.Is(err, errNot7z) {
 		t.Fatalf("%v, %v, want errNot7z", a, err)
@@ -194,6 +201,7 @@ func TestBuild7zFailsTheArchiveWhenTheLibraryBreaksItsAssumptions(t *testing.T) 
 // The fields build7z reflects on are in the pinned sevenzip version. A bump
 // that renames one fails here, not in the field. (Ticket 13 pins the version.)
 func TestTheSevenZipFieldsDMSReadsStillExist(t *testing.T) {
+	t.Parallel()
 	rt := reflect.TypeOf((*sevenzip.Reader)(nil)).Elem()
 	for _, name := range []string{"start", "si"} {
 		if _, ok := rt.FieldByName(name); !ok {
@@ -224,6 +232,7 @@ func TestTheSevenZipFieldsDMSReadsStillExist(t *testing.T) {
 // made the library dereference nil (found by FuzzReadSevenZip). It is one
 // archive that can't be read, not the engine's crash.
 func TestASevenZipFilesListWithNoStreamsDoesNotPanic(t *testing.T) {
+	t.Parallel()
 	b := []byte("7z\xbc\xaf'\x1c00i\xb6\x8a_\n\x00\x00\x00\x00\x00\x00\x00`\x00\x00\x00\x00\x00\x00\x00kQ\x0fy0000000000\x01\x04\x00\x050\x00\x00")
 	if _, err := Read(bytes.NewReader(b), int64(len(b))); err == nil {
 		t.Fatal("read it")

@@ -9,6 +9,7 @@ import (
 
 // docs/rpc.md has one table row, | `name` |, for each method of the protocol.
 func TestEveryMethodIsInRPCDoc(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../../docs/rpc.md")
 	if err != nil {
 		t.Fatal(err)

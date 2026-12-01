@@ -23,6 +23,7 @@ func colorOf(t *testing.T, e *Engine, id string) int {
 }
 
 func TestColorsAreGivenInTheOrderThePagesListThemAndNeverChange(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestColorsAreGivenInTheOrderThePagesListThemAndNeverChange(t *testing.T) {
 }
 
 func TestSeventhInterfaceSharesAColour(t *testing.T) {
+	t.Parallel()
 	s := Settings{Interfaces: map[string]*IfaceSettings{}}
 	var ids []string
 	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g"} {
@@ -71,6 +73,7 @@ func TestSeventhInterfaceSharesAColour(t *testing.T) {
 }
 
 func TestSetInterfaceColorIsValidated(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +109,7 @@ func TestSetInterfaceColorIsValidated(t *testing.T) {
 }
 
 func TestLabelReplacesTheWindowsNameAndForgetDropsAnAbsentInterface(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -136,6 +140,7 @@ func TestLabelReplacesTheWindowsNameAndForgetDropsAnAbsentInterface(t *testing.T
 }
 
 func TestAnAdapterMadeAnewPerConnectLeavesNoEntries(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +179,7 @@ func TestAnAdapterMadeAnewPerConnectLeavesNoEntries(t *testing.T) {
 }
 
 func TestTunnelKeepsItsColourWhenConnectionsComeAndGo(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -211,6 +217,7 @@ func TestTunnelKeepsItsColourWhenConnectionsComeAndGo(t *testing.T) {
 }
 
 func TestHiddenConnectionIsNotUsed(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

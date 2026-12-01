@@ -9,6 +9,7 @@ import (
 // what it uploaded over what it downloaded, as other clients count it: not
 // over the whole torrent, which made a small ratio read 0.00.
 func TestRatioAndSizeAreOfTheChosenFiles(t *testing.T) {
+	t.Parallel()
 	tr := &Torrent{st: State{ID: "x", Size: 200 << 30, Uploaded: 1 << 29, Finished: time.Now()}, wantSize: 2 << 30}
 	s := tr.Summary()
 	if s.Size != 2<<30 || s.Done != 2<<30 {

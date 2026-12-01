@@ -8,6 +8,7 @@ import (
 )
 
 func TestCleanHosts(t *testing.T) {
+	t.Parallel()
 	got := cleanHosts([]string{" HTTPS://www.Bank.example/files?x=1 ", "bank.example", "a.b:8080", "", "."})
 	if want := []string{"bank.example", "a.b"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -18,6 +19,7 @@ func TestCleanHosts(t *testing.T) {
 }
 
 func TestCheckSaveDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := checkSaveDir(dir); err != nil {
 		t.Fatal(err)
@@ -33,6 +35,7 @@ func TestCheckSaveDir(t *testing.T) {
 }
 
 func TestAlwaysCaptureCleaned(t *testing.T) {
+	t.Parallel()
 	s := defaultSettings()
 	s.AlwaysCapture = []string{" HTTPS://www.Files.Example/x ", "files.example", ""}
 	s.normalize()
@@ -42,6 +45,7 @@ func TestAlwaysCaptureCleaned(t *testing.T) {
 }
 
 func TestRestoredKeepsConnections(t *testing.T) {
+	t.Parallel()
 	s := defaultSettings()
 	s.Interfaces["a"] = &IfaceSettings{Connections: 8}
 	s.MainInterface, s.TorrentPort, s.SeedRatio, s.NeverCapture, s.Theme = "a", 23456, 5, []string{"x.y"}, "dark"
@@ -55,6 +59,7 @@ func TestRestoredKeepsConnections(t *testing.T) {
 }
 
 func TestPeersPerLineDefaultsAndStaysInRange(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[int]int{0: 100, -5: 100, 3: 10, 250: 250, 9000: 500} {
 		s := defaultSettings()
 		s.PeersPerLine = in
@@ -66,6 +71,7 @@ func TestPeersPerLineDefaultsAndStaysInRange(t *testing.T) {
 }
 
 func TestSlotlessTorrentsDefaultsAndStaysInRange(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[int]int{0: 50, -5: 50, 1: 1, 200: 200, 90000: 1000} {
 		s := defaultSettings()
 		s.SlotlessTorrents = in
@@ -77,6 +83,7 @@ func TestSlotlessTorrentsDefaultsAndStaysInRange(t *testing.T) {
 }
 
 func TestNormalizeClampsEachSetting(t *testing.T) {
+	t.Parallel()
 	d := defaultSettings()
 	cases := []struct {
 		name string

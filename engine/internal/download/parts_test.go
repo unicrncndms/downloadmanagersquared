@@ -3,6 +3,7 @@ package download
 import "testing"
 
 func TestPartsOfASplitArchiveShareAGroup(t *testing.T) {
+	t.Parallel()
 	sum := func(dir, name, group string) Summary {
 		return New(nil, State{ID: name, URL: "https://x.example/" + name, Dir: dir, Filename: name, Group: group, Size: -1}).Summary()
 	}

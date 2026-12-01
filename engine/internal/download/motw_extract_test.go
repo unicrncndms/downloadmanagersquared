@@ -36,6 +36,7 @@ func allMarked(t *testing.T, what, out string, min int) {
 // Every file a 7z or a RAR extracts to the folder carries the mark, as a ZIP's do
 // (TestZipDownloadsAsAFolder).
 func TestExtractedSevenZipAndRarFilesAreMarked(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"solid.7z", "nonsolid.7z", "solid.rar", "nonsolid.rar"} {
 		_, srv := serve7z(t, name)
 		into := t.TempDir()
@@ -50,6 +51,7 @@ func TestExtractedSevenZipAndRarFilesAreMarked(t *testing.T) {
 
 // The files a set of parts extracts are marked too, for each kind of set.
 func TestExtractedSetFilesAreMarked(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name         string
 		src, served  []string
@@ -83,6 +85,7 @@ func TestExtractedSetFilesAreMarked(t *testing.T) {
 // A folder download stopped midway and opened again from its saved state
 // marks the files it extracts after the restart as it did those before.
 func TestFilesExtractedAfterARestartAreMarked(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 40, 512<<10)
 	srv := newZipServer(buildZip(t, files))
 	defer srv.Close()
@@ -132,12 +135,14 @@ func TestFilesCopiedByACrossDriveMoveKeepTheirMark(t *testing.T) {
 // A volume that cannot hold a Zone.Identifier stream (exFAT, FAT32) is said to the user, as the file
 // is saved without its mark. Manual on the VM with a real exFAT volume: the test volume is NTFS.
 func TestAVolumeWithoutStreamsWarnsTheUser(t *testing.T) {
+	t.Parallel()
 	t.Skip("bug: the failed mark is only logged, see .scratch/followups-2026-11-27/issues/st-14-no-warning-when-the-mark-cannot-be-written.md")
 }
 
 // The mark is on the .part before it takes its name, so a name chosen by finalName
 // (numbered because the first is taken, or renamed over the one chosen) keeps it.
 func TestAFinalNameChosenByFinalNameKeepsTheMark(t *testing.T) {
+	t.Parallel()
 	save := t.TempDir()
 	os.WriteFile(filepath.Join(save, "x.bin"), []byte("mine"), 0o644)
 	srv := serveRaw(t, `attachment; filename="x.bin"`)
@@ -153,6 +158,7 @@ func TestAFinalNameChosenByFinalNameKeepsTheMark(t *testing.T) {
 // host or query cannot add a line to the mark or change its zone: the mark holds ZoneId=3 once,
 // and the Referrer and Host lines are single lines.
 func TestHostileURLsCannotChangeTheMark(t *testing.T) {
+	t.Parallel()
 	srv := serveRaw(t, `attachment; filename="m.bin"`)
 	for name, q := range map[string]string{
 		"encoded CRLF":     "/f?x=a%0d%0aZoneId=1%0d%0a",
@@ -186,6 +192,7 @@ func TestHostileURLsCannotChangeTheMark(t *testing.T) {
 // browser writes it, so a signature in it is on disk in the file's stream and travels
 // with the file. Change this test with the decision.
 func TestTheMarkKeepsTheQueryOfASignedURLInHostUrl(t *testing.T) {
+	t.Parallel()
 	srv := serveRaw(t, `attachment; filename="s.bin"`)
 	save := t.TempDir()
 	d := addHostile(t, srv.URL+"/f?sig=SECRETSIG&exp=1", save)

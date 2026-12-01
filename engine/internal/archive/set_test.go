@@ -21,6 +21,7 @@ func splitParts(t *testing.T, name string) [][]byte {
 }
 
 func TestASplit7zIsLaidOutFromItsFirstPart(t *testing.T) {
+	t.Parallel()
 	parts := splitParts(t, "split-solid.7z")
 	sizes, err := SplitSizes(parts[0][:sevenStartLen], int64(len(parts[0])))
 	if err != nil {
@@ -36,6 +37,7 @@ func TestASplit7zIsLaidOutFromItsFirstPart(t *testing.T) {
 }
 
 func TestReadingAMissingPartSaysWhichOne(t *testing.T) {
+	t.Parallel()
 	parts := splitParts(t, "split-solid.7z")
 	p := NewParts([]int64{int64(len(parts[0])), int64(len(parts[1])), int64(len(parts[2]))})
 	d := newDownload(t, parts[0])
@@ -150,6 +152,7 @@ func splitExtract(t *testing.T) {
 // are from each part's start. split7.zip.001… (7-Zip -tzip -v100k) is a ZIP
 // cut in pieces. Both are the Game folder, and extract across their parts.
 func TestASplitZipIsReadAcrossItsParts(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string][]string{
 		"splitwr.zip":    {"splitwr.z01", "splitwr.z02", "splitwr.zip"},
 		"split7.zip.00x": {"split7.zip.001", "split7.zip.002", "split7.zip.003"},

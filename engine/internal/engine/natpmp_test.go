@@ -39,11 +39,13 @@ func TestImportedTunnelForwardsAPortByNATPMPAndTakesPeersOnIt(t *testing.T) {
 	if ifs := e.torrentIfacesFor(paths.VPNOnly); len(ifs) != 1 || ifs[0].Port != 51234 {
 		t.Fatalf("VPN-only torrents listen on %+v, want port 51234", ifs)
 	}
-	c, err := srv.T.DialContext(t.Context(), "tcp4", "10.9.0.2:51234")
-	if err != nil {
-		t.Fatalf("a peer coming in through the VPN server couldn't connect: %v", err)
-	}
-	c.Close()
+	waitFor(t, "a peer coming in through the VPN server to connect", 10*time.Second, func() bool { // the listener comes up in the background
+		c, err := srv.T.DialContext(t.Context(), "tcp4", "10.9.0.2:51234")
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	})
 }
 
 func TestChangedNATPMPPortMovesTheListener(t *testing.T) {

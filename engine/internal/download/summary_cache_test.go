@@ -5,6 +5,7 @@ import "testing"
 // Renaming a download into or out of a part name moves it between Sets
 // (setOf and the Summary's group read the name each time, nothing caches it).
 func TestARenameJoinsAndLeavesASet(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "a", URL: "https://x.example/a", Dir: `C:\D`, Filename: "film.mkv", Status: StatusCompleted, Size: 1})
 	rename := func(name string) {
 		d.mu.Lock()
@@ -28,6 +29,7 @@ func TestARenameJoinsAndLeavesASet(t *testing.T) {
 
 // A finished download's Summary is kept, but not past a change of what it reads.
 func TestAKeptSummaryFollowsItsHashResultAndTheKeepSetting(t *testing.T) {
+	t.Parallel()
 	env := &testEnv{keeping: KeepAuto}
 	d := New(env, State{ID: "a", URL: "https://x.example/a", Dir: `C:\D`, Filename: "film.zip", Status: StatusCompleted, Size: 1, Probed: true, RangeOK: true, Folder: &Folder{On: true, Into: `C:`}})
 	first := d.Summary()

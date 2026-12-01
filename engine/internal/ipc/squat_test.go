@@ -13,6 +13,7 @@ import (
 // A client only ever dials the local pipe namespace: the name has no host part,
 // so no SMB connection is possible (the remote form is \\host\pipe\...).
 func TestThePipeNameIsLocalOnly(t *testing.T) {
+	t.Parallel()
 	name, err := PipeName()
 	if err != nil {
 		t.Fatal(err)

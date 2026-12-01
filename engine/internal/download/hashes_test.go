@@ -16,6 +16,7 @@ import (
 )
 
 func TestSetHashesTakesOnlyHexOfTheRightLength(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "h", Status: StatusQueued})
 	good := strings.Repeat("ab", 32)
 	for _, c := range []struct{ sha, md string }{
@@ -38,6 +39,7 @@ func TestSetHashesTakesOnlyHexOfTheRightLength(t *testing.T) {
 }
 
 func TestChecksumOfAFinishedFileIsCheckedWhenSaved(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()
@@ -74,6 +76,7 @@ func TestChecksumOfAFinishedFileIsCheckedWhenSaved(t *testing.T) {
 }
 
 func TestChecksumMatchedWhileDownloadingIsShown(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()
@@ -87,6 +90,7 @@ func TestChecksumMatchedWhileDownloadingIsShown(t *testing.T) {
 }
 
 func TestChecksumMismatchWhileDownloadingSaysWhatToDo(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()
@@ -140,6 +144,7 @@ func TestChecksumChangedDuringVerificationIsChecked(t *testing.T) {
 }
 
 func TestBothChecksumsAreRightWhenBothAreSet(t *testing.T) {
+	t.Parallel()
 	data := randomData(3*verifyBuf + 123) // several chunks, the last one short
 	path := filepath.Join(t.TempDir(), "f.bin")
 	if err := os.WriteFile(path, data, 0o644); err != nil {
@@ -174,6 +179,7 @@ func (c *cancelAfterRead) Read(p []byte) (int, error) {
 }
 
 func TestCancelStopsTheChecksumPass(t *testing.T) {
+	t.Parallel()
 	data := randomData(64 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

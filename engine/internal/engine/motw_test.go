@@ -7,6 +7,7 @@ import (
 )
 
 func TestMarkTorrentMarksEveryFile(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "Some torrent")
 	for _, p := range []string{"a.mkv", "sub/b.srt"} {
 		p = filepath.Join(dir, p)

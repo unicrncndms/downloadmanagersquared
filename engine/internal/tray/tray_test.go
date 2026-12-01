@@ -21,6 +21,7 @@ type fakeWindow struct{ views []string }
 func (w *fakeWindow) Open(view string) error { w.views = append(w.views, view); return nil }
 
 func TestTheMenuOpensTheWindowAtTheRightView(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	// A saved port keeps the engine from probing for one on every address, which a firewall would ask about.
 	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"torrentPort":23456}`), 0o644)
@@ -40,6 +41,7 @@ func TestTheMenuOpensTheWindowAtTheRightView(t *testing.T) {
 }
 
 func TestTheMenuShowsOnlyTheInterfacesCarryingDownloads(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	used := map[string]time.Time{}
 	ifaces := []engine.IfaceView{
@@ -81,6 +83,7 @@ func TestTheMenuShowsOnlyTheInterfacesCarryingDownloads(t *testing.T) {
 // testdata/format.json is shared with extension/test/list.test.js (fmtSpeed,
 // fmtETA), so the tray and the pages can't show a speed or a time differently.
 func TestSpeedAndDurationAsThePagesShowThem(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("testdata/format.json")
 	if err != nil {
 		t.Fatal(err)
@@ -107,6 +110,7 @@ func TestSpeedAndDurationAsThePagesShowThem(t *testing.T) {
 }
 
 func TestTheIconSaysDownloadingOrNeedsYou(t *testing.T) {
+	t.Parallel()
 	run := download.Summary{Status: download.StatusRunning}
 	for _, c := range []struct {
 		name string
@@ -129,6 +133,7 @@ func TestTheIconSaysDownloadingOrNeedsYou(t *testing.T) {
 }
 
 func TestTooltipKeepsWholeRowsWithinWindowsLimit(t *testing.T) {
+	t.Parallel()
 	head := "DMS²  Downloading"
 	long := strings.Repeat("é", 120)
 	got := tooltip(head, []string{"Wi-Fi · 5 MB/s", long, "last"})

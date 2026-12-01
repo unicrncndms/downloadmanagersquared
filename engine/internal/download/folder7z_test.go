@@ -33,6 +33,7 @@ func serve7z(t *testing.T, name string) ([]byte, *httptest.Server) {
 }
 
 func TestSevenZipDownloadsAsAFolder(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"solid.7z", "nonsolid.7z", "bcj2.7z"} {
 		data, srv := serve7z(t, name)
 		into := t.TempDir()
@@ -74,6 +75,7 @@ func TestSevenZipDownloadsAsAFolder(t *testing.T) {
 // An encrypted archive waits for its password while it downloads: a wrong
 // one is asked for again, the right one extracts it.
 func TestAnEncryptedArchiveAsksForItsPassword(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"password.7z", "password-header.7z", "password.rar", "password-header.rar"} {
 		_, srv := serve7z(t, name)
 		into := t.TempDir()
@@ -124,6 +126,7 @@ func TestAnEncryptedArchiveAsksForItsPassword(t *testing.T) {
 // A RAR has no list of files to take a Root from: it is extracted into a
 // folder named after it.
 func TestRarDownloadsAsAFolder(t *testing.T) {
+	t.Parallel()
 	want, _ := serve7z(t, "solid.7z")
 	zr, err := sevenzip.NewReader(bytes.NewReader(want), int64(len(want)))
 	if err != nil {
@@ -159,6 +162,7 @@ func TestRarDownloadsAsAFolder(t *testing.T) {
 
 // One volume of a split RAR downloads as a .rar for now.
 func TestARarVolumeDownloadsAsARar(t *testing.T) {
+	t.Parallel()
 	data, srv := serve7z(t, "volume.part1.rar")
 	into := t.TempDir()
 	env := &testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth"}

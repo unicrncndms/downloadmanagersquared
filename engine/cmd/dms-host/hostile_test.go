@@ -12,6 +12,7 @@ import (
 )
 
 func TestReadFrameHostileLengths(t *testing.T) {
+	t.Parallel()
 	le := func(n uint32) []byte { return binary.LittleEndian.AppendUint32(nil, n) }
 	// Length 0: an empty message, not an error and not a panic.
 	if b, err := readFrame(bytes.NewReader(le(0)), ipc.MaxMessage); err != nil || len(b) != 0 {
@@ -56,6 +57,7 @@ func FuzzReadFrame(f *testing.F) {
 
 // The hello that reaches the engine always has the host's own finding as "browser", wherever the page hid its own.
 func TestHelloBrowserIsAlwaysTheHosts(t *testing.T) {
+	t.Parallel()
 	const exe = `C:\Program Files\Mozilla Firefox\firefox.exe`
 	for _, msg := range []string{
 		`{"id":1,"method":"hello","params":"string"}`,
@@ -104,6 +106,7 @@ func TestEveryPickFolderFromTheBrowserGrantsTheForeground(t *testing.T) {
 }
 
 func TestTheHostStartsTheEngineBesideItself(t *testing.T) {
+	t.Parallel()
 	for self, want := range map[string]string{
 		`C:\Program Files\DMS\dms-host.exe`:        `C:\Program Files\DMS\dms-engine.exe`,
 		`C:\Users\x\Downloads\copy\dms-host.exe`:   `C:\Users\x\Downloads\copy\dms-engine.exe`,

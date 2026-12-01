@@ -3,6 +3,7 @@ package engine
 import "testing"
 
 func TestFolderRules(t *testing.T) {
+	t.Parallel()
 	rules := cleanFolderRules([]FolderRule{
 		{Match: " *.ISO ", Dir: `D:\ISOs`},
 		{Match: "https://www.Files.Example/x", Dir: `E:\Files`},
@@ -27,6 +28,7 @@ func TestFolderRules(t *testing.T) {
 }
 
 func TestFolderRuleWithTwoDotsMatchesTheWholeEnding(t *testing.T) {
+	t.Parallel()
 	s := Settings{FolderRules: cleanFolderRules([]FolderRule{
 		{Match: "*.tar.gz", Dir: `D:\Tars`},
 		{Match: "*.example.com", Dir: `E:\Sites`},
@@ -45,6 +47,7 @@ func TestFolderRuleWithTwoDotsMatchesTheWholeEnding(t *testing.T) {
 }
 
 func TestAddUsesFolderRuleUnlessAFolderIsGiven(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

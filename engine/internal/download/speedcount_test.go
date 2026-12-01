@@ -18,6 +18,7 @@ func (slowReader) Read(p []byte) (int, error) {
 // On a slow line the speed counters move with every read, not once per 256 KiB
 // buffer, so each 500 ms tick sees about its share.
 func TestSpeedIsCountedPerRead(t *testing.T) {
+	t.Parallel()
 	var w, ir atomic.Int64
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()

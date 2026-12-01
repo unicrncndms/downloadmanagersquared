@@ -31,6 +31,7 @@ func gcsServer(t *testing.T, data []byte, md5For func(iface string) []byte) *htt
 }
 
 func TestVersionReadsTheWholeObjectMD5OfGCS(t *testing.T) {
+	t.Parallel()
 	sum := md5.Sum([]byte("x"))
 	b64 := base64.StdEncoding.EncodeToString(sum[:])
 	want := hex.EncodeToString(sum[:])
@@ -55,6 +56,7 @@ func TestVersionReadsTheWholeObjectMD5OfGCS(t *testing.T) {
 }
 
 func TestServersMD5DecidesTheVersion(t *testing.T) {
+	t.Parallel()
 	a, b := strings.Repeat("a", 32), strings.Repeat("b", 32)
 	date := "Fri, 02 Jan 2026 03:04:05 GMT"
 	for _, c := range []struct {
@@ -73,6 +75,7 @@ func TestServersMD5DecidesTheVersion(t *testing.T) {
 }
 
 func TestFileIsCheckedAgainstTheServersMD5(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	sum := md5.Sum(data)
 	srv := gcsServer(t, data, func(string) []byte { return sum[:] })
@@ -90,6 +93,7 @@ func TestFileIsCheckedAgainstTheServersMD5(t *testing.T) {
 }
 
 func TestServersMD5MismatchKeepsThePartFile(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	wrong := md5.Sum([]byte("another file"))
 	srv := gcsServer(t, data, func(string) []byte { return wrong[:] })
@@ -109,6 +113,7 @@ func TestServersMD5MismatchKeepsThePartFile(t *testing.T) {
 }
 
 func TestPastedChecksumWinsOverTheServers(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	wrong := md5.Sum([]byte("another file"))
 	sha := sha256.Sum256(data)
@@ -124,6 +129,7 @@ func TestPastedChecksumWinsOverTheServers(t *testing.T) {
 // Two connections whose servers vouch for different files: the second sits
 // out, as for another version.
 func TestConnectionWhoseServerSendsAnotherMD5SitsOut(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	sum := md5.Sum(data)
 	other := md5.Sum([]byte("v2"))

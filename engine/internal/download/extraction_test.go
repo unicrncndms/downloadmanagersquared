@@ -110,6 +110,7 @@ func stepUntil(t *testing.T, e *Extraction, ps []archivePart, what string, done 
 // An Entry that comes out wrong is fetched again on the parts holding it and
 // remembered on part 1; wrong again, those parts pause and the others don't.
 func TestAnExtractionsWrongEntryIsFetchedAgainThenPauses(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{1, 3} {
 		data := buildZip(t, manyFiles("", 8, 256<<10))
 		data[len(data)/2] ^= 0xff
@@ -143,6 +144,7 @@ func TestAnExtractionsWrongEntryIsFetchedAgainThenPauses(t *testing.T) {
 // the part they are in, in its own offsets, saved before they are freed; the
 // list of files is fetched first.
 func TestAnExtractionRecordsOnTheRightPart(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 8, 256<<10)
 	e, ps, fs := fakeExtraction(t, buildZip(t, files), 3)
 	total, _ := e.parts.Size()
@@ -175,6 +177,7 @@ func TestAnExtractionRecordsOnTheRightPart(t *testing.T) {
 // An encrypted archive waits for part 1's password, asks again for a wrong
 // one, and forgets the right one once it is all extracted.
 func TestAnExtractionAsksForThePassword(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "archive", "testdata", "password.7z"))
 	if err != nil {
 		t.Fatal(err)
@@ -197,6 +200,7 @@ func TestAnExtractionAsksForThePassword(t *testing.T) {
 // An archive it can't extract as it downloads says so, before anything is
 // named or freed, for its owner to download it as it is.
 func TestAnExtractionOfAnUnsupportedArchiveSaysSo(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 4, 64<<10)
 	files[2].flags = 1 // encrypted, which a ZIP can't be here
 	e, ps, fs := fakeExtraction(t, buildZip(t, files), 1)

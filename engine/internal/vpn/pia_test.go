@@ -21,6 +21,7 @@ func piaRig(t *testing.T, f *vpntest.PIA, ids ...string) *rig {
 }
 
 func TestPIALoginGivesEveryInterfaceATunnel(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -44,6 +45,7 @@ func TestPIALoginGivesEveryInterfaceATunnel(t *testing.T) {
 // PIA gives an account one peer IP per server, so two tunnels on one server
 // steal it from each other and only the newest carries traffic.
 func TestPIATunnelsOfTwoInterfacesEachCarryTraffic(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 2)
 	r := piaRig(t, f, "lo", "lo2")
 	r.tick(time.Now())
@@ -65,6 +67,7 @@ func TestPIATunnelsOfTwoInterfacesEachCarryTraffic(t *testing.T) {
 }
 
 func TestPIATunnelsComeBackAfterARestart(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -84,6 +87,7 @@ func TestPIATunnelsComeBackAfterARestart(t *testing.T) {
 }
 
 func TestAnUnreadablePIALoginIsSetAside(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	os.WriteFile(filepath.Join(r.dir, "pia.dat"), []byte("not sealed"), 0o600)
 	p := r.open(t)
@@ -99,6 +103,7 @@ func TestAnUnreadablePIALoginIsSetAside(t *testing.T) {
 }
 
 func TestInterfacesStartingTogetherShareOneLogin(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 3) // a server each
 	r := piaRig(t, f, "lo", "wifi", "eth")
 	r.tick(time.Now())
@@ -112,6 +117,7 @@ func TestInterfacesStartingTogetherShareOneLogin(t *testing.T) {
 }
 
 func TestNoPIATunnelIsAddedAfterClose(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -131,6 +137,7 @@ func TestNoPIATunnelIsAddedAfterClose(t *testing.T) {
 }
 
 func TestRefusedPIALoginWaitsForTheUser(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -156,6 +163,7 @@ func TestRefusedPIALoginWaitsForTheUser(t *testing.T) {
 }
 
 func TestPIATunnelForwardsAPortAndBindsItEveryFifteenMinutes(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, true, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -193,6 +201,7 @@ func TestPIATunnelForwardsAPortAndBindsItEveryFifteenMinutes(t *testing.T) {
 }
 
 func TestPIARegionWithoutForwardingIsOutgoingOnly(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -213,6 +222,7 @@ func TestPIARegionWithoutForwardingIsOutgoingOnly(t *testing.T) {
 }
 
 func TestChangingThePIARegionReconnects(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -232,6 +242,7 @@ func TestChangingThePIARegionReconnects(t *testing.T) {
 }
 
 func TestAnImportedConfigWinsOverPIAAndRemovingItHandsBack(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	r.tick(time.Now())
@@ -264,6 +275,7 @@ func TestAnImportedConfigWinsOverPIAAndRemovingItHandsBack(t *testing.T) {
 }
 
 func TestALostPIATunnelSaysNothingAboutExpiredConfigs(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	f.Unanswering = true
 	r := piaRig(t, f)
@@ -283,6 +295,7 @@ func TestALostPIATunnelSaysNothingAboutExpiredConfigs(t *testing.T) {
 // A measurement in which no region answered is not kept, so the next start
 // measures again instead of failing for the whole cache life.
 func TestAnEmptyLatencyMeasurementIsNotKept(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	a := &account{}
 	if _, err := r.pia.spread(context.Background(), a, []pia.Region{{ID: "x"}}, r.ifaces[0].Binding, nil); err == nil {
@@ -295,6 +308,7 @@ func TestAnEmptyLatencyMeasurementIsNotKept(t *testing.T) {
 
 // Interfaces that start together measure the regions once.
 func TestPIAStartsTogetherProbeTheRegionsOnce(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 2)
 	r := newRig(t, Options{PIA: f.API}, "lo", "lo2")
 	r.tick(time.Now())
@@ -331,6 +345,7 @@ func TestRetriesStartAtFiveSecondsAndBackOffToThirty(t *testing.T) {
 // A region with one server and two interfaces: the second tunnel waits rather
 // than take the server from the first, which would then take it back.
 func TestASecondTunnelWaitsRatherThanShareAServer(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f, "lo", "lo2")
 	r.tick(time.Now())
@@ -363,6 +378,7 @@ func TestASecondTunnelWaitsRatherThanShareAServer(t *testing.T) {
 // An interface with a region of its own connects there, and leaves PIA's own
 // region to the others.
 func TestAnInterfaceWithItsOwnRegionConnectsThere(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 2)
 	f.Germany = true // nl: one server, de: one server
 	r := piaRig(t, f, "lo", "lo2")

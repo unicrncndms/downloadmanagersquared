@@ -209,6 +209,7 @@ func waitFor(t *testing.T, what string, timeout time.Duration, ok func() bool) {
 }
 
 func TestMagnetDownloadsThroughTheGivenInterfacesOnly(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 2, 3<<20)
 	var wifi, eth atomic.Int32
 	s, err := NewSession(Config{})
@@ -249,6 +250,7 @@ func TestMagnetDownloadsThroughTheGivenInterfacesOnly(t *testing.T) {
 }
 
 func TestPausedTorrentResumesAndCompletes(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 1<<20)
 	var peers atomic.Int32
 	s, err := NewSession(Config{})
@@ -320,6 +322,7 @@ func (s *swarm) leecher(t *testing.T, public string) *atorrent.Torrent {
 }
 
 func TestCompleteTorrentChecksItsDataThenSeedsToTheRatioTarget(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 1<<20)
 	leech := sw.leecher(t, "192.0.2.50:6881")
 	var peers atomic.Int32
@@ -352,6 +355,7 @@ func TestCompleteTorrentChecksItsDataThenSeedsToTheRatioTarget(t *testing.T) {
 }
 
 func TestHalfDoneTorrentChecksItsDataAndKeepsIt(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 1<<20) // no peers: whatever is done came from the disk
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -383,6 +387,7 @@ func TestHalfDoneTorrentChecksItsDataAndKeepsIt(t *testing.T) {
 // After a clean stop the pieces kept as complete (and not) are trusted and
 // nothing is hashed; after an unclean one what is on disk is hashed again.
 func TestKeptPiecesAreTrustedOnlyAfterACleanStop(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 1<<20) // no peers: whatever is done came from the disk
 	for _, unclean := range []bool{false, true} {
 		func() {
@@ -426,6 +431,7 @@ func TestKeptPiecesAreTrustedOnlyAfterACleanStop(t *testing.T) {
 }
 
 func TestDownloadedTorrentSeedsInsteadOfFinishing(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 1<<20)
 	var peers atomic.Int32
 	s, err := NewSession(Config{Ratio: func() float64 { return 1 }})
@@ -464,6 +470,7 @@ func TestDownloadedTorrentSeedsInsteadOfFinishing(t *testing.T) {
 
 // A seed ratio of 0 means don't seed: the torrent finishes once its data is complete.
 func TestSeedRatioZeroFinishesAtOnce(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 1<<20)
 	var peers atomic.Int32
 	s, err := NewSession(Config{Ratio: func() float64 { return 0 }})
@@ -486,6 +493,7 @@ func TestSeedRatioZeroFinishesAtOnce(t *testing.T) {
 }
 
 func TestSeedingTorrentRestartsWithoutAQueueSlot(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 1<<20)
 	s, err := NewSession(Config{Ratio: func() float64 { return 1 }})
 	if err != nil {
@@ -509,6 +517,7 @@ func TestSeedingTorrentRestartsWithoutAQueueSlot(t *testing.T) {
 }
 
 func TestMagnetFetchesItsFilesThenWaitsForTheChoice(t *testing.T) {
+	t.Parallel()
 	sw := newMultiSwarm(t, 1, 256<<10, 512<<10)
 	var peers atomic.Int32
 	s, err := NewSession(Config{})
@@ -537,6 +546,7 @@ func TestMagnetFetchesItsFilesThenWaitsForTheChoice(t *testing.T) {
 }
 
 func TestOnlyTickedFilesDownloadIntoTheChosenFolder(t *testing.T) {
+	t.Parallel()
 	// Files on piece boundaries, so no piece holds part of both.
 	sw := newMultiSwarm(t, 1, 512<<10, 512<<10)
 	var peers atomic.Int32
@@ -577,6 +587,7 @@ func TestOnlyTickedFilesDownloadIntoTheChosenFolder(t *testing.T) {
 }
 
 func TestChoosingNoFileIsRefused(t *testing.T) {
+	t.Parallel()
 	sw := newMultiSwarm(t, 0, 256<<10, 256<<10)
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -597,6 +608,7 @@ func TestChoosingNoFileIsRefused(t *testing.T) {
 }
 
 func TestInterfaceWithUploadOffNeverUploads(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 1<<20)
 	leech := sw.leecher(t, "192.0.2.50:6881")
 	var peers atomic.Int32
@@ -633,6 +645,7 @@ func TestInterfaceWithUploadOffNeverUploads(t *testing.T) {
 }
 
 func TestPeerConnectsInThroughTheInterfacesListener(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 1<<20)
 	leech := sw.leecher(t, "192.0.2.50:6881")
 	s, err := NewSession(Config{Ratio: func() float64 { return 1 }, Port: freePort(t)})
@@ -703,6 +716,7 @@ type ipPortAddr struct {
 func (a ipPortAddr) String() string { return net.JoinHostPort(a.ip.String(), strconv.Itoa(a.port)) }
 
 func TestTorrentPausedForTheVPNSaysSoAndResumes(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 256<<10)
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -732,6 +746,7 @@ func TestTorrentPausedForTheVPNSaysSoAndResumes(t *testing.T) {
 }
 
 func TestInterfaceOfANewGenerationGetsNewSockets(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 256<<10)
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -769,6 +784,7 @@ func (p *trackedPC) Close() error {
 }
 
 func TestSessionOpensNothingUntilATorrentJoinsTheSwarm(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 256<<10)
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -809,6 +825,7 @@ func TestSessionOpensNothingUntilATorrentJoinsTheSwarm(t *testing.T) {
 }
 
 func TestDownloadingTorrentShowsPeersAndSpeedPerInterface(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 2, 4<<20)
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -848,6 +865,7 @@ func TestDownloadingTorrentShowsPeersAndSpeedPerInterface(t *testing.T) {
 }
 
 func TestFinishedTorrentResumesToSeedWithoutASlot(t *testing.T) {
+	t.Parallel()
 	s, err := NewSession(Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -874,6 +892,7 @@ func TestFinishedTorrentResumesToSeedWithoutASlot(t *testing.T) {
 }
 
 func TestDiscardDeletesOnlyTheTorrentsOwnFiles(t *testing.T) {
+	t.Parallel()
 	sw := newMultiSwarm(t, 0, 256<<10, 256<<10)
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -926,6 +945,7 @@ func TestDiscardDeletesOnlyTheTorrentsOwnFiles(t *testing.T) {
 }
 
 func TestFilesCanBeTickedAfterTheChoice(t *testing.T) {
+	t.Parallel()
 	sw := newMultiSwarm(t, 1, 512<<10, 512<<10)
 	var peers atomic.Int32
 	s, err := NewSession(Config{})
@@ -971,6 +991,7 @@ func TestFilesCanBeTickedAfterTheChoice(t *testing.T) {
 }
 
 func TestDiskPathsStayInTheSaveFolderAndFitWindows(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "save")
 	info := &metainfo.Info{Name: "Show: Part 1", Files: []metainfo.FileInfo{
 		{Path: []string{"ok.bin"}},
@@ -995,6 +1016,7 @@ func TestDiskPathsStayInTheSaveFolderAndFitWindows(t *testing.T) {
 // differ only past SanitizeFilename's 200 bytes stay two files. 70 CJK
 // characters are 210 bytes.
 func TestLongNamesStayWholeAndApart(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	long := strings.Repeat("曲", 70)
 	os.Mkdir(filepath.Join(src, long), 0o755)
@@ -1029,6 +1051,7 @@ func TestLongNamesStayWholeAndApart(t *testing.T) {
 // on Windows for as long as the engine runs. If an anacrolix update renames
 // the variable it sets, this fails.
 func TestASeedingTorrentsFileCanBeDeleted(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 1<<20)
 	var peers atomic.Int32
 	s, err := NewSession(Config{Ratio: func() float64 { return 1 }})
@@ -1054,6 +1077,7 @@ func TestASeedingTorrentsFileCanBeDeleted(t *testing.T) {
 }
 
 func TestFilesThatCleanToOnePathAreFound(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	info := &metainfo.Info{Name: "pack", Files: []metainfo.FileInfo{
 		{Path: []string{"a?b.txt"}}, {Path: []string{"ok.txt"}}, {Path: []string{"A*B.txt"}},
@@ -1069,6 +1093,7 @@ func TestFilesThatCleanToOnePathAreFound(t *testing.T) {
 
 // Peers see DMS² and its version, not the library's module path and "(devel)".
 func TestPeersSeeDMSAndItsVersion(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 1<<20)
 	var n atomic.Int32
 	s, err := NewSession(Config{Version: "9.9.9"})

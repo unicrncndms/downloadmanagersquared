@@ -12,6 +12,7 @@ import (
 // Once a Download as folder has read its central directory, its plan cuts on
 // the archive's Entry boundaries.
 func TestAFolderDownloadsPlanKnowsItsEntryBoundaries(t *testing.T) {
+	t.Parallel()
 	data := buildZip(t, manyFiles("", 48, 512<<10))
 	a, err := archive.Read(bytes.NewReader(data), int64(len(data)))
 	if err != nil {

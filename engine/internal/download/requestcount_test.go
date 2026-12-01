@@ -70,6 +70,7 @@ func finish(t *testing.T, env *testEnv, d *Download) {
 
 // Start: one probe of the link, no resolve, then data.
 func TestRequestsAtStart(t *testing.T) {
+	t.Parallel()
 	h := newCountingHoster(t, randomData(1<<20), nil)
 	env := &testEnv{ifaces: []Iface{iface("eth", 1, 0)}, main: "eth", finished: make(chan struct{})}
 	env.resolve = func(id, ifc, page string) { t.Errorf("unexpected resolve") }
@@ -82,6 +83,7 @@ func TestRequestsAtStart(t *testing.T) {
 // Expiry with a known landing page: the old link is not probed again, one
 // resolve, one probe of the new link.
 func TestRequestsOnExpiryWithLandingPage(t *testing.T) {
+	t.Parallel()
 	h := newCountingHoster(t, randomData(1<<20), func(p string) bool { return p == "/old" })
 	env := &testEnv{ifaces: []Iface{iface("eth", 1, 0)}, main: "eth", finished: make(chan struct{})}
 	var d *Download
@@ -106,6 +108,7 @@ func TestRequestsOnExpiryWithLandingPage(t *testing.T) {
 // A pasted landing page is probed on one interface, then each interface
 // resolves once and probes its own link once.
 func TestRequestsForPastedLandingPage(t *testing.T) {
+	t.Parallel()
 	h := newCountingHoster(t, randomData(1<<20), nil)
 	env := &testEnv{ifaces: []Iface{iface("a", 1, 0), iface("b", 1, 0)}, main: "a", finished: make(chan struct{})}
 	var d *Download
@@ -137,6 +140,7 @@ func TestRequestsForPastedLandingPage(t *testing.T) {
 // A link that probes fine but whose data is always refused, with no landing
 // page known, gives up after maxHTTPErrors tries instead of looping.
 func TestRequestsWhenDataIsAlwaysRefusedWithoutLandingPage(t *testing.T) {
+	t.Parallel()
 	h := newCountingHoster(t, randomData(1<<20), func(string) bool { return true })
 	env := &testEnv{ifaces: []Iface{iface("eth", 1, 0)}, main: "eth"}
 	env.resolve = func(id, ifc, page string) { t.Errorf("unexpected resolve") }

@@ -8,6 +8,7 @@ import (
 )
 
 func TestCanWriteLooksAtTheNearestFolderThatExists(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if !CanWrite(filepath.Join(dir, "not", "made", "yet")) {
 		t.Error("can't write below a temp folder")
@@ -31,6 +32,7 @@ func elevated() bool {
 }
 
 func TestHoldUnchangedBlocksWritesAndRenamesUntilClosed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "dms-engine.exe")
 	if err := os.WriteFile(exe, []byte("a"), 0o644); err != nil {
@@ -56,6 +58,7 @@ func TestHoldUnchangedBlocksWritesAndRenamesUntilClosed(t *testing.T) {
 }
 
 func TestHoldUnchangedStillLetsTheHeldExeStart(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "System32", "where.exe"))
 	if err != nil {
 		t.Fatal(err)

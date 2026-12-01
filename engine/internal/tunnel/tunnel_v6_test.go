@@ -13,6 +13,7 @@ import (
 // documented limit, not a bug: the VPN-only mode has no bare path at all
 // (paths.TestVPNOnlyNeverHasABarePath).
 func TestATunnelNeverDialsIPv6(t *testing.T) {
+	t.Parallel()
 	_, client, _ := pair(t)
 	for _, c := range [][2]string{
 		{"tcp", "[2001:db8::1]:80"},

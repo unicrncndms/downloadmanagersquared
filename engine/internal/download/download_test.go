@@ -158,6 +158,7 @@ func checkFile(t *testing.T, path string, want []byte) {
 }
 
 func TestSplitAcrossInterfacesWithIPBoundLinks(t *testing.T) {
+	t.Parallel()
 	data := randomData(64 << 20)
 	counts := map[string]*atomic.Int64{"eth": {}, "wifi": {}}
 	srv := fileServer(t, data, counts)
@@ -220,6 +221,7 @@ func TestSplitAcrossInterfacesWithIPBoundLinks(t *testing.T) {
 }
 
 func TestMismatchedLinkIsExcluded(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	other := randomData(9 << 20)
 	srv := fileServer(t, data, nil)
@@ -255,6 +257,7 @@ func TestMismatchedLinkIsExcluded(t *testing.T) {
 }
 
 func TestNoRangeUsesMainOnly(t *testing.T) {
+	t.Parallel()
 	data := randomData(3 << 20)
 	var served sync.Map
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -295,6 +298,7 @@ func checkMarked(t *testing.T, path, host string) {
 }
 
 func TestUnknownSizeEndsWithTheResponse(t *testing.T) {
+	t.Parallel()
 	data := randomData(3<<20 + 123)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Flushing before the end means no Content-Length: the size is unknown until EOF.
@@ -318,6 +322,7 @@ func TestUnknownSizeEndsWithTheResponse(t *testing.T) {
 // A chunked body cut off before its last chunk is a dropped connection, not
 // the end of the file: the first answer is cut short, the retry gets it all.
 func TestCutOffChunkedBodyIsRetriedNotSaved(t *testing.T) {
+	t.Parallel()
 	data := randomData(3<<20 + 123)
 	var cut atomic.Bool // the probe asks for a Range; the first body request is the one that gets cut
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -385,6 +390,7 @@ func TestSlowTrickleIsNotAStall(t *testing.T) {
 
 // An .html file the server sends as an attachment is the download, not a landing page.
 func TestAttachedHTMLIsNotALandingPage(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.URL.Path == "/report" {
@@ -403,6 +409,7 @@ func TestAttachedHTMLIsNotALandingPage(t *testing.T) {
 
 // A failed write must stop the download as failed, with the bytes not counted as written.
 func TestFailedWriteFailsTheDownload(t *testing.T) {
+	t.Parallel()
 	data := randomData(32 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()
@@ -443,6 +450,7 @@ func TestDiskAlmostFullPauses(t *testing.T) {
 }
 
 func TestPauseAndResume(t *testing.T) {
+	t.Parallel()
 	data := randomData(24 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()
@@ -472,6 +480,7 @@ func TestPauseAndResume(t *testing.T) {
 // A server that refuses connections beyond a per-IP limit with 403 must not
 // make the engine throw the link away while other connections still work.
 func TestConnectionLimit403IsNotExpiry(t *testing.T) {
+	t.Parallel()
 	data := randomData(32 << 20)
 	var open atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -500,6 +509,7 @@ func TestConnectionLimit403IsNotExpiry(t *testing.T) {
 
 // When extra connections get 429, the ones already working must keep going.
 func TestPushBackKeepsWorkingConnections(t *testing.T) {
+	t.Parallel()
 	data := randomData(32 << 20)
 	var open atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -545,6 +555,7 @@ func htmlForOtherIPs(data []byte) *httptest.Server {
 // is slow enough that the download is still running when that happens (a
 // download that ends first stops its probes).
 func TestHTMLErrorPageDoesNotMakeFileLinkTheLandingPage(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	srv := htmlForOtherIPs(data)
 	defer srv.Close()
@@ -594,6 +605,7 @@ func TestHTMLErrorPageDoesNotMakeFileLinkTheLandingPage(t *testing.T) {
 // A landing page given as the download link (every connection gets HTML) is
 // recognized as the landing page and every connection resolves from it.
 func TestLandingPageAsLinkResolvesEverywhere(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	srv := htmlForOtherIPs(data)
 	defer srv.Close()
@@ -629,6 +641,7 @@ func TestLandingPageAsLinkResolvesEverywhere(t *testing.T) {
 // whether the link is the file or a landing page, so Wi-Fi's link waits (pending,
 // not failed) instead of probing the same URL too.
 func TestUndecidedWebPageIsStillProbing(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Iface") != "eth" {
@@ -662,6 +675,7 @@ func TestUndecidedWebPageIsStillProbing(t *testing.T) {
 // Every interface needs its own link and the browser can't get one: there is
 // nothing left to try, so the download pauses. Resuming tries again.
 func TestPausesWhenNoInterfaceCanReachTheFile(t *testing.T) {
+	t.Parallel()
 	srv := htmlForOtherIPs(randomData(1 << 20))
 	defer srv.Close()
 	env := &testEnv{ifaces: []Iface{iface("eth", 2, 0), iface("wifi", 2, 0)}, main: "eth"}
@@ -706,6 +720,7 @@ func TestPausesWhenNoInterfaceCanReachTheFile(t *testing.T) {
 // A hotel Wi-Fi serves something else and answers first. The main interface's
 // answer still decides what the file is, so Wi-Fi is the mismatch.
 func TestMainInterfaceDecidesWhatTheFileIs(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	wrong := randomData(1 << 20)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -745,6 +760,7 @@ func waitFinished(t *testing.T, env *testEnv, d *Download, within time.Duration)
 // A busy server during the probe says when to come back; the link waits that
 // long, not a minute, and it costs none of its five tries.
 func TestBusyServerDuringProbeIsWaitedOut(t *testing.T) {
+	t.Parallel()
 	data := randomData(2 << 20)
 	var probes atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -781,6 +797,7 @@ func TestBusyServerDuringProbeIsWaitedOut(t *testing.T) {
 
 // One HTTP error on one connection is a blip: the interface carries on.
 func TestOneHTTPErrorDoesNotStopTheInterface(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	var failed atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -809,6 +826,7 @@ func TestOneHTTPErrorDoesNotStopTheInterface(t *testing.T) {
 }
 
 func TestPauseForVPNWaitsUntilStartedAgain(t *testing.T) {
+	t.Parallel()
 	env := &testEnv{} // no path: the download idles until paused
 	d := New(env, State{ID: "v1", URL: "https://example.com/big.iso", Dir: t.TempDir(), Size: -1,
 		Status: StatusQueued, VPN: paths.VPNOnly, Links: map[string]*Link{}})
@@ -829,6 +847,7 @@ func TestPauseForVPNWaitsUntilStartedAgain(t *testing.T) {
 }
 
 func TestPauseForVPNLeavesAPausedDownloadAlone(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "v2", URL: "https://example.com/big.iso", Dir: t.TempDir(), Size: -1,
 		Status: StatusPaused, VPN: paths.VPNOnly, Links: map[string]*Link{}})
 	d.PauseForVPN()
@@ -849,6 +868,7 @@ func waitAsked(t *testing.T, env *testEnv) {
 }
 
 func TestDiscardDeletesOnlyAnUnfinishedFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	done := New(&testEnv{}, State{ID: "c1", Dir: dir, Filename: "done.bin", Status: StatusCompleted, Links: map[string]*Link{}})
 	half := New(&testEnv{}, State{ID: "c2", Dir: dir, Filename: "half.bin", Status: StatusPaused, Links: map[string]*Link{}})
@@ -868,6 +888,7 @@ func TestDiscardDeletesOnlyAnUnfinishedFile(t *testing.T) {
 }
 
 func TestResumeQueuesAStoppedDownload(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "r1", Dir: t.TempDir(), Status: StatusPaused, Links: map[string]*Link{}})
 	d.Resume()
 	if d.Status() != StatusQueued || d.Yields() || d.Rejoins() {
@@ -876,6 +897,7 @@ func TestResumeQueuesAStoppedDownload(t *testing.T) {
 }
 
 func TestDownloadLimitHoldsAcrossInterfaces(t *testing.T) {
+	t.Parallel()
 	data := randomData(3 << 20)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "f.bin", time.Time{}, bytes.NewReader(data))
@@ -902,6 +924,7 @@ func TestDownloadLimitHoldsAcrossInterfaces(t *testing.T) {
 // Each link counts what its interface fetched, saved with the download, so a
 // finished one can say how the file was shared between connections.
 func TestLinksCountTheirBytesAndKeepThemAcrossARestart(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	counts := map[string]*atomic.Int64{"eth": {}, "wifi": {}}
 	srv := fileServer(t, data, counts)
@@ -940,6 +963,7 @@ func TestLinksCountTheirBytesAndKeepThemAcrossARestart(t *testing.T) {
 // The time a download ran counts only while it ran: a pause before Start
 // is not part of it.
 func TestActiveTimeCountsOnlyTheRun(t *testing.T) {
+	t.Parallel()
 	data := randomData(256 << 10)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "a.bin", t0, bytes.NewReader(data))

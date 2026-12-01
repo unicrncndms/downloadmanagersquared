@@ -14,6 +14,7 @@ func downloadCount(e *Engine) int {
 }
 
 func TestCleanDirRefusesDevicePathsAllowsSharesAndDrives(t *testing.T) {
+	t.Parallel()
 	for _, d := range []string{`\\?\C:\x`, `\\.\pipe\x`, `\\?\UNC\h\s\x`, `//./pipe/x`} {
 		if _, err := cleanDir(d); err == nil {
 			t.Errorf("cleanDir(%q) passed", d)
@@ -27,6 +28,7 @@ func TestCleanDirRefusesDevicePathsAllowsSharesAndDrives(t *testing.T) {
 }
 
 func TestAddRefusesDevicePathDirAndNonFileSource(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +104,7 @@ func TestAMappedDriveIsNotResolved(t *testing.T) {
 // A browser's profile folder is refused: an extension or prefs file written
 // there would change the browser.
 func TestABrowsersProfileFolderIsRefused(t *testing.T) {
+	t.Parallel()
 	roaming, err := windows.KnownFolderPath(windows.FOLDERID_RoamingAppData, 0)
 	if err != nil {
 		t.Skip(err)

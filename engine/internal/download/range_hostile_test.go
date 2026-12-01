@@ -157,6 +157,7 @@ func rightOrNothing(t *testing.T, s Summary, dir string, data []byte) {
 // that does not match its Content-Length, or more bytes than asked for never
 // put a byte where it does not belong.
 func TestHostileRangeAnswersNeverWriteWrongBytes(t *testing.T) {
+	t.Parallel()
 	data := randomData(2 << 20)
 	for _, c := range []struct {
 		name         string
@@ -227,6 +228,7 @@ func TestHostileRangeAnswersNeverWriteWrongBytes(t *testing.T) {
 // A size that does not fit the disk is refused before the file is made, so
 // nothing is truncated to it: the folder stays empty and the download pauses.
 func TestHugeAdvertisedSizeIsRefusedBeforeTheFileExists(t *testing.T) {
+	t.Parallel()
 	for _, total := range []int64{1 << 62, 1<<63 - 1} {
 		url := rawServer(t, func(c net.Conn, r *http.Request) {
 			reply(c, "206 Partial Content", 1, []byte{0}, attach, `ETag: "v1"`, fmt.Sprintf("Content-Range: bytes 0-0/%d", total))
@@ -244,6 +246,7 @@ func TestHugeAdvertisedSizeIsRefusedBeforeTheFileExists(t *testing.T) {
 // Ten MiB of headers per connection is where each connection fails, and the
 // memory they take stays bounded (Go's transport limit, MaxResponseHeaderBytes).
 func TestHeaderFloodStopsAtTheLimit(t *testing.T) {
+	// not parallel: it measures the whole process's allocations
 	var conns atomic.Int64
 	url := rawServer(t, func(c net.Conn, r *http.Request) {
 		conns.Add(1)
@@ -318,6 +321,7 @@ func TestStalledBodyIsCutAndRetriedAfterBackoff(t *testing.T) {
 
 // Content-Encoding: gzip is not undone: the saved bytes are the served bytes.
 func TestContentEncodingIsNotDecoded(t *testing.T) {
+	t.Parallel()
 	gz := append([]byte{0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3}, randomData(100<<10)...) // not even valid gzip
 	url := rawServer(t, func(c net.Conn, r *http.Request) {
 		if ae := r.Header.Get("Accept-Encoding"); ae != "identity" {
@@ -335,6 +339,7 @@ func TestContentEncodingIsNotDecoded(t *testing.T) {
 // A 200 text/html with Content-Disposition: attachment is pinned as the file:
 // it is saved under the name the server gave, as an .html the user asked for.
 func TestAttachedHTMLIsSavedUnderTheGivenName(t *testing.T) {
+	t.Parallel()
 	page := []byte("<html>report</html>")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -353,6 +358,7 @@ func TestAttachedHTMLIsSavedUnderTheGivenName(t *testing.T) {
 // page never reaches the file. The file is the served one, or the link is
 // given up; never mixed bytes.
 func TestPortalRedirectOnOneConnectionNeverMixesBytes(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	var n atomic.Int64
 	portal := rawServer(t, func(c net.Conn, r *http.Request) {
@@ -373,6 +379,7 @@ func TestPortalRedirectOnOneConnectionNeverMixesBytes(t *testing.T) {
 // fails the download; without one the file completes and nothing says it was
 // checked (HashResult stays empty, no "match").
 func TestSameSizeSameETagDifferentBytes(t *testing.T) {
+	t.Parallel()
 	data := randomData(1 << 20)
 	bad := append([]byte{}, data...)
 	bad[len(bad)/2] ^= 0xFF
@@ -394,6 +401,7 @@ func TestSameSizeSameETagDifferentBytes(t *testing.T) {
 
 // An HTTPS server with a certificate for another name fails; there is no way on.
 func TestHTTPSCertificateForAnotherNameFails(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("x")) }))
 	defer srv.Close()
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
@@ -419,6 +427,7 @@ func TestHTTPSCertificateForAnotherNameFails(t *testing.T) {
 // A reset after the headers of every third range: the parts are fetched again
 // and the file matches.
 func TestResetAfterHeadersResumes(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	var n atomic.Int64
 	url := rawServer(t, func(c net.Conn, r *http.Request) {
@@ -441,6 +450,7 @@ func TestResetAfterHeadersResumes(t *testing.T) {
 // A network that blocks 443 and lets 80 through does not turn an https link
 // into an http one: no connection to port 80 is made.
 func TestHTTPSLinkNeverFallsBackToHTTP(t *testing.T) {
+	t.Parallel()
 	var got443, got80 atomic.Int64
 	client := netif.NewHTTPClient(func(ctx context.Context, network, addr string) (net.Conn, error) {
 		switch {

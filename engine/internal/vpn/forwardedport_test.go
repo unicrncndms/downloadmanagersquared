@@ -21,6 +21,7 @@ func typedPort(t *testing.T, r *rig) int {
 }
 
 func TestATypedInPortIsKeptWithItsTunnel(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	priv, pub, _ := tunnel.GenerateKey()
 	conf := vpntest.NewServer(t, pub).Conf(priv)
@@ -55,6 +56,7 @@ func TestATypedInPortIsKeptWithItsTunnel(t *testing.T) {
 }
 
 func TestForwardedPortsOutOfRangeWithoutATunnelOrForPIAAreRefused(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f, "lo", "lo2")
 	if err := r.SetForwardedPort("lo", 41000); err == nil || !strings.Contains(err.Error(), "no imported VPN tunnel") {
@@ -79,6 +81,7 @@ func TestForwardedPortsOutOfRangeWithoutATunnelOrForPIAAreRefused(t *testing.T) 
 }
 
 func TestAPortFromBeforeIsAdoptedOnlyByAnImportedTunnelWithoutOne(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	priv, pub, _ := tunnel.GenerateKey()
 	if err := r.Import("lo", vpntest.NewServer(t, pub).Conf(priv)); err != nil {

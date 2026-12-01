@@ -13,6 +13,7 @@ import (
 // carries no secret: no password, query string, cookie or token, whether from
 // the download's own URLs or from engine.log.
 func TestDiagnosticsCarryNoSecrets(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {

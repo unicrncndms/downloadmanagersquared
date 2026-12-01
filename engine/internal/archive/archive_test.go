@@ -103,6 +103,7 @@ func checkRanges(t *testing.T, a *Archive) {
 }
 
 func TestReadsWhatGosWriterWrote(t *testing.T) {
+	t.Parallel()
 	when := time.Date(2024, 5, 6, 7, 8, 9, 0, time.UTC)
 	text := bytes.Repeat([]byte("hello, archive "), 1000)
 	bin := random(5000)
@@ -154,6 +155,7 @@ func TestReadsWhatGosWriterWrote(t *testing.T) {
 }
 
 func TestAnEntrysRangeIncludesItsDataDescriptor(t *testing.T) {
+	t.Parallel()
 	b := goZip(t, "", goFile{name: "a.txt", data: []byte("aaaa")}, goFile{name: "b.txt", data: []byte("bbbb")})
 	a := readBytes(t, b)
 	for _, e := range a.Entries {
@@ -165,6 +167,7 @@ func TestAnEntrysRangeIncludesItsDataDescriptor(t *testing.T) {
 }
 
 func TestDOSTimesAreUsedWithoutAnExtendedTimestamp(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	h := &zip.FileHeader{Name: "old.txt", Method: zip.Store}
@@ -197,6 +200,7 @@ func (r tailOnly) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func TestNeedGivesTheExactTailAndReadNeedsNoMore(t *testing.T) {
+	t.Parallel()
 	b := goZip(t, "", goFile{name: "big.bin", data: random(300 << 10), store: true}, goFile{name: "x.txt", data: []byte("x")})
 	size := int64(len(b))
 
@@ -214,6 +218,7 @@ func TestNeedGivesTheExactTailAndReadNeedsNoMore(t *testing.T) {
 }
 
 func TestNeedAsksForMoreWhenALongCommentHidesTheEnd(t *testing.T) {
+	t.Parallel()
 	comment := strings.Repeat("c", 65535)
 	b := goZip(t, comment, goFile{name: "big.bin", data: random(300 << 10), store: true})
 	size := int64(len(b))
@@ -236,6 +241,7 @@ func TestNeedAsksForMoreWhenALongCommentHidesTheEnd(t *testing.T) {
 }
 
 func TestNeedOnASmallFileAsksForAtMostTheFile(t *testing.T) {
+	t.Parallel()
 	b := goZip(t, "", goFile{name: "a.txt", data: []byte("a")})
 	n, err := Need(bytes.NewReader(b), int64(len(b)), TailGuess)
 	if err != nil {
@@ -247,6 +253,7 @@ func TestNeedOnASmallFileAsksForAtMostTheFile(t *testing.T) {
 }
 
 func TestReadsMoreThan65535Entries(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("writes 70,000 Entries")
 	}
@@ -452,6 +459,7 @@ func raw(t *testing.T, o rawOpts, entries ...rawEntry) []byte {
 }
 
 func TestReadsOffsetsBeyond4GB(t *testing.T) {
+	t.Parallel()
 	f, err := os.Create(filepath.Join(t.TempDir(), "huge.zip"))
 	if err != nil {
 		t.Fatal(err)
@@ -492,6 +500,7 @@ func TestReadsOffsetsBeyond4GB(t *testing.T) {
 }
 
 func TestDataBeforeTheArchiveShiftsTheOffsets(t *testing.T) {
+	t.Parallel()
 	b := raw(t, rawOpts{prefix: 1000}, rawEntry{name: "a.txt", data: []byte("a")}, rawEntry{name: "b.txt", data: []byte("b")})
 	a := readBytes(t, b)
 	if a.Entries[0].Start != 1000 {
@@ -501,6 +510,7 @@ func TestDataBeforeTheArchiveShiftsTheOffsets(t *testing.T) {
 }
 
 func TestTheseArchivesCantBeDownloadedAsAFolder(t *testing.T) {
+	t.Parallel()
 	file := func(name string) rawEntry { return rawEntry{name: name, data: []byte("x")} }
 	cases := []struct {
 		name string
@@ -546,6 +556,7 @@ func TestTheseArchivesCantBeDownloadedAsAFolder(t *testing.T) {
 }
 
 func TestNeedSaysWhenItIsntAZip(t *testing.T) {
+	t.Parallel()
 	b := random(200 << 10)
 	_, err := Need(bytes.NewReader(b), int64(len(b)), int64(len(b)))
 	var u *Unsupported
@@ -555,6 +566,7 @@ func TestNeedSaysWhenItIsntAZip(t *testing.T) {
 }
 
 func TestNamesWindowsCantUseAreChanged(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ stored, want string }{
 		{"CON", "_CON"},
 		{"dir/nul.txt", "dir/_nul.txt"},
@@ -595,6 +607,7 @@ func TestNamesWindowsCantUseAreChanged(t *testing.T) {
 }
 
 func TestSeparatorsAndDotFoldersAreNotRenames(t *testing.T) {
+	t.Parallel()
 	a := readBytes(t, raw(t, rawOpts{}, rawEntry{name: `./a\\b/./c.txt`, data: []byte("x")}))
 	if got := a.Entries[0].Name; got != "a/b/c.txt" {
 		t.Fatalf("name %q", got)
@@ -605,6 +618,7 @@ func TestSeparatorsAndDotFoldersAreNotRenames(t *testing.T) {
 }
 
 func TestNamesNotMarkedUTF8AreReadAsCodePage437(t *testing.T) {
+	t.Parallel()
 	a := readBytes(t, raw(t, rawOpts{}, rawEntry{name: "gr\x81\xe1e.txt", data: []byte("x")}))
 	if got := a.Entries[0].Name; got != "grüße.txt" {
 		t.Fatalf("name %q", got)
@@ -619,6 +633,7 @@ func TestNamesNotMarkedUTF8AreReadAsCodePage437(t *testing.T) {
 }
 
 func TestTheOutputRoot(t *testing.T) {
+	t.Parallel()
 	file := func(name string) rawEntry { return rawEntry{name: name, data: []byte("x")} }
 	cases := []struct {
 		name    string
@@ -643,6 +658,7 @@ func TestTheOutputRoot(t *testing.T) {
 }
 
 func TestAnEmptyArchiveHasNoEntries(t *testing.T) {
+	t.Parallel()
 	a := readBytes(t, goZip(t, ""))
 	if len(a.Entries) != 0 || a.Root != "" || a.Total != 0 {
 		t.Fatalf("%+v", a)
@@ -650,6 +666,7 @@ func TestAnEmptyArchiveHasNoEntries(t *testing.T) {
 }
 
 func TestNeedSettlesWhenTheZIP64RecordIsLong(t *testing.T) {
+	t.Parallel()
 	b := raw(t, rawOpts{zip64: true, end64Pad: 300}, rawEntry{name: "pad.bin", data: random(100 << 10)}, rawEntry{name: "a.txt", data: []byte("a")})
 	size := int64(len(b))
 	have := int64(endLen)
@@ -673,6 +690,7 @@ func TestNeedSettlesWhenTheZIP64RecordIsLong(t *testing.T) {
 }
 
 func TestAFolderAttributeMakesAFolder(t *testing.T) {
+	t.Parallel()
 	a := readBytes(t, raw(t, rawOpts{},
 		rawEntry{name: "assets", external: 0x10},
 		rawEntry{name: "lib", madeBy: 3 << 8, external: 0o040755 << 16},
@@ -686,6 +704,7 @@ func TestAFolderAttributeMakesAFolder(t *testing.T) {
 }
 
 func TestAStoredEntryMustBeAsLongAsItsFile(t *testing.T) {
+	t.Parallel()
 	b := raw(t, rawOpts{}, rawEntry{name: "a", data: []byte("abc")})
 	// Make the central directory's uncompressed size disagree.
 	at := bytes.LastIndex(b, []byte{0x50, 0x4b, 0x01, 0x02})
@@ -698,6 +717,7 @@ func TestAStoredEntryMustBeAsLongAsItsFile(t *testing.T) {
 }
 
 func TestNTFSTimesFarFrom1970(t *testing.T) {
+	t.Parallel()
 	for _, want := range []time.Time{time.Date(1700, 1, 2, 3, 4, 5, 0, time.UTC), time.Date(2400, 6, 7, 8, 9, 10, 0, time.UTC)} {
 		ticks := uint64(want.Unix()+11644473600) * 1e7
 		f := le16(le16(le32(nil, 0), 1), 24)

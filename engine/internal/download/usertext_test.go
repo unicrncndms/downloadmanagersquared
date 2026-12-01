@@ -16,6 +16,7 @@ import (
 // A card never shows a raw Go error for the errors Windows and the network
 // commonly give: it says what happened, where, and what to do.
 func TestUserTextWordsCommonErrors(t *testing.T) {
+	t.Parallel()
 	path := func(p string, e error) error { return &fs.PathError{Op: "write", Path: p, Err: e} }
 	dial := func(e error) error {
 		return &url.Error{Op: "Get", URL: "https://x.example/f", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connectex", e)}}

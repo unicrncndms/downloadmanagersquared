@@ -9,6 +9,7 @@ import (
 )
 
 func TestASavedStateHoldsNoReadableCookie(t *testing.T) {
+	t.Parallel()
 	st := State{ID: "a", Cookie: "session=secret", Links: map[string]*Link{
 		"eth": {URL: "https://example.com/a", Cookie: "sid=hidden"},
 	}}
@@ -29,6 +30,7 @@ func TestASavedStateHoldsNoReadableCookie(t *testing.T) {
 }
 
 func TestAPlainTextCookieFromAnOlderVersionStillLoads(t *testing.T) {
+	t.Parallel()
 	var st State
 	if err := json.Unmarshal([]byte(`{"id":"a","cookie":"session=old","links":{"eth":{"cookie":"sid=old"}}}`), &st); err != nil {
 		t.Fatal(err)
@@ -43,6 +45,7 @@ func TestAPlainTextCookieFromAnOlderVersionStillLoads(t *testing.T) {
 }
 
 func TestACookieThatCantBeDecryptedCountsAsNone(t *testing.T) {
+	t.Parallel()
 	var st State
 	err := json.Unmarshal([]byte(`{"id":"a","cookie":"dpapi:AAAA","links":{"eth":{"cookie":"dpapi:not base64!"}}}`), &st)
 	if err != nil {
@@ -54,6 +57,7 @@ func TestACookieThatCantBeDecryptedCountsAsNone(t *testing.T) {
 }
 
 func TestACookieNeverPrintsInALog(t *testing.T) {
+	t.Parallel()
 	l := &Link{URL: "https://example.com/a", Cookie: "sid=hidden"}
 	if s := fmt.Sprintf("%v %s %+v", l.Cookie, l.Cookie, *l); strings.Contains(s, "sid=hidden") {
 		t.Fatalf("printed %q", s)
@@ -61,6 +65,7 @@ func TestACookieNeverPrintsInALog(t *testing.T) {
 }
 
 func TestNoCookieSavesAsNoField(t *testing.T) {
+	t.Parallel()
 	b, _ := json.Marshal(State{ID: "a"})
 	if bytes.Contains(b, []byte(`"cookie"`)) {
 		t.Fatalf("an empty cookie was saved:\n%s", b)

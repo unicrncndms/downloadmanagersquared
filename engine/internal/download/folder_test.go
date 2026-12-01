@@ -183,6 +183,7 @@ func TestZipDownloadsAsAFolder(t *testing.T) {
 // A single top-level folder is the output folder, not nested twice, and a
 // taken name is numbered.
 func TestOneTopFolderIsntNestedAndATakenNameIsNumbered(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("big/", 6, 64<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -207,6 +208,7 @@ func TestOneTopFolderIsntNestedAndATakenNameIsNumbered(t *testing.T) {
 // An archive that can't be downloaded as a folder ends as a normal .zip,
 // with the reason in Details.
 func TestAnEncryptedArchiveDownloadsAsAZip(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 4, 64<<10)
 	files[2].flags = 1 // encrypted
 	data := buildZip(t, files)
@@ -228,6 +230,7 @@ func TestAnEncryptedArchiveDownloadsAsAZip(t *testing.T) {
 // Stopped midway and opened again from its saved state, the download goes on
 // without extracting the finished Entries again.
 func TestResumeLeavesFinishedEntriesAlone(t *testing.T) {
+	// not parallel: it stops the download partway, which other tests' load makes it miss
 	files := manyFiles("", 40, 512<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -315,6 +318,7 @@ func corruptedRun(t *testing.T, n int) (*Download, []zipFile, string) {
 }
 
 func TestACorruptedChunkIsFetchedAgainOnce(t *testing.T) {
+	t.Parallel()
 	d, files, out := corruptedRun(t, 1)
 	if s := d.Summary(); s.Status != StatusCompleted {
 		t.Fatalf("status %s: %s", s.Status, s.Error)
@@ -323,6 +327,7 @@ func TestACorruptedChunkIsFetchedAgainOnce(t *testing.T) {
 }
 
 func TestAChunkCorruptedTwicePauses(t *testing.T) {
+	t.Parallel()
 	d, _, _ := corruptedRun(t, 2)
 	s := d.Summary()
 	if s.Status != StatusPaused || !strings.Contains(s.Error, ".bin") {
@@ -331,6 +336,7 @@ func TestAChunkCorruptedTwicePauses(t *testing.T) {
 }
 
 func TestTurningTheModeOnIsRefused(t *testing.T) {
+	t.Parallel()
 	cases := map[string]State{
 		"typed hash": {SHA256: strings.Repeat("a", 64)},
 		"freed":      {Folder: &Folder{On: true, Into: "x", Freed: []Range{{0, 10}}}},
@@ -368,6 +374,7 @@ func orDefault(s, def string) string {
 // Switched on late, with a folder elsewhere on the same drive: the .part moves
 // there, the tail is fetched next, and the download still ends as a folder.
 func TestSwitchingOnLateMovesThePartAndEndsAsAFolder(t *testing.T) {
+	// not parallel: it stops the download partway, which other tests' load makes it miss
 	files := manyFiles("", 32, 512<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -409,6 +416,7 @@ func TestSwitchingOnLateMovesThePartAndEndsAsAFolder(t *testing.T) {
 // The server's MD5 can't be checked without the whole file: it is skipped,
 // with a note.
 func TestTheServersMD5IsSkippedWithANote(t *testing.T) {
+	t.Parallel()
 	files := manyFiles("", 4, 64<<10)
 	data := buildZip(t, files)
 	wrong := make([]byte, 16)
@@ -425,6 +433,7 @@ func TestTheServersMD5IsSkippedWithANote(t *testing.T) {
 
 // Removing an unfinished Download as folder with its file deletes the folder and the .part.
 func TestDiscardDeletesTheFolderAndThePart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	out := filepath.Join(dir, "big")
 	os.MkdirAll(filepath.Join(out, "sub"), 0o755)
@@ -444,6 +453,7 @@ func TestDiscardDeletesTheFolderAndThePart(t *testing.T) {
 
 // A state naming a folder the engine did not make (no Made) loses only its .part: the folder may be the user's.
 func TestDiscardLeavesAFolderTheEngineDidNotMake(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	out := filepath.Join(dir, "mine")
 	os.MkdirAll(out, 0o755)
@@ -464,6 +474,7 @@ func TestDiscardLeavesAFolderTheEngineDidNotMake(t *testing.T) {
 // Deleting the output folder midway pauses the download instead of extracting
 // into nothing.
 func TestARemovedFolderPauses(t *testing.T) {
+	// not parallel: it stops the download partway, which other tests' load makes it miss
 	files := manyFiles("", 40, 512<<10)
 	data := buildZip(t, files)
 	srv := newZipServer(data)
@@ -501,6 +512,7 @@ func TestARemovedFolderPauses(t *testing.T) {
 // Deleting the folder in Explorer removes what is in it first: a file or
 // subfolder of it not found counts as the folder removed, not as a failure.
 func TestGoneInsideTellsAPartlyDeletedFolder(t *testing.T) {
+	t.Parallel()
 	out := filepath.Join(t.TempDir(), "big")
 	in := filepath.Join(out, "dir1", "file029.bin")
 	renamed := os.Rename(in+".dms.part", in) // the case from CI
@@ -525,6 +537,7 @@ func TestGoneInsideTellsAPartlyDeletedFolder(t *testing.T) {
 // the next run clears it. (An unreadable archive falls back to a file instead,
 // and a damaged Entry pauses, so the error is put in as the extraction would.)
 func TestAnExtractionErrorFailsTheExtraction(t *testing.T) {
+	t.Parallel()
 	data := buildZip(t, manyFiles("", 40, 512<<10))
 	srv := newZipServer(data)
 	defer srv.Close()

@@ -11,6 +11,7 @@ import (
 )
 
 func TestNewer(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		a, b string
 		want bool
@@ -30,6 +31,7 @@ func TestNewer(t *testing.T) {
 }
 
 func TestDueOncePerDay(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 	if !(State{}).Due(now) {
 		t.Error("never checked: due")
@@ -46,6 +48,7 @@ func TestDueOncePerDay(t *testing.T) {
 }
 
 func TestStateSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "update.json")
 	s := State{Checked: time.Now().UTC().Truncate(time.Second), Latest: "0.9.0", URL: "https://github.com/o/r/releases/tag/v0.9.0"}
 	if err := s.Save(path); err != nil {
@@ -67,6 +70,7 @@ func TestStateSurvivesRestart(t *testing.T) {
 }
 
 func TestFetch(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/ok":
@@ -93,6 +97,7 @@ func TestFetch(t *testing.T) {
 }
 
 func TestLoadRefusesAReleaseFetchWouldNotHaveAccepted(t *testing.T) {
+	t.Parallel()
 	for _, saved := range []string{
 		`{"checked":"2026-11-07T12:00:00Z","latest":"0.9.0","url":"https://evil.example/x"}`,
 		`{"checked":"2026-11-07T12:00:00Z","latest":"0.9.0","url":"javascript:alert(1)"}`,

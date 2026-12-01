@@ -12,6 +12,7 @@ import (
 // An IPv6 address that carries an internal IPv4 one (a NAT64 or 6to4 gateway, or
 // the old compatible form) is as internal as that address; a public one is not.
 func TestInternalIPSeesIPv4InsideIPv6(t *testing.T) {
+	t.Parallel()
 	for ip, want := range map[string]bool{
 		"::ffff:127.0.0.1": true, "::127.0.0.1": true, "::10.0.0.1": true,
 		"64:ff9b::7f00:1": true, "64:ff9b::a00:1": true, "64:ff9b::c0a8:101": true,
@@ -32,6 +33,7 @@ func (fakePublic) RemoteAddr() net.Addr {
 }
 
 func TestGuardRefusesWhatAServerChose(t *testing.T) {
+	t.Parallel()
 	lan := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }))
 	defer lan.Close()
 	lan2 := httptest.NewServer(http.RedirectHandler(lan.URL, http.StatusFound))

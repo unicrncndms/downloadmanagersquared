@@ -14,6 +14,7 @@ import (
 )
 
 func TestSameRouterGoesByGatewayMACNotGatewayIP(t *testing.T) {
+	t.Parallel()
 	gw := net.IPv4(192, 168, 1, 1)
 	got := SameRouter([]Interface{
 		{ID: "eth", Gateway: gw, GatewayMAC: "aa:aa:aa:aa:aa:aa"},
@@ -72,6 +73,7 @@ func stunServer(t *testing.T, public net.IP, drop int) net.Addr {
 }
 
 func TestStunQueryReadsTheMappedAddressAndResends(t *testing.T) {
+	t.Parallel()
 	public := net.IPv4(203, 0, 113, 7)
 	server := stunServer(t, public, 1)
 	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
@@ -91,6 +93,7 @@ func TestStunQueryReadsTheMappedAddressAndResends(t *testing.T) {
 }
 
 func TestStunAnswerToAnotherRequestIsIgnored(t *testing.T) {
+	t.Parallel()
 	_, txid := stunRequest()
 	resp := make([]byte, 20)
 	binary.BigEndian.PutUint16(resp[0:], stunBindSuccess)
@@ -136,6 +139,7 @@ func stunServer6(t *testing.T, public net.IP) net.Addr {
 // Check lines over IPv6: the STUN answer's IPv6 family is read, and the line is
 // its /64.
 func TestStunOverIPv6ReadsTheIPv6AddressAndLinesCompareBy64(t *testing.T) {
+	t.Parallel()
 	public := net.ParseIP("2001:470:1:2:a:b:c:d")
 	server := stunServer6(t, public)
 	pc, err := net.ListenPacket("udp6", "[::1]:0")

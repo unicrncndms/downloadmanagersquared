@@ -13,6 +13,7 @@ import (
 // At every size the mark is the same left to right, and down its middle lie
 // the tile, the violet chevron's point and the teal one's.
 func TestEverySizeIsTheSameDrawing(t *testing.T) {
+	t.Parallel()
 	for _, n := range Sizes {
 		img := Draw(n, nil)
 		for y := range n {
@@ -34,6 +35,7 @@ func TestEverySizeIsTheSameDrawing(t *testing.T) {
 }
 
 func TestIcoHoldsEveryImage(t *testing.T) {
+	t.Parallel()
 	b := ICO(Entry{16, []byte("ab")}, Entry{256, []byte("cde")})
 	if len(b) != 6+32+5 || b[4] != 2 || b[6] != 16 || b[22] != 0 {
 		t.Fatalf("bad ico % x", b)
@@ -43,6 +45,7 @@ func TestIcoHoldsEveryImage(t *testing.T) {
 // MARK_SHEET=<file.png> go test ./internal/mark writes a contact sheet: every
 // size at 1:1 on light and dark, and enlarged 8x, with and without a status dot.
 func TestContactSheet(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("MARK_SHEET")
 	if path == "" {
 		t.Skip("MARK_SHEET not set")

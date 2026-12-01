@@ -16,6 +16,7 @@ import (
 )
 
 func TestAddRefusesLinksThatAreNotDownloads(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	for _, u := range []string{
 		`file:///C:/x`, `javascript:alert(1)`, `data:text/html,x`, `ws://x`, `//host/x`,
@@ -43,6 +44,7 @@ func TestAddRefusesLinksThatAreNotDownloads(t *testing.T) {
 // The password of an http link is in neither the saved state, the state sent to the pages,
 // the diagnostics nor the download's log. (Fix: audit-2026-11-27-security/01.)
 func TestAddedLinksPasswordLeavesNoTraceAnywhere(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	const pass = "hunter2sentinel"
 	id, err := e.Add(AddRequest{URL: "http://user:" + pass + "@example.com/file.zip"})
@@ -79,6 +81,7 @@ func TestAddedLinksPasswordLeavesNoTraceAnywhere(t *testing.T) {
 
 // A browser-saved file path that is a device, a directory, a share or a huge file is not read.
 func TestAddFilePathRefusesDevicesDirectoriesAndHugeFiles(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	dir := t.TempDir()
 	huge := filepath.Join(dir, "huge.torrent")
@@ -99,6 +102,7 @@ func TestAddFilePathRefusesDevicesDirectoriesAndHugeFiles(t *testing.T) {
 // UNC folders (\\server\share) are allowed by decision (audit-2026-11-27-security/30, Robin), and
 // not resolved or touched when checked; the loopback counter proves the check connects to nothing.
 func TestHostilePathsAreRefusedOrLeftUntouched(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.2:445")
 	var connects atomic.Int32
 	if err == nil {
@@ -152,6 +156,7 @@ func TestHostilePathsAreRefusedOrLeftUntouched(t *testing.T) {
 
 // Every RPC that takes a folder goes through the same check, through the method table.
 func TestRPCFoldersRefuseDevicePathsAndRelatives(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	id, err := e.Add(AddRequest{URL: "https://example.com/a.iso"})
 	if err != nil {
@@ -179,6 +184,7 @@ func TestRPCFoldersRefuseDevicePathsAndRelatives(t *testing.T) {
 
 // A file is renamed to a name Windows takes as a plain file in the same folder, whatever was sent.
 func TestRenameAndFilenameBecomeSafeNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{`..\x`, `a\b`, `CON`, `con.txt`, strings.Repeat("a", 300) + ".zip", "a\r\nb", "a\x00b", strings.Repeat("é", 10000), "invoice\u202efdp.exe", `x.bat::$DATA`, `x.bat.`, `x.bat `} {
 		got := download.CleanFileName(name)
 		switch {
@@ -212,6 +218,7 @@ func TestRenameAndFilenameBecomeSafeNames(t *testing.T) {
 // server refuses an oversized one) and the cookie is stored sealed; the 4 MiB line limit of the pipe
 // bounds both. A 1 MiB cookie is accepted and a download made.
 func TestHugeUserAgentAndCookieAreBoundedByTheLineLimit(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	id, err := e.Add(AddRequest{URL: "https://example.com/a.iso", UserAgent: strings.Repeat("u", 8<<10+1), Cookie: strings.Repeat("c=1; ", 1<<20/5)})
 	if err != nil {
@@ -236,6 +243,7 @@ func TestHugeUserAgentAndCookieAreBoundedByTheLineLimit(t *testing.T) {
 }
 
 func TestChecksumsAreStrict(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	good := strings.Repeat("ab", 32)
 	for _, c := range []string{
@@ -258,6 +266,7 @@ func TestChecksumsAreStrict(t *testing.T) {
 
 // setHashes on a completed download re-hashes the whole file: allowed, one at a time (pinned).
 func TestSetHashesOnACompletedDownloadChecksOnceAtATime(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	dir := t.TempDir()
 	id, err := e.Add(AddRequest{URL: "https://example.com/a.iso", Dir: dir})

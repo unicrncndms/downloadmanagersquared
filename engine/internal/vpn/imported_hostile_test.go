@@ -13,6 +13,7 @@ import (
 )
 
 func TestTwoImportsOfOneKeyAtOnceLetOnlyOneIn(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	r.ifaces = append(r.ifaces, Iface{ID: "wifi", Name: "Wi-Fi"})
 	r.tick(time.Now())
@@ -40,6 +41,7 @@ func TestTwoImportsOfOneKeyAtOnceLetOnlyOneIn(t *testing.T) {
 // tunnel goes (ADR 0005 keeps the keys sealed; the folder's rights are the
 // guard). Pinned, shared with ticket 22.
 func TestAPlainSavedConfWithAnotherEndpointIsLoadedAsWritten(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, Options{})
 	priv, _, _ := tunnel.GenerateKey()
 	_, peer, _ := tunnel.GenerateKey()

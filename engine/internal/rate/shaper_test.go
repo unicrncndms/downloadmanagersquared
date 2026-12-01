@@ -60,6 +60,7 @@ func both(t *testing.T, s *Shaper, addr string, f func(net.Conn)) time.Duration 
 }
 
 func TestDownloadLimitHoldsAcrossConnections(t *testing.T) {
+	t.Parallel()
 	const size = 200 << 10
 	addr := serve(t, size)
 	s := NewShaper()
@@ -75,6 +76,7 @@ func TestDownloadLimitHoldsAcrossConnections(t *testing.T) {
 }
 
 func TestUploadLimitHoldsAcrossConnections(t *testing.T) {
+	t.Parallel()
 	addr := serve(t, 0)
 	s := NewShaper()
 	s.SetLimits(200<<10, 0)
@@ -89,6 +91,7 @@ func TestUploadLimitHoldsAcrossConnections(t *testing.T) {
 }
 
 func TestNoLimitIsFast(t *testing.T) {
+	t.Parallel()
 	const size = 4 << 20
 	addr := serve(t, size)
 	s := NewShaper()
@@ -99,6 +102,7 @@ func TestNoLimitIsFast(t *testing.T) {
 }
 
 func TestPacketsCountAgainstTheSameLimit(t *testing.T) {
+	t.Parallel()
 	a, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +124,7 @@ func TestPacketsCountAgainstTheSameLimit(t *testing.T) {
 }
 
 func TestTheLowerOfAShaperAndItsParentWins(t *testing.T) {
+	t.Parallel()
 	const size = 200 << 10
 	addr := serve(t, size)
 	read := func(c net.Conn) { io.Copy(io.Discard, c) }
@@ -135,6 +140,7 @@ func TestTheLowerOfAShaperAndItsParentWins(t *testing.T) {
 }
 
 func TestTookWaitsForTheDownloadLimit(t *testing.T) {
+	t.Parallel()
 	s := NewShaper()
 	s.SetLimits(0, 200<<10)
 	start := time.Now()
@@ -152,6 +158,7 @@ func TestTookWaitsForTheDownloadLimit(t *testing.T) {
 }
 
 func TestClosingAShapedConnWakesAPausedWrite(t *testing.T) {
+	t.Parallel()
 	addr := serve(t, 0)
 	c, err := net.Dial("tcp4", addr)
 	if err != nil {
@@ -180,6 +187,7 @@ func TestClosingAShapedConnWakesAPausedWrite(t *testing.T) {
 // A limit set after a shaper ran free holds from the next wait, and clearing it
 // makes waits free again.
 func TestLimitSetAndClearedAtRunTime(t *testing.T) {
+	t.Parallel()
 	s := NewShaper()
 	ctx := context.Background()
 	if err := s.wait(ctx, pickDown, 1<<20); err != nil {

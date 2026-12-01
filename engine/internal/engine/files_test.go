@@ -107,6 +107,7 @@ func TestBrokenStateFilesAreSetAsideWhileTheOthersLoad(t *testing.T) {
 // A download saved before cookies were encrypted is rewritten encrypted on the
 // first save after loading, not only once it changes or the engine exits.
 func TestPlainCookiesFromAnOlderVersionAreEncryptedRightAway(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "downloads", "old.json")
 	os.MkdirAll(filepath.Dir(path), 0o755)
@@ -133,6 +134,7 @@ func TestPlainCookiesFromAnOlderVersionAreEncryptedRightAway(t *testing.T) {
 // A download file that can't be read is set aside without its cookies, and
 // one set aside by an older version loses them at the next start.
 func TestSetAsideDownloadFilesKeepNoCookies(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dl := filepath.Join(dir, "downloads")
 	os.MkdirAll(dl, 0o755)
@@ -213,6 +215,7 @@ func (c *closeWatcher) Close() error {
 }
 
 func TestQuitSavesStateBeforeThePipeCloses(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ln := &closeWatcher{}
 	e, err := open(dir, ln)
@@ -240,6 +243,7 @@ func TestQuitSavesStateBeforeThePipeCloses(t *testing.T) {
 }
 
 func TestACompletedDownloadKeepsNoCookie(t *testing.T) {
+	t.Parallel()
 	data := bytes.Repeat([]byte("dms"), 100000)
 	var sent []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -277,6 +281,7 @@ func TestACompletedDownloadKeepsNoCookie(t *testing.T) {
 }
 
 func TestGroupNoticeWaitsForTheLastPartAndCountsFailures(t *testing.T) {
+	t.Parallel()
 	part := func(st download.Status) download.Summary {
 		return download.Summary{Filename: "v.part1.rar", GroupName: "v.rar", Status: st}
 	}
@@ -295,6 +300,7 @@ func TestGroupNoticeWaitsForTheLastPartAndCountsFailures(t *testing.T) {
 }
 
 func TestFinishNoticeSaysWhatEndedAndRespectsTheSetting(t *testing.T) {
+	t.Parallel()
 	done := download.Summary{Filename: "a.zip", Status: download.StatusCompleted}
 	failed := download.Summary{Filename: "b.zip", Status: download.StatusFailed, Error: "disk full"}
 	if title, msg, ok := finishNotice(done, true); !ok || title != "Download complete" || msg != "a.zip" {

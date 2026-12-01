@@ -27,6 +27,7 @@ func realFolder(t *testing.T, id *windows.KNOWNFOLDERID) string {
 
 // Folders where a file runs by itself or belongs to the programs: every RPC that takes a folder refuses them, and nothing is written there.
 func TestFoldersWhereFilesRunAreRefusedByEveryRPC(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	exeDir, _ := os.Executable()
 	for _, dir := range []string{
@@ -63,6 +64,7 @@ func TestFoldersWhereFilesRunAreRefusedByEveryRPC(t *testing.T) {
 // The engine's own data folder (settings, state) and the browser profiles in it (webview, resolver-profile)
 // are refused as download folders; a drive root is still allowed.
 func TestDataFolderAndDriveRootAreNotRefused(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	if _, err := cleanDir(`C:\`); err != nil {
 		t.Errorf("a download folder of C:\\ is refused: %v", err)
@@ -191,6 +193,7 @@ func TestKeepAllConnectionsRaisesOnePromptAtATime(t *testing.T) {
 
 // A question is answered once, with one of its own choices; an unknown question is refused.
 func TestAnswerAskTakesOnlyHeldQuestionsAndTheirChoices(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	res, err := e.addAsking(AddRequest{URL: "https://example.com/a.iso", CheckDup: true, Ask: true})
 	if err != nil {

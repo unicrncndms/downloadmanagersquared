@@ -11,6 +11,7 @@ import (
 )
 
 func TestUDPTrackersAreAnnouncedToAddressesResolvedThroughTheInterface(t *testing.T) {
+	t.Parallel()
 	lookup := func(_ context.Context, host string) ([]net.IP, error) {
 		switch host {
 		case "tracker.example":

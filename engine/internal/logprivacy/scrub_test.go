@@ -7,6 +7,7 @@ import (
 // engine.log can be sent as it is: no URL's path or query, no secret, no
 // public address, no file name, while what tells lines apart stays.
 func TestScrubKeepsTheUsersOwnOutOfTheLog(t *testing.T) {
+	t.Parallel()
 	data := `C:\Users\Robin\AppData\Roaming\downloadmanagersquared`
 	for _, c := range []struct{ in, want string }{
 		{`download ab: Get "https://u:pw@cdn.example.com:8443/files/My%20Movie.mkv?token=abc": EOF`, `download ab: Get "https://cdn.example.com:8443/…": EOF`},
@@ -37,6 +38,7 @@ func TestScrubKeepsTheUsersOwnOutOfTheLog(t *testing.T) {
 // but the engine's own files.
 // Library error text carries headers, JSON bodies, e-mail and MAC addresses.
 func TestScrubTakesWholeHeadersJSONSecretsEmailsAndMACs(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ in, want string }{
 		{`Cookie: sid=abc; other=SECRETVAL`, `Cookie: …`},
 		{`Authorization: Bearer abc123tokenvalue`, `Authorization: …`},
@@ -53,6 +55,7 @@ func TestScrubTakesWholeHeadersJSONSecretsEmailsAndMACs(t *testing.T) {
 }
 
 func TestStrictScrubLeavesOutSitesAndNames(t *testing.T) {
+	t.Parallel()
 	data := `C:\Users\Robin\AppData\Roaming\downloadmanagersquared`
 	for _, c := range []struct{ in, want string }{
 		{`download ab: Get "https://cdn.example.com:8443/files/a.mkv?t=1": EOF`, `download ab: Get "https://…": EOF`},
@@ -71,6 +74,7 @@ func TestStrictScrubLeavesOutSitesAndNames(t *testing.T) {
 
 // Log privacy Off: the line as written, as before there was a scrub.
 func TestScrubOffLeavesTheLineAsItIs(t *testing.T) {
+	t.Parallel()
 	in := `download ab: Get "https://cdn.example.com/a.mkv?t=1" via 95.90.208.111`
 	if got := Scrub(in, "", Off); got != in {
 		t.Fatalf("scrub off changed %q to %q", in, got)
@@ -80,6 +84,7 @@ func TestScrubOffLeavesTheLineAsItIs(t *testing.T) {
 // At every level DMS²'s own code stays: its pages' script errors and its crash
 // traces; a network share and the data folder in any case are scrubbed too.
 func TestScrubKeepsOwnCodeAndScrubsSharesAndDataInAnyCase(t *testing.T) {
+	t.Parallel()
 	data := `C:\Users\Robin\AppData\Roaming\downloadmanagersquared`
 	page := "window page: TypeError: x is undefined\nrender@https://dms.invalid/ui/card.js:120:7"
 	crash := "\tD:/a/dms/dms/engine/internal/download/set.go:412 +0x1a4"

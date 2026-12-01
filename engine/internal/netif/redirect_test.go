@@ -13,6 +13,7 @@ import (
 // login and the referer do not follow onto the clear-text hop, where anyone
 // on the path would read them.
 func TestHTTPSToHTTPRedirectDropsCookieLoginAndReferer(t *testing.T) {
+	t.Parallel()
 	var got http.Header
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Clone() }))
 	defer plain.Close()

@@ -17,6 +17,7 @@ import (
 )
 
 func TestStunAnswersThatLieAboutTheirSizesGiveAnErrorNotAPanic(t *testing.T) {
+	t.Parallel()
 	_, txid := stunRequest()
 	head := func(attrs []byte, claimed int) []byte {
 		b := make([]byte, 20, 20+len(attrs))
@@ -68,6 +69,7 @@ func TestStunAnswersThatLieAboutTheirSizesGiveAnErrorNotAPanic(t *testing.T) {
 // the TLS name check fails. For plain http the answer is used, as the privacy
 // map states (nothing to check the server against).
 func TestAForgedDNSAnswerFailsTheTLSNameCheckButPlainHTTPFollowsIt(t *testing.T) {
+	t.Parallel()
 	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }))
 	defer tlsSrv.Close()
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }))
@@ -100,6 +102,7 @@ func TestAForgedDNSAnswerFailsTheTLSNameCheckButPlainHTTPFollowsIt(t *testing.T)
 // server, 1.1.1.1 first. (An answer of loopback or a private address for a
 // public name is refused by the download guard: TestGuardRefusesWhatAServerChose.)
 func TestThePublicFallbackResolversAreUsedOnlyWithoutAdapterDNS(t *testing.T) {
+	t.Parallel()
 	own := []net.IP{net.IPv4(192, 168, 1, 1)}
 	lo := loopback(t)
 	lo.DNS = own

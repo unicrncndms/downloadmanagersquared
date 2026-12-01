@@ -10,6 +10,7 @@ import (
 // decides: rename adds as before, skip adds nothing, overwrite and ask hold
 // the download for an answer, and a replace is for that one file only.
 func TestExistingFileFollowsTheSetting(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 var start = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 func TestLinkGivesUpAfterFiveHTTPErrors(t *testing.T) {
+	t.Parallel()
 	l := &Link{}
 	l.probing()
 	now := start
@@ -31,6 +32,7 @@ func TestLinkGivesUpAfterFiveHTTPErrors(t *testing.T) {
 
 // A link that probes fine but whose data requests keep failing still gives up.
 func TestOnlyArrivingDataResetsTheTries(t *testing.T) {
+	t.Parallel()
 	l := &Link{}
 	now := start
 	for range 4 {
@@ -59,6 +61,7 @@ func TestOnlyArrivingDataResetsTheTries(t *testing.T) {
 }
 
 func TestServerPushBackCostsNoTry(t *testing.T) {
+	t.Parallel()
 	l := &Link{}
 	now := start
 	for range 10 {
@@ -80,6 +83,7 @@ func TestServerPushBackCostsNoTry(t *testing.T) {
 }
 
 func TestUnreachableInterfaceKeepsRetrying(t *testing.T) {
+	t.Parallel()
 	l := &Link{}
 	l.probing()
 	now := start
@@ -99,6 +103,7 @@ func TestUnreachableInterfaceKeepsRetrying(t *testing.T) {
 }
 
 func TestResumingRetriesFailedLinksOnlyAfterGettingStuck(t *testing.T) {
+	t.Parallel()
 	links := func() (retrying, failed, mismatch, needsPage *Link) {
 		retrying = &Link{}
 		retrying.probing()
@@ -128,6 +133,7 @@ func TestResumingRetriesFailedLinksOnlyAfterGettingStuck(t *testing.T) {
 }
 
 func TestStuckLinks(t *testing.T) {
+	t.Parallel()
 	for st, want := range map[LinkStatus]bool{
 		LinkPending: false, LinkProbing: false, LinkReady: false, LinkResolving: false, LinkRetrying: false,
 		LinkNeedsPage: true, LinkFailed: true, LinkMismatch: true,
@@ -139,6 +145,7 @@ func TestStuckLinks(t *testing.T) {
 }
 
 func TestRestoredLinkIsDueAtOnce(t *testing.T) {
+	t.Parallel()
 	l := &Link{}
 	l.probing()
 	l.unreachable(start, "no route")
@@ -149,6 +156,7 @@ func TestRestoredLinkIsDueAtOnce(t *testing.T) {
 }
 
 func TestRetryingHoldsFromEveryLinkWaitingUntilOneIsReady(t *testing.T) {
+	t.Parallel()
 	a, b := &Link{Status: LinkPending}, &Link{Status: LinkPending}
 	d := &Download{running: true, st: State{Links: map[string]*Link{"a": a, "b": b}}}
 	steps := []struct {
@@ -180,6 +188,7 @@ func TestRetryingHoldsFromEveryLinkWaitingUntilOneIsReady(t *testing.T) {
 // gets an error page once (a VPN reconnect, a rate-limit page) tries again
 // later. Only a page on every try makes it wait for a landing page.
 func TestErrorPageOnALinkThatHadTheFileRetriesBeforeAskingForAPage(t *testing.T) {
+	t.Parallel()
 	env := &testEnv{ifaces: []Iface{iface("eth", 1, 0)}, main: "eth"}
 	env.resolve = func(id, ifc, page string) { t.Errorf("resolved with no landing page") }
 	url := "http://127.0.0.1/file"

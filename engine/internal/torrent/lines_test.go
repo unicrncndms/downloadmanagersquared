@@ -59,6 +59,7 @@ func fileIs(t *testing.T, tor *Torrent, sw *swarm) {
 // its own peer ID, and both lines fetch pieces. The line that wasn't first
 // got its info dict from the first, not from the remote.
 func TestTwoLinesAreTwoPeersOfOneRemoteAndBothGetPieces(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 4<<20)
 	s, _, wlan, eth := linesSession(t, sw, Config{Ratio: func() float64 { return 100 }})
 	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: t.TempDir()})
@@ -101,6 +102,7 @@ func TestTwoLinesAreTwoPeersOfOneRemoteAndBothGetPieces(t *testing.T) {
 // No piece is fetched by two lines: what the remote sent in all is the torrent,
 // not a byte more.
 func TestNoPieceIsDownloadedTwice(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 8<<20)
 	s, _, _, _ := linesSession(t, sw, Config{Ratio: func() float64 { return 100 }})
 	tor, _ := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: t.TempDir()})
@@ -127,6 +129,7 @@ func TestNoPieceIsDownloadedTwice(t *testing.T) {
 
 // A line that goes away mid-download hands what it had not finished to the other.
 func TestALineDyingMidDownloadHandsItsPiecesToTheOther(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 4<<20)
 	s, lines, _, eth := linesSession(t, sw, Config{})
 	tor, _ := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: t.TempDir()})
@@ -151,6 +154,7 @@ func TestALineDyingMidDownloadHandsItsPiecesToTheOther(t *testing.T) {
 // A line joining mid-download takes pieces too, and when all lines are gone
 // the torrent waits and finishes over the one that comes back.
 func TestALineJoiningMidDownloadTakesAShare(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 4<<20)
 	s, err := NewSession(Config{})
 	if err != nil {
@@ -175,6 +179,7 @@ func TestALineJoiningMidDownloadTakesAShare(t *testing.T) {
 // Lines share one storage, so nothing is held open when the file is complete:
 // it can be renamed while the torrent seeds, and the torrent's data stays whole.
 func TestFinishedFileOfTwoLinesCanBeRenamedWhileSeeding(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 2<<20)
 	s, _, _, _ := linesSession(t, sw, Config{Ratio: func() float64 { return 100 }})
 	tor, _ := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: t.TempDir()})
@@ -195,6 +200,7 @@ func TestFinishedFileOfTwoLinesCanBeRenamedWhileSeeding(t *testing.T) {
 // A private torrent runs on the main line only: its tracker may count each
 // peer ID or IP of an account as another user.
 func TestPrivateTorrentUsesOneLine(t *testing.T) {
+	t.Parallel()
 	sw := newPrivateSwarm(t, 1, 1<<20)
 	s, _, wlan, eth := linesSession(t, sw, Config{Ratio: func() float64 { return 100 }})
 	tor, _ := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: t.TempDir()})
@@ -214,6 +220,7 @@ func TestPrivateTorrentUsesOneLine(t *testing.T) {
 // The card is one torrent: its peers are those of the lines added up, each line
 // shows its own share, and the done count is that of the torrent, not a line's.
 func TestSummaryAddsUpTheLines(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 2, 4<<20)
 	s, _, _, _ := linesSession(t, sw, Config{})
 	tor, _ := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: t.TempDir()})
@@ -246,6 +253,7 @@ func TestSummaryAddsUpTheLines(t *testing.T) {
 
 // What a leaving line uploaded stays in the torrent's count.
 func TestUploadedKeepsWhatALeavingLineSent(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 0, 1<<20)
 	leech := sw.leecher(t, "192.0.2.50:6881")
 	s, err := NewSession(Config{Ratio: func() float64 { return 100 }})
@@ -283,6 +291,7 @@ func TestUploadedKeepsWhatALeavingLineSent(t *testing.T) {
 }
 
 func TestAssignPiecesSplitsAsTheRatesSayAndKeepsWhatIsStarted(t *testing.T) {
+	t.Parallel()
 	n := 100
 	mk := func() shareIn {
 		in := shareIn{owner: make([]int, n), todo: make([]bool, n), keep: make([]bool, n),
@@ -351,6 +360,7 @@ func TestAssignPiecesSplitsAsTheRatesSayAndKeepsWhatIsStarted(t *testing.T) {
 // line asked for it is fetched twice; only a line with nothing left takes pieces,
 // from the end of the slowest line's share, and not one that is started.
 func TestAssignPiecesMovesOnlyToALineThatRanOut(t *testing.T) {
+	t.Parallel()
 	n := 100
 	in := shareIn{owner: make([]int, n), todo: make([]bool, n), keep: make([]bool, n),
 		avail: [][]bool{make([]bool, n), make([]bool, n)}, alive: []bool{true, true}, rate: []float64{1, 1}}
@@ -389,6 +399,7 @@ func TestAssignPiecesMovesOnlyToALineThatRanOut(t *testing.T) {
 // A torrent's time left is reckoned at its speed over the ETA window, as an HTTP
 // download's is, not at the speed of the last half second.
 func TestTimeLeftUsesTheETAWindow(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 4<<20)
 	var asked atomic.Bool
 	s, err := NewSession(Config{ETAWindow: func() time.Duration { asked.Store(true); return time.Minute }})
@@ -410,6 +421,7 @@ func TestTimeLeftUsesTheETAWindow(t *testing.T) {
 // Data already on disk is not speed: while the start-up check hashes it, what is
 // done grows at the disk's pace, and the time left must not take that for peers'.
 func TestTimeLeftIgnoresTheDataTheCheckFinds(t *testing.T) {
+	t.Parallel()
 	sw := newSwarm(t, 1, 16<<20)
 	dir := t.TempDir()
 	half := make([]byte, len(sw.data)) // the first half fetched before, the rest not yet
@@ -437,6 +449,7 @@ func TestTimeLeftIgnoresTheDataTheCheckFinds(t *testing.T) {
 // A block of a piece another line received blocks of first counts as fetched
 // twice on the later line; the first line's own blocks never do.
 func TestBlocksOfAPieceTwoLinesFetchCountAsTwice(t *testing.T) {
+	t.Parallel()
 	tor := &Torrent{}
 	a, b := &lineTor{t: tor}, &lineTor{t: tor}
 	a.received(3, 16<<10)

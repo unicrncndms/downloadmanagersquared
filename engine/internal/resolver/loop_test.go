@@ -648,6 +648,7 @@ func TestADeadBrowserLeavesAWaitingJobRunningInANewOne(t *testing.T) {
 }
 
 func TestTheRulesAgreeWithTheExtension(t *testing.T) {
+	t.Parallel()
 	if budget(0) != 15*time.Second || budget(1000) != 17*time.Second {
 		t.Error("budget")
 	}
@@ -706,6 +707,7 @@ func TestARecipeThatCantBeWrittenIsSaidSo(t *testing.T) {
 }
 
 func TestRecipesSurviveAReopen(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "r.json")
 	a, _ := OpenRecipes(path)
 	a.Set("h", &Recipe{Steps: []Step{{ID: "x", Wait: 9}}})
@@ -759,6 +761,7 @@ func TestAFoundButtonGetsTimeToBecomeClickable(t *testing.T) {
 
 // A step's text keeps the words that say which button it is, not a file's name.
 func TestStepTextLeavesOutFileNames(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"Free Download":                      "Free Download",
 		"Mafia.Definitive.Edition.part1.rar": "x.rar",

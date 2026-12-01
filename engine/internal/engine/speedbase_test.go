@@ -9,6 +9,7 @@ import (
 )
 
 func TestSpeedBaseIsATimeWeightedAverage(t *testing.T) {
+	t.Parallel()
 	var b speedBase
 	b.add(10e6, 100)
 	if b.known() {
@@ -26,6 +27,7 @@ func runningOn(id, limitedBy string, speed float64) download.Summary {
 }
 
 func TestOnlyUnheldSamplesCountIntoAnInterfacesAverage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := &Engine{ifaces: map[string]*ifaceEntry{"eth": {}, "wifi": {}}, bases: openSpeedBases(dir)}
 	speeds := map[string]float64{"eth": 8e6, "wifi": 3e6}
@@ -62,6 +64,7 @@ func TestOnlyUnheldSamplesCountIntoAnInterfacesAverage(t *testing.T) {
 }
 
 func TestSlowStateHasNoFlicker(t *testing.T) {
+	t.Parallel()
 	links := func(speed float64) []linkNow { return []linkNow{{"a", speed, 10}} }
 	s := slowState(0, links(4), 10) // under half: counts
 	s = slowState(s, links(6), 5)   // between half and 0.7: kept
@@ -77,6 +80,7 @@ func TestSlowStateHasNoFlicker(t *testing.T) {
 }
 
 func TestSlowReasons(t *testing.T) {
+	t.Parallel()
 	name := func(id string) string { return "N" + id }
 	both := []linkNow{{"a", 1, 8}, {"b", 1, 8}}
 	one := []linkNow{{"a", 1, 8}, {"b", 7, 8}}
@@ -101,6 +105,7 @@ func TestSlowReasons(t *testing.T) {
 }
 
 func TestAllSlowTogetherIsTheServer(t *testing.T) {
+	t.Parallel()
 	if !allWeak([]linkNow{{"a", 1, 8}, {"b", 2, 5}}) {
 		t.Fatal("two slow together: the server")
 	}

@@ -10,6 +10,7 @@ import (
 // No read method gives back a secret a download was added with: a cookie, a login in the link, a referer token.
 // (A PIA login and tunnel keys are kept by the vpn package and have no read method; Settings has no field for them.)
 func TestNoReadMethodReturnsASecret(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	const cookie, pass = "COOKIESENTINEL", "PASSSENTINEL"
 	id, err := e.Add(AddRequest{URL: "https://bob:" + pass + "@example.com/a.iso", Cookie: "sid=" + cookie})

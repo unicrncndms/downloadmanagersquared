@@ -11,6 +11,7 @@ import (
 // Metalink files that name hostile files and mirrors (security test ticket 07):
 // every mirror is guarded, a name stays in the folder, and a flood makes no downloads.
 func TestAMetalinkMirrorIsGuardedAndNamesAreClean(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestAMetalinkMirrorIsGuardedAndNamesAreClean(t *testing.T) {
 }
 
 func TestAMetalinkFloodMakesNoDownloads(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

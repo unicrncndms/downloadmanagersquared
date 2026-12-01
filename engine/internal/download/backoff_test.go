@@ -7,6 +7,7 @@ import (
 )
 
 func TestPushBackCostsAConnectionAndPauses(t *testing.T) {
+	t.Parallel()
 	b := backoff{conns: 4}
 	b.pushedBack(start, 15*time.Second)
 	if b.target() != 3 {
@@ -21,6 +22,7 @@ func TestPushBackCostsAConnectionAndPauses(t *testing.T) {
 }
 
 func TestQuietTwoMinutesGiveAConnectionBack(t *testing.T) {
+	t.Parallel()
 	b := backoff{conns: 4}
 	b.pushedBack(start, 15*time.Second)
 	b.pushedBack(start, 15*time.Second)
@@ -37,6 +39,7 @@ func TestQuietTwoMinutesGiveAConnectionBack(t *testing.T) {
 }
 
 func TestThirdFailureInARowDecidesTheLink(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		third errKind
 		want  verdict
@@ -59,6 +62,7 @@ func TestThirdFailureInARowDecidesTheLink(t *testing.T) {
 }
 
 func TestFinishedChunkEndsTheStreak(t *testing.T) {
+	t.Parallel()
 	b := backoff{conns: 4}
 	b.failed(start, kindNet)
 	b.failed(start, kindNet)
@@ -69,6 +73,7 @@ func TestFinishedChunkEndsTheStreak(t *testing.T) {
 }
 
 func TestOnlyPushBackMakesTheServerBusy(t *testing.T) {
+	t.Parallel()
 	b := backoff{conns: 4}
 	b.failed(start, kindNet)
 	if b.busy(start) {
@@ -86,6 +91,7 @@ func TestOnlyPushBackMakesTheServerBusy(t *testing.T) {
 }
 
 func TestRetryAfter(t *testing.T) {
+	t.Parallel()
 	for h, want := range map[string]time.Duration{
 		"120": 2 * time.Minute,
 		start.Add(90 * time.Second).Format(http.TimeFormat): 90 * time.Second,
@@ -107,6 +113,7 @@ func TestRetryAfter(t *testing.T) {
 }
 
 func TestPushBackKeepsOneConnection(t *testing.T) {
+	t.Parallel()
 	b := backoff{conns: 1}
 	b.pushedBack(start, 15*time.Second)
 	b.pushedBack(start, 15*time.Second)

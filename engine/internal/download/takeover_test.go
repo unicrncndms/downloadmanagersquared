@@ -54,6 +54,7 @@ func (c *coverage) complete(size int64) {
 // orders. Through all of it no byte is written twice, and every byte is
 // written in the end.
 func TestTakeoverNeverWritesTwiceOrSkips(t *testing.T) {
+	t.Parallel()
 	for seed := int64(1); seed <= 200; seed++ {
 		rng := rand.New(rand.NewSource(seed))
 		size := int64(32<<20 + rng.Intn(64<<20))

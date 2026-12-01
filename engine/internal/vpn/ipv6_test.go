@@ -35,6 +35,7 @@ func ipv6OnlyLoopback(t *testing.T, r *rig) {
 // A .conf tunnel whose endpoint is IPv6, an address or a name with only an
 // AAAA record, comes up over an IPv6-only connection and carries IPv4 inside.
 func TestATunnelWithAnIPv6EndpointRunsOverAnIPv6OnlyInterface(t *testing.T) {
+	// not parallel: it changes netif.DNSPort, which every lookup reads
 	port, _ := netiftest.DNS(t, nil, net.IPv6loopback)
 	old := netif.DNSPort
 	netif.DNSPort = port
@@ -74,6 +75,7 @@ func TestATunnelWithAnIPv6EndpointRunsOverAnIPv6OnlyInterface(t *testing.T) {
 // PIA's servers have IPv4 endpoints only: an IPv6-only interface gets no PIA
 // tunnel, and its row says why.
 func TestPIAIsNotStartedOnAnIPv6OnlyInterface(t *testing.T) {
+	t.Parallel()
 	f := vpntest.NewPIA(t, false, 1)
 	r := piaRig(t, f)
 	ipv6OnlyLoopback(t, r)

@@ -15,6 +15,7 @@ import (
 // This covers the code path with a fake adapter; what Windows does with
 // IP_UNICAST_IF on an adapter with no default route is manual, on the VM.
 func TestABindingWithNoRouteFailsAndNeverUsesTheDefaultRoute(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

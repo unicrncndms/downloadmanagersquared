@@ -32,6 +32,7 @@ func waitConns(t *testing.T, d *Download, id string, ok func(int) bool, what str
 }
 
 func TestConnectionSettingAppliesToARunningDownload(t *testing.T) {
+	t.Parallel()
 	data := randomData(64 << 20)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "big.bin", time.Time{}, bytes.NewReader(data))

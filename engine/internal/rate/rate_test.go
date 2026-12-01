@@ -7,6 +7,7 @@ import (
 )
 
 func TestMeterWindowTrimsAndRates(t *testing.T) {
+	t.Parallel()
 	t0 := time.Unix(1000, 0)
 	m := &Meter{Window: 10 * time.Second}
 	m.Add(t0, 0)
@@ -23,6 +24,7 @@ func TestMeterWindowTrimsAndRates(t *testing.T) {
 }
 
 func TestEWMAWeightsNewSpeedAt30Percent(t *testing.T) {
+	t.Parallel()
 	var e EWMA
 	if v := e.Update(0, time.Second); v != 0 {
 		t.Fatalf("first update = %v, want 0", v)
@@ -36,6 +38,7 @@ func TestEWMAWeightsNewSpeedAt30Percent(t *testing.T) {
 }
 
 func TestETAMovesOnlyEvery5Seconds(t *testing.T) {
+	t.Parallel()
 	t0 := time.Unix(1000, 0)
 	var e ETA
 	if s := e.Seconds(); s != -1 {
@@ -64,6 +67,7 @@ func TestETAMovesOnlyEvery5Seconds(t *testing.T) {
 }
 
 func TestSpeedIsNeverNegativeWhenTheCounterFalls(t *testing.T) {
+	t.Parallel()
 	var e EWMA
 	e.Update(100, time.Second)
 	e.Update(200, time.Second)
@@ -75,6 +79,7 @@ func TestSpeedIsNeverNegativeWhenTheCounterFalls(t *testing.T) {
 }
 
 func TestMeterStartsOverWhenTheCounterFalls(t *testing.T) {
+	t.Parallel()
 	var m Meter
 	m.Window = time.Minute
 	t0 := time.Unix(0, 0)

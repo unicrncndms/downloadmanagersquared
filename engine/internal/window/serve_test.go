@@ -15,6 +15,7 @@ import (
 // Every HTML page the window can serve, from the extension's own folder (a
 // page build.ps1 would carry), has the policy header; so has any .html name.
 func TestEveryHTMLPageTheWindowServesCarriesAContentSecurityPolicy(t *testing.T) {
+	t.Parallel()
 	ui := os.DirFS("../../../extension/ui")
 	n := 0
 	fs.WalkDir(ui, ".", func(p string, d fs.DirEntry, err error) error {
@@ -46,6 +47,7 @@ func TestEveryHTMLPageTheWindowServesCarriesAContentSecurityPolicy(t *testing.T)
 
 // slowEngine never reads: the page's lines pile up behind it.
 func TestAFloodOfLinesWaitsForTheEngineAndHangingUpFreesIt(t *testing.T) {
+	t.Parallel()
 	ours, theirs := net.Pipe() // nobody reads theirs
 	defer theirs.Close()
 	b := newBridge(ours, func(string) {})
@@ -70,6 +72,7 @@ func TestAFloodOfLinesWaitsForTheEngineAndHangingUpFreesIt(t *testing.T) {
 }
 
 func TestAFloodThroughARealEngineAnswersEveryLine(t *testing.T) {
+	t.Parallel()
 	f := &fakeEngine{connected: make(chan *ipc.Conn, 1), disconnected: make(chan struct{})}
 	ours, theirs := net.Pipe()
 	go ipc.ServeConn(theirs, f)
@@ -94,6 +97,7 @@ func TestAFloodThroughARealEngineAnswersEveryLine(t *testing.T) {
 // U+2028 is one line to the pipe; a line over the engine's limit gets the
 // engine's refusal, answered, and the bridge goes on.
 func TestOddAndOversizedLinesDoNotBreakTheBridge(t *testing.T) {
+	t.Parallel()
 	f := &fakeEngine{connected: make(chan *ipc.Conn, 1), disconnected: make(chan struct{})}
 	ours, theirs := net.Pipe()
 	go ipc.ServeConn(theirs, f)

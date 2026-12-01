@@ -26,6 +26,7 @@ func roomFor(t *testing.T, n int64) {
 // frees its bytes as before, Keep until extracted frees nothing and deletes
 // the .part at the end, and Keep the archive leaves it whole under its name.
 func TestEachArchiveKeepingThroughADownload(t *testing.T) {
+	// not parallel: it stops the download partway, which other tests' load makes it miss
 	for _, k := range []string{KeepFree, KeepUntil, KeepAfter} {
 		t.Run(k, func(t *testing.T) {
 			files := manyFiles("", 6, 256<<10)
@@ -112,6 +113,7 @@ func TestAutomaticArchiveKeepingDependsOnTheRoom(t *testing.T) {
 // Archive keeping takes only its values, and can't change once anything is
 // freed: those bytes are gone.
 func TestArchiveKeepingIsRefusedOnceLocked(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "k", URL: "https://x.example/a.zip", Filename: "a.zip", Folder: &Folder{On: true}})
 	if err := d.SetArchiveKeeping("sometimes"); err == nil {
 		t.Fatal("an unknown value was taken")
@@ -138,6 +140,7 @@ func TestArchiveKeepingIsRefusedOnceLocked(t *testing.T) {
 // crash, the download decodes it again from the bytes still on disk: it
 // fetches only what was never fetched.
 func TestAKeptArchiveStoppedHalfwayFetchesNothingAgain(t *testing.T) {
+	// not parallel: it changes archive.LargeEntry and archive.FreeStep, which every extraction reads
 	lowerLarge(t, 1<<20, 1<<20)
 	files, data, e := largeZip(t, 24<<20)
 	srv, sent := countingServer(data)
@@ -189,6 +192,7 @@ func TestAKeptArchiveStoppedHalfwayFetchesNothingAgain(t *testing.T) {
 // and started again, decodes from its front again without fetching any of its
 // first volume again, and deletes its parts at the end.
 func TestAKeptRarSetStoppedPartwayFetchesNothingAgain(t *testing.T) {
+	// not parallel: it changes archive.LargeEntry and archive.FreeStep, which every extraction reads
 	was, wasStep := archive.LargeEntry, archive.FreeStep
 	archive.LargeEntry, archive.FreeStep = 1<<10, 4<<10
 	t.Cleanup(func() { archive.LargeEntry, archive.FreeStep = was, wasStep })
@@ -276,6 +280,7 @@ func TestAKeptRarSetStoppedPartwayFetchesNothingAgain(t *testing.T) {
 
 // Kept afterwards, a split archive's parts stay under their own names.
 func TestAKeptSetKeepsItsPartsNamed(t *testing.T) {
+	t.Parallel()
 	whole, srv := serveParts(t, "split-nonsolid.7z")
 	into := t.TempDir()
 	env := &setEnv{testEnv: testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth", keeping: KeepAfter}}

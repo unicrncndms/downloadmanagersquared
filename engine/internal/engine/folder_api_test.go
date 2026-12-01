@@ -19,6 +19,7 @@ var _ windowHandle = (*window.Window)(nil)
 // Add's folder switch: true asks for the folder, false leaves it a file even
 // with the default on, and leaving it out takes the default.
 func TestAddCanSwitchDownloadAsFolderOnOrOff(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -47,6 +48,7 @@ func TestAddCanSwitchDownloadAsFolderOnOrOff(t *testing.T) {
 // folder is chosen, makes it the download's folder to extract into. It
 // answers at once: the picker may stay open longer than a call may take.
 func TestPickFolderSetsTheFolderToExtractInto(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +136,7 @@ func (w handleWindow) Handle() uintptr { return uintptr(w) }
 // the extension offers under Change… without opening the picker: five at
 // most, each once whatever its case.
 func TestRecentFoldersKeepTheLastFive(t *testing.T) {
+	t.Parallel()
 	var s Settings
 	for _, d := range []string{`C:\a`, `D:\b`, `C:\A`, `E:\c`, `F:\d`, `G:\e`, `H:\f`} {
 		s.useFolder(d)
@@ -148,6 +151,7 @@ func TestRecentFoldersKeepTheLastFive(t *testing.T) {
 // (Hyper-V, dynamic port exclusions) where a listen is refused, and a port
 // there would leave torrents with outgoing peers only for good.
 func TestANewTorrentPortCanBeBound(t *testing.T) {
+	t.Parallel()
 	taken, err := net.Listen("tcp4", probeHost+":0")
 	if err != nil {
 		t.Fatal(err)

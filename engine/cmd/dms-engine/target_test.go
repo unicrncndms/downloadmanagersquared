@@ -8,6 +8,7 @@ import (
 )
 
 func TestBrowserTargetIsTheStoreForChromiumAndAMOForFirefox(t *testing.T) {
+	t.Parallel()
 	if got := browserTarget(winutil.Browser{Name: "Microsoft Edge", Chromium: true}); !strings.HasPrefix(got, "https://chromewebstore.google.com/detail/") {
 		t.Errorf("Chromium target = %q", got)
 	}

@@ -10,6 +10,7 @@ import (
 // The probe reads its one byte to the end, so the first worker request after it
 // gets the same connection instead of paying for a new one.
 func TestFirstRequestAfterProbeReusesItsConnection(t *testing.T) {
+	t.Parallel()
 	srv := fileServer(t, randomData(1<<20), nil)
 	defer srv.Close()
 	client := srv.Client()

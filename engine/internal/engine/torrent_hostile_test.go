@@ -77,6 +77,7 @@ func TestAddedTorrentFileKeepsItsTrackerPasskeyOffDiskAndOutOfTheList(t *testing
 // A .torrent over the size cap is refused before it is parsed: it is how a
 // torrent of 10^6 files (25 MB of bencode) is kept out.
 func TestATorrentFileOverTheSizeCapIsRefused(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

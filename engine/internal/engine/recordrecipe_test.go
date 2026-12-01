@@ -46,6 +46,7 @@ func call(t *testing.T, e *Engine, x *fakeExtension, method string, params any) 
 }
 
 func TestRecordRecipeIsOfferedOnlyWhenTheSiteHasNoRecipe(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +76,7 @@ func TestRecordRecipeIsOfferedOnlyWhenTheSiteHasNoRecipe(t *testing.T) {
 // One store for every browser: a recipe a browser sends is kept with its name,
 // every client hears of the change.
 func TestRecipesAreKeptByTheEngineForEveryBrowser(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {
@@ -106,6 +108,7 @@ func TestRecipesAreKeptByTheEngineForEveryBrowser(t *testing.T) {
 }
 
 func TestRecordRecipeIsNotOfferedWhileAResolveRuns(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -125,6 +128,7 @@ func TestRecordRecipeIsNotOfferedWhileAResolveRuns(t *testing.T) {
 }
 
 func TestRecordRecipeSendsALearnResolveAndLeavesTheLinksAlone(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -166,6 +170,7 @@ func TestRecordRecipeSendsALearnResolveAndLeavesTheLinksAlone(t *testing.T) {
 }
 
 func TestRecordRecipeNeedsTheBrowserRunning(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +186,7 @@ func TestRecordRecipeNeedsTheBrowserRunning(t *testing.T) {
 }
 
 func TestStepBacksAreSharedByEveryBrowser(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {

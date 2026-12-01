@@ -77,6 +77,7 @@ func checkFiles(t *testing.T, dir string, files map[string][]byte) {
 }
 
 func TestZstandardEntriesAreExtracted(t *testing.T) {
+	t.Parallel()
 	files := someFiles(1)
 	data := zstdZip(t, files)
 	dir, res := extractWhole(t, data)
@@ -88,6 +89,7 @@ func TestZstandardEntriesAreExtracted(t *testing.T) {
 
 // The deprecated number 20 for Zstandard is read the same.
 func TestZstandardUnderItsOldNumberIsExtracted(t *testing.T) {
+	t.Parallel()
 	files := someFiles(2)
 	data := zstdZip(t, files)
 	a, err := Read(bytes.NewReader(data), int64(len(data)))
@@ -136,6 +138,7 @@ func TestAZstandardLargeEntryStreams(t *testing.T) {
 }
 
 func TestAWrongZstandardByteFailsTheEntry(t *testing.T) {
+	t.Parallel()
 	files := map[string][]byte{"a.txt": bytes.Repeat([]byte("zstandard "), 50000)}
 	data := zstdZip(t, files)
 	a, _ := Read(bytes.NewReader(data), int64(len(data)))
@@ -171,6 +174,7 @@ func rawZstdZip(t *testing.T, name string, hdr ...byte) []byte {
 // Bytes that are right but can't be decoded here stop the download with why,
 // rather than failing the Entry, which would have it fetched again for nothing.
 func TestZstandardFramesThatCantBeDecodedHereStopWithAReason(t *testing.T) {
+	t.Parallel()
 	if zstdMaxWindow >= 1<<29 {
 		t.Fatal("the window below isn't over the limit")
 	}
@@ -233,6 +237,7 @@ func TestALargeZstandardEntryWithTooBigAWindowFreesNothing(t *testing.T) {
 // 40,000-byte random block twice (a match 40,000 back, past DEFLATE's 32 KiB
 // window), a run of 70,000 bytes (a match longer than 258), and more.
 func TestDeflate64EntriesAreExtracted(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/deflate64.zip")
 	if err != nil {
 		t.Fatal(err)
@@ -288,6 +293,7 @@ func TestADeflate64LargeEntryStreams(t *testing.T) {
 // A read of the archive file that fails is the disk's fault, not the Entry's,
 // whatever the method.
 func TestAFailingReadIsntTheEntrysFault(t *testing.T) {
+	t.Parallel()
 	for _, m := range []uint16{Store, Deflate, Deflate64, Zstd} {
 		src := io.MultiReader(bytes.NewReader([]byte{1, 2, 3}), failing{})
 		bad, err := copyEntry(context.Background(), Entry{Method: m, Size: 1 << 20}, src, discardFile(t))

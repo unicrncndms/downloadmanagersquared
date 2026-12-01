@@ -8,6 +8,7 @@ import (
 )
 
 func TestCleanFileName(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		`  my:file?.zip `: "my_file_.zip",
 		`a/b\c.txt`:       "a_b_c.txt",
@@ -25,6 +26,7 @@ func TestCleanFileName(t *testing.T) {
 // A paused download's partial file follows its new name, a name already
 // taken is numbered, and the finished file takes the new name.
 func TestRenameAPausedDownload(t *testing.T) {
+	t.Parallel()
 	data := buildZip(t, manyFiles("", 40, 256<<10))
 	srv := newZipServer(data)
 	defer srv.Close()
@@ -72,6 +74,7 @@ func TestRenameAPausedDownload(t *testing.T) {
 // A download as folder and a split archive's part are not renamed, and the
 // summary says why instead of offering it.
 func TestRenameRefusedWhereTheNameIsNotOurs(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "rn2", URL: "http://x.test/a.zip", Dir: t.TempDir(), Filename: "a.zip", Folder: &Folder{On: true}, Status: StatusPaused})
 	if err := d.Rename("b.zip"); err == nil {
 		t.Fatal("renamed a download as folder")

@@ -6,6 +6,7 @@ import "testing"
 // parameters say; for a resolved link the landing page and file name decide.
 // "Add anyway" adds it, the other answers don't.
 func TestARepeatedLinkIsAskedAbout(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

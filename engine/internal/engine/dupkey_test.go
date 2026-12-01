@@ -3,6 +3,7 @@ package engine
 import "testing"
 
 func TestLinkKeyIgnoresTokens(t *testing.T) {
+	t.Parallel()
 	same := [][2]string{
 		{"https://cdn.example/f.iso?token=aaa&expires=1", "https://CDN.example/f.iso?expires=2&token=bbb"},
 		{"https://s3.example/b/f.iso?X-Amz-Signature=1&X-Amz-Date=2", "https://s3.example/b/f.iso?X-Amz-Date=3"},
@@ -30,6 +31,7 @@ func TestLinkKeyIgnoresTokens(t *testing.T) {
 
 // The remembered key is the parsed one, also after the memory was dropped.
 func TestLinkKeyMemo(t *testing.T) {
+	t.Parallel()
 	raw := "https://X.example/f.iso?token=aaa&b=1#top"
 	want := parseLinkKey(raw)
 	for range 2 {
@@ -48,6 +50,7 @@ func TestLinkKeyMemo(t *testing.T) {
 // The same link added twice gets the first id back, with a fresh token too;
 // once that download is removed the link is new again.
 func TestALinkAddedTwiceIsKnownUntilRemoved(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

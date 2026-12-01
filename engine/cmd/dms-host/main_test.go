@@ -12,6 +12,7 @@ import (
 )
 
 func TestHelloCarriesTheBrowser(t *testing.T) {
+	t.Parallel()
 	const exe = `C:\Program Files\LibreWolf\librewolf.exe`
 	var got struct {
 		ID     int               `json:"id"`
@@ -46,6 +47,7 @@ func frame(msg []byte) []byte {
 }
 
 func TestReadFrameLimitIsExact(t *testing.T) {
+	t.Parallel()
 	const M = 10
 	msg := bytes.Repeat([]byte("x"), M)
 	if got, err := readFrame(bytes.NewReader(frame(msg)), M); err != nil || !bytes.Equal(got, msg) {
@@ -64,6 +66,7 @@ func TestReadFrameLimitIsExact(t *testing.T) {
 }
 
 func TestAnOversizedFrameFromTheBrowserIsSkipped(t *testing.T) {
+	t.Parallel()
 	var in bytes.Buffer
 	in.Write(frame(bytes.Repeat([]byte("x"), ipc.MaxMessage+1)))
 	in.Write([]byte{0xff, 0xff, 0xff, 0xff}) // claims 4 GB, then ends
@@ -85,6 +88,7 @@ func TestAnOversizedFrameFromTheBrowserIsSkipped(t *testing.T) {
 }
 
 func TestAnOversizedFrameIsAnsweredToTheBrowserByItsId(t *testing.T) {
+	t.Parallel()
 	var in, out, reply bytes.Buffer
 	in.Write(frame(append([]byte(`{"id":7,"method":"add","params":"`), bytes.Repeat([]byte("x"), ipc.MaxMessage)...)))
 	relayIn(&in, &out, &reply, "")
@@ -96,6 +100,7 @@ func TestAnOversizedFrameIsAnsweredToTheBrowserByItsId(t *testing.T) {
 // A line over the browser's limit arrives in chunks that join to the line, each
 // under the limit, with multi-byte text cut only between characters.
 func TestALineTooLongForTheBrowserGoesInChunks(t *testing.T) {
+	t.Parallel()
 	big := `{"event":"state","data":"` + strings.Repeat(`é"\"x`, maxToBrowser/3) + `"}`
 	var in bytes.Buffer
 	in.WriteString(big + "\n" + `{"id":1,"result":"ok"}` + "\n")

@@ -8,6 +8,7 @@ import (
 // What Details is told about the toggle: shown for a .zip (or once asked
 // for), and why it can't go on.
 func TestTheSummaryOffersTheToggleAndSaysWhyNot(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		st    State
@@ -40,6 +41,7 @@ func TestTheSummaryOffersTheToggleAndSaysWhyNot(t *testing.T) {
 
 // Once something is freed it is locked, and the summary says so.
 func TestALockedFolderSaysSo(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "l", Filename: "big.zip", Status: StatusPaused,
 		Folder: &Folder{On: true, Into: `C:\x`, Freed: []Range{{0, 10}}}})
 	if f := d.Summary().Folder; f == nil || !f.On || !f.Locked || !strings.Contains(f.Why, "freed") {

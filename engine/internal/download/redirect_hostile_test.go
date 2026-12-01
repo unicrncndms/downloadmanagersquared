@@ -66,6 +66,7 @@ func (s *seen) all() []http.Header {
 }
 
 func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
+	t.Parallel()
 	var victimHits atomic.Int64
 	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		victimHits.Add(1)
@@ -129,6 +130,7 @@ func hostileRun2(t *testing.T, client *http.Client, url string, within time.Dura
 }
 
 func TestRedirectLoopStopsAtTenHops(t *testing.T) {
+	t.Parallel()
 	var n atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, fmt.Sprintf("/loop/%d", n.Add(1)), http.StatusFound)
@@ -144,6 +146,7 @@ func TestRedirectLoopStopsAtTenHops(t *testing.T) {
 }
 
 func TestRedirectToAnotherSchemeIsRefused(t *testing.T) {
+	t.Parallel()
 	var victimHits atomic.Int64
 	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { victimHits.Add(1) }))
 	defer victim.Close()
@@ -167,6 +170,7 @@ func TestRedirectToAnotherSchemeIsRefused(t *testing.T) {
 // client drops it when the host changes to one that is not the same or a
 // sub-domain); this pins it so a library change fails the build.
 func TestCookieDoesNotFollowARedirectToAnotherDomain(t *testing.T) {
+	t.Parallel()
 	var a, b seen
 	srvB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.add(r); w.Write([]byte("x")) }))
 	defer srvB.Close()
@@ -204,6 +208,7 @@ func TestCookieDoesNotFollowARedirectToAnotherDomain(t *testing.T) {
 // A mirror on the source's own host is another URL: it gets no cookie, login
 // or referer, since a server named it (moveTo gives them to the source URL only).
 func TestSameHostMirrorGetsNoCookie(t *testing.T) {
+	t.Parallel()
 	st := State{URL: "https://site.test/f.bin", Cookie: "sid=SECRET", Referer: "https://site.test/page", Login: "u:p",
 		Mirrors: []Mirror{{URL: "https://site.test/f.bin"}, {URL: "https://site.test/mirror/f.bin", Guard: true}}}
 	var l Link
@@ -220,6 +225,7 @@ func TestSameHostMirrorGetsNoCookie(t *testing.T) {
 // A cookie or referer holding a line break or NUL is no header injection: the
 // request is not sent. (A 1 MiB cookie is the server's to refuse; it only costs the request.)
 func TestHostileCookieIsNotSentAsAHeader(t *testing.T) {
+	t.Parallel()
 	var got atomic.Int64
 	var raw atomic.Value
 	url := rawServer(t, func(c net.Conn, r *http.Request) { got.Add(1); raw.Store(r.Header.Clone()); reply(c, "200 OK", 0, nil) })
@@ -241,6 +247,7 @@ func TestHostileCookieIsNotSentAsAHeader(t *testing.T) {
 // The Summary the engine sends the extension, and the state it saves, hold no
 // cookie value: Secret marshals as nothing in a Summary (the state keeps it sealed, see secret_test.go).
 func TestSummaryJSONHoldsNoCookie(t *testing.T) {
+	t.Parallel()
 	d := New(&testEnv{}, State{ID: "c", URL: "http://x.test/f.bin", Dir: t.TempDir(), Cookie: "sid=SECRETVALUE", Login: "user:PASSWORDVALUE", Size: -1,
 		Links: map[string]*Link{"eth": {URL: "http://x.test/f.bin", Cookie: "sid=SECRETVALUE", Login: "user:PASSWORDVALUE", Status: LinkReady}}})
 	b, err := json.Marshal(d.Summary())
@@ -258,6 +265,7 @@ func TestSummaryJSONHoldsNoCookie(t *testing.T) {
 // overflows, protocol-relative and odd targets. Parsed without a panic; the
 // download keeps at most MaxMirrors of them.
 func TestDuplicatesSurvivesHostileLinkHeaders(t *testing.T) {
+	t.Parallel()
 	base, _ := url.Parse("https://a.example/pub/f.iso")
 	var many []string
 	for i := range 10000 {

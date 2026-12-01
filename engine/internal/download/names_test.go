@@ -7,6 +7,7 @@ import (
 )
 
 func TestFinalNameReplacesOnlyTheFileChosen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.iso"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -24,6 +25,7 @@ func TestFinalNameReplacesOnlyTheFileChosen(t *testing.T) {
 }
 
 func TestNumberedKeepsTarExtensionsTogether(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"linux.tar.xz": "linux (1).tar.xz",
 		"a.TAR.GZ":     "a (1).TAR.GZ",
@@ -39,6 +41,7 @@ func TestNumberedKeepsTarExtensionsTogether(t *testing.T) {
 
 // The same samples as fmtBytes in extension/test/list.test.js: the unit is picked after rounding.
 func TestScaledRoundsBeforeTheUnit(t *testing.T) {
+	t.Parallel()
 	units := []string{"B", "KB", "MB", "GB", "TB"}
 	for _, c := range []struct {
 		n    float64

@@ -31,6 +31,7 @@ var interactive = []string{
 // error or an answer, never a panic (the ipc layer would turn a panic into an error reply, so
 // this calls the table directly), and the engine still answers ping-like calls afterwards.
 func TestEveryMethodSurvivesGarbageParams(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	for _, m := range interactive {
 		if _, ok := methods[m]; !ok {
@@ -67,6 +68,7 @@ func TestEveryMethodSurvivesGarbageParams(t *testing.T) {
 }
 
 func TestQuitAndRestartCostAreRefusedToTheExtension(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	x := connectExtension(t, e, fakeBrowserExe(t, "firefox.exe"), "UA")
 	for _, m := range []string{"quit", "restartCost"} {
@@ -87,6 +89,7 @@ func TestQuitAndRestartCostAreRefusedToTheExtension(t *testing.T) {
 
 // Arguments that are out of range or huge are refused or bounded, and finish at once.
 func TestOutOfRangeArgumentsAreBounded(t *testing.T) {
+	t.Parallel()
 	e := openTemp(t)
 	ids := make([]string, 100000)
 	for i := range ids {

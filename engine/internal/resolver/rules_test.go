@@ -5,6 +5,7 @@ import "testing"
 // The cases of the resolver's onHeaders in extension/background/resolver.js,
 // which isTheDownload must answer the same.
 func TestIsTheDownloadAgreesWithTheExtension(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		h      map[string]string

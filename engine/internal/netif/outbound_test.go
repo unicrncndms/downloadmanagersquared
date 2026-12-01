@@ -64,6 +64,7 @@ var outboundPatterns = map[string]*regexp.Regexp{
 var neverOutbound = regexp.MustCompile(`\bhttp\.(Get|Post|PostForm|Head|DefaultClient|DefaultTransport)\b|\bnet\.(Dial|DialTimeout|DialTCP|DialUDP|LookupHost|LookupIP|LookupAddr)\(`)
 
 func TestNoOutboundCallExistsOutsideTheNamedOnes(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join("..", "..")
 	got := map[string][]string{}
 	filepath.WalkDir(filepath.Join(root, "internal"), func(p string, d fs.DirEntry, err error) error {

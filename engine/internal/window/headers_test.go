@@ -6,6 +6,7 @@ import (
 )
 
 func TestHTMLPagesGetAPolicyThatBlocksTheNetwork(t *testing.T) {
+	t.Parallel()
 	h := headers("ui/popup.html")
 	for _, want := range []string{"script-src 'self'", "connect-src 'none'"} {
 		if !strings.Contains(h, want) {

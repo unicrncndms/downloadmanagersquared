@@ -8,6 +8,7 @@ import (
 )
 
 func TestMarkFromInternet(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "x.exe")
 	if err := os.WriteFile(path, []byte("x"), 0o444); err != nil {
 		t.Fatal(err)

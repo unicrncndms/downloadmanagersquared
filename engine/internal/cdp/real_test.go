@@ -12,6 +12,7 @@ import (
 // TestARealBrowser starts the browser named by DMS_CDP_EXE (skipped without
 // it), opens a page in a context of its own over flat sessions, and closes it.
 func TestARealBrowser(t *testing.T) {
+	t.Parallel()
 	exe := os.Getenv("DMS_CDP_EXE")
 	if exe == "" {
 		t.Skip("set DMS_CDP_EXE to a chrome.exe or msedge.exe")

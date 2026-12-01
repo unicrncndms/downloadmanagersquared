@@ -9,6 +9,7 @@ import (
 // A window page that says hello is a client like the extension: it may not
 // have the engine quit (api.go "quit", "restartCost").
 func TestAWindowThatSaidHelloCannotQuitTheEngine(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

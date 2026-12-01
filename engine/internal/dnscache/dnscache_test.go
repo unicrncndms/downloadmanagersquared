@@ -22,6 +22,7 @@ func answer(ips ...string) func(context.Context) ([]net.IP, error) {
 }
 
 func TestAnswersAreKeptForTheTTLAndRotate(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	c := &Cache{Now: func() time.Time { return now }}
 	var lookups int
@@ -48,6 +49,7 @@ func TestAnswersAreKeptForTheTTLAndRotate(t *testing.T) {
 }
 
 func TestFailuresAreNotKeptAndCachesAreSeparate(t *testing.T) {
+	t.Parallel()
 	var a, b Cache
 	if _, err := a.Lookup(t.Context(), "h", func(context.Context) ([]net.IP, error) { return nil, errors.New("down") }); err == nil {
 		t.Fatal("no error")
@@ -61,6 +63,7 @@ func TestFailuresAreNotKeptAndCachesAreSeparate(t *testing.T) {
 }
 
 func TestConnectionsThatAskTogetherShareOneLookup(t *testing.T) {
+	t.Parallel()
 	var c Cache
 	var n atomic.Int32
 	release := make(chan struct{})
@@ -83,6 +86,7 @@ func TestConnectionsThatAskTogetherShareOneLookup(t *testing.T) {
 }
 
 func TestExpiredAnswersAreDropped(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	c := &Cache{Now: func() time.Time { return now }}
 	for i := range 300 {

@@ -98,6 +98,7 @@ var (
 // A connection whose data requests come back as the whole file (200) instead of
 // the part asked for is dropped; the file still comes out right.
 func TestServerIgnoringRangeOnOneConnectionNeverCorrupts(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	srv := newChangingServer(version{data, `"v1"`, t0})
 	defer srv.Close()
@@ -143,6 +144,7 @@ func failedBecauseChanged(t *testing.T, d *Download, dir string) {
 // The file is replaced (same size) while it downloads: what arrives after the
 // change must not be stitched onto what came before.
 func TestFileReplacedMidDownloadIsNotStitched(t *testing.T) {
+	t.Parallel()
 	v1 := randomData(24 << 20)
 	v2 := bytes.Repeat([]byte{7}, len(v1))
 	srv := newChangingServer(version{v1, `"v1"`, t0})
@@ -164,6 +166,7 @@ func TestFileReplacedMidDownloadIsNotStitched(t *testing.T) {
 
 // Only Last-Modified to go on, no ETag: still caught.
 func TestFileReplacedMidDownloadIsCaughtByLastModified(t *testing.T) {
+	t.Parallel()
 	v1 := randomData(24 << 20)
 	v2 := bytes.Repeat([]byte{7}, len(v1))
 	srv := newChangingServer(version{v1, "", t0})
@@ -186,6 +189,7 @@ func TestFileReplacedMidDownloadIsCaughtByLastModified(t *testing.T) {
 // The file shrinks mid-download: chunks past its new end get 416, chunks inside
 // it a different total size. Either way it changed.
 func TestFileShrinkingMidDownloadIsNotStitched(t *testing.T) {
+	t.Parallel()
 	v1 := randomData(24 << 20)
 	srv := newChangingServer(version{v1, `"v1"`, t0})
 	defer srv.Close()
@@ -206,6 +210,7 @@ func TestFileShrinkingMidDownloadIsNotStitched(t *testing.T) {
 
 // A 416 from a server whose file did not visibly change is still not data.
 func TestRangeNotSatisfiableIsNeverTakenAsData(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	var refuse atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -232,6 +237,7 @@ func TestRangeNotSatisfiableIsNeverTakenAsData(t *testing.T) {
 // The file is replaced while the download is paused (or the engine is off):
 // resuming must not add the new version's bytes to the old one's.
 func TestFileReplacedWhilePausedIsNotResumed(t *testing.T) {
+	t.Parallel()
 	v1 := randomData(24 << 20)
 	v2 := bytes.Repeat([]byte{7}, len(v1))
 	srv := newChangingServer(version{v1, `"v1"`, t0})
@@ -257,6 +263,7 @@ func TestFileReplacedWhilePausedIsNotResumed(t *testing.T) {
 
 // The same file across a pause, unchanged, resumes as before.
 func TestUnchangedFileResumesAcrossARestart(t *testing.T) {
+	t.Parallel()
 	data := randomData(24 << 20)
 	srv := newChangingServer(version{data, `"v1"`, t0})
 	defer srv.Close()
@@ -281,6 +288,7 @@ func TestUnchangedFileResumesAcrossARestart(t *testing.T) {
 // Another connection gets a different version of the file (same size and name):
 // it sits out, and the download finishes from the version it started with.
 func TestConnectionServingAnotherVersionIsExcluded(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	srv := newChangingServer(version{data, `"v1"`, t0})
 	defer srv.Close()
@@ -301,6 +309,7 @@ func TestConnectionServingAnotherVersionIsExcluded(t *testing.T) {
 // CDN nodes in step but with their own ETags (Apache's inode-based ones): the
 // same Last-Modified means the same file, so both connections are used.
 func TestSameLastModifiedWithOtherETagIsTheSameFile(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	srv := newChangingServer(version{data, `"node1"`, t0})
 	defer srv.Close()
@@ -319,6 +328,7 @@ func TestSameLastModifiedWithOtherETagIsTheSameFile(t *testing.T) {
 }
 
 func TestSameVersion(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		a, b Version
@@ -345,6 +355,7 @@ func TestSameVersion(t *testing.T) {
 // the whole file fine (a map server rendering on request): the missing chunks
 // are swept from one request for the whole file, and the file comes out right.
 func TestEmptyRangeAnswersAreSweptFromTheWholeFile(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	var whole atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

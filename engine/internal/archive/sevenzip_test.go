@@ -74,6 +74,7 @@ func want7z(t *testing.T, b []byte) map[string][]byte {
 }
 
 func TestSevenZipNeedAndReadUseOnlyTheHeadAndTail(t *testing.T) {
+	t.Parallel()
 	for _, name := range sevenZips {
 		b := testdata7z(t, name)
 		size := int64(len(b))
@@ -137,6 +138,7 @@ func mustRead7z(t *testing.T, name string) *Archive {
 }
 
 func TestAPasswordProtected7zIsTurnedDown(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"password.7z", "password-header.7z"} {
 		b := testdata7z(t, name)
 		_, err := Read(bytes.NewReader(b), int64(len(b)))
@@ -147,6 +149,7 @@ func TestAPasswordProtected7zIsTurnedDown(t *testing.T) {
 }
 
 func TestNotA7zIsTurnedDown(t *testing.T) {
+	t.Parallel()
 	b := testdata7z(t, "solid.7z")
 	b = slices.Clone(b)
 	b[len(b)-10] ^= 0xff // the list of files' CRC no longer matches
@@ -193,6 +196,7 @@ func checkExtracted(t *testing.T, name, out string, want map[string][]byte) {
 }
 
 func TestSevenZipBlocksAreExtractedAndFreedAsTheirBytesArriveInAnyOrder(t *testing.T) {
+	t.Parallel()
 	for _, name := range sevenZips {
 		b := testdata7z(t, name)
 		d := newDownload(t, b)
@@ -278,6 +282,7 @@ func TestALargeSevenZipBlockIsExtractedInOrderAndFreedBehind(t *testing.T) {
 }
 
 func TestAWrongByteFailsTheSevenZipBlockAndLeavesNoFile(t *testing.T) {
+	t.Parallel()
 	b := slices.Clone(testdata7z(t, "nonsolid.7z"))
 	clean := testdata7z(t, "nonsolid.7z")
 	d := newDownload(t, b)
@@ -304,6 +309,7 @@ func TestAWrongByteFailsTheSevenZipBlockAndLeavesNoFile(t *testing.T) {
 }
 
 func TestDoneSevenZipBlocksAreSkipped(t *testing.T) {
+	t.Parallel()
 	b := testdata7z(t, "nonsolid.7z")
 	d := newDownload(t, b)
 	a := arrive7z(t, d)

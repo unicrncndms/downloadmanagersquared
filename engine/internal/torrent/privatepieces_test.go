@@ -11,6 +11,7 @@ import (
 // A private window's torrent keeps which pieces it has in memory, not in the
 // session's piece record on disk: nothing of it is left after a restart.
 func TestAPrivateTorrentsPiecesStayOutOfTheRecord(t *testing.T) {
+	t.Parallel()
 	kept := storage.NewMapPieceCompletion() // stands in for the data folder's bolt file
 	s, err := NewSession(Config{Completion: kept})
 	if err != nil {

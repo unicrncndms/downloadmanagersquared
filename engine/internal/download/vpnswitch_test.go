@@ -28,6 +28,7 @@ func (e tunnelEnv) Paths(m paths.Mode) []Iface {
 // connection at once, not at the next tick: nothing more goes outside the
 // tunnel after the switch.
 func TestSwitchingToVPNOnlyDropsPlainRequestsAtOnce(t *testing.T) {
+	t.Parallel()
 	data := randomData(64 << 20)
 	srv := fileServer(t, data, nil)
 	defer srv.Close()

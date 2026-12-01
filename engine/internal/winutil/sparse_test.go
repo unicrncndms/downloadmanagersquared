@@ -36,6 +36,7 @@ func allocated(t *testing.T, f *os.File) int64 {
 }
 
 func TestASparseFileHasOnlyWrittenBytesAllocated(t *testing.T) {
+	t.Parallel()
 	f := sparseFile(t, 64<<20)
 	if n := allocated(t, f); n != 0 {
 		t.Fatalf("a new sparse file has %d bytes allocated", n)
@@ -57,6 +58,7 @@ func TestASparseFileHasOnlyWrittenBytesAllocated(t *testing.T) {
 }
 
 func TestFreeRangeGivesTheSpaceBackAndReadsAsZeros(t *testing.T) {
+	t.Parallel()
 	f := sparseFile(t, 16<<20)
 	data := make([]byte, 4<<20)
 	for i := range data {
@@ -86,6 +88,7 @@ func TestFreeRangeGivesTheSpaceBackAndReadsAsZeros(t *testing.T) {
 }
 
 func TestFreeRangeLeavesTheBytesAroundIt(t *testing.T) {
+	t.Parallel()
 	f := sparseFile(t, 4<<20)
 	data := make([]byte, 3<<20)
 	for i := range data {
@@ -109,6 +112,7 @@ func TestFreeRangeLeavesTheBytesAroundIt(t *testing.T) {
 }
 
 func TestAllocatedRangesOfManyPieces(t *testing.T) {
+	t.Parallel()
 	f := sparseFile(t, 256<<20)
 	b := []byte{1}
 	// More pieces than one call's buffer holds.

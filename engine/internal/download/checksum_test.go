@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseChecksum(t *testing.T) {
+	t.Parallel()
 	sha, md, err := ParseChecksum(" SHA256: " + strings.Repeat("AB", 32))
 	if err != nil || sha != strings.Repeat("ab", 32) || md != "" {
 		t.Fatalf("sha %q md %q err %v", sha, md, err)

@@ -8,6 +8,7 @@ import (
 // Secrets and names in the shapes library errors and servers give them, at
 // both levels: none of the sentinel strings may stay.
 func TestScrubHostileShapes(t *testing.T) {
+	t.Parallel()
 	data := `C:\Users\Robin\AppData\Roaming\downloadmanagersquared`
 	for _, in := range []string{
 		"Cookie: a=SENTINEL1; b=SENTINEL2; c=SENTINEL3",
@@ -34,6 +35,7 @@ func TestScrubHostileShapes(t *testing.T) {
 
 // A user name inside a posix-style path.
 func TestScrubPosixHome(t *testing.T) {
+	t.Parallel()
 	if got := Scrub("open /Users/SENTINEL1/Documents/x.iso failed", "", Strict); strings.Contains(got, "SENTINEL1") {
 		t.Errorf("Scrub = %q", got)
 	}
@@ -41,6 +43,7 @@ func TestScrubPosixHome(t *testing.T) {
 
 // A host whose ending is longer than five letters is not seen as a host.
 func TestScrubLongTLD(t *testing.T) {
+	t.Parallel()
 	if got := Scrub("lookup host.SENTINEL1.technology: no such host", "", Strict); strings.Contains(got, "SENTINEL1") {
 		t.Errorf("Scrub = %q", got)
 	}

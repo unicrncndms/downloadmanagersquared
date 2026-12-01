@@ -85,6 +85,7 @@ func fakeBrowserExe(t *testing.T, name string) string {
 }
 
 func TestResolvingGoesToTheBrowserTheDownloadCameFrom(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +154,7 @@ func TestAResolveForABrowserNotRunningStartsItAndWaitsForIt(t *testing.T) {
 }
 
 func TestAResolveForAnUninstalledBrowserGoesToAnyBrowser(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -168,6 +170,7 @@ func TestAResolveForAnUninstalledBrowserGoesToAnyBrowser(t *testing.T) {
 // A resolve carries the cookie store the download came from, so the
 // extension can start the container with the user's login for the site.
 func TestAResolveCarriesTheDownloadsCookieStore(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -195,6 +198,7 @@ func TestAResolveCarriesTheDownloadsCookieStore(t *testing.T) {
 
 // Setup asks which browsers' extensions have said hello, to tick them.
 func TestExtensionBrowsersListsTheOnesThatSaidHello(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -211,6 +215,7 @@ func TestExtensionBrowsersListsTheOnesThatSaidHello(t *testing.T) {
 // A browser that said resolves: false (Chromium) is never sent a resolve; a hello
 // without the field counts as able, so older Firefox builds keep working.
 func TestAResolveSkipsExtensionsThatCannotResolve(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

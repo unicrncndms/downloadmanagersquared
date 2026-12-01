@@ -16,6 +16,7 @@ func (c *countFile) Free(off, n int64) error { c.frees++; return nil }
 // 100k Entries of 1 KB, each reaching into its done neighbours, are freed with
 // one call per contiguous run, and Freeing sees merged ranges too.
 func TestFreeAllMakesOneCallPerRun(t *testing.T) {
+	t.Parallel()
 	const n, each = 100_000, 1 << 10
 	var rs []Range
 	for i := range n {

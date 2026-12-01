@@ -143,6 +143,7 @@ func covered(missing []Range, e Entry) bool {
 }
 
 func TestProgressCountsTheFilesWrittenWhileAWholeArchiveIsExtracted(t *testing.T) {
+	t.Parallel()
 	var files []goFile
 	for i := range 40 {
 		files = append(files, goFile{name: fmt.Sprintf("all/%02d.txt", i), data: random(2000)})
@@ -167,6 +168,7 @@ func TestProgressCountsTheFilesWrittenWhileAWholeArchiveIsExtracted(t *testing.T
 }
 
 func TestEntriesAreExtractedAndFreedAsTheirBytesArriveInAnyOrder(t *testing.T) {
+	t.Parallel()
 	files := []goFile{
 		{name: "big/readme.txt", data: []byte(strings.Repeat("hello ", 2000))},
 		{name: "big/data/one.bin", data: random(300 << 10), store: true},
@@ -262,6 +264,7 @@ func TestEntriesAreExtractedAndFreedAsTheirBytesArriveInAnyOrder(t *testing.T) {
 }
 
 func TestAWrongByteFailsTheEntryAndLeavesNoFile(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "",
 		goFile{name: "a.bin", data: random(200 << 10)},
 		goFile{name: "b.bin", data: random(100 << 10), store: true},
@@ -311,6 +314,7 @@ func TestAWrongByteFailsTheEntryAndLeavesNoFile(t *testing.T) {
 }
 
 func TestASizeThatDoesntMatchFailsTheEntry(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "", goFile{name: "a.txt", data: []byte(strings.Repeat("x", 5000))})
 	d := newDownload(t, data)
 	a := d.tail()
@@ -329,6 +333,7 @@ func TestASizeThatDoesntMatchFailsTheEntry(t *testing.T) {
 }
 
 func TestTimesReadOnlyAndEmptyFoldersAreRestored(t *testing.T) {
+	t.Parallel()
 	when := time.Date(2019, 3, 4, 5, 6, 8, 0, time.UTC)
 	dirWhen := time.Date(2020, 1, 2, 3, 4, 6, 0, time.UTC)
 	data := goZip(t, "",
@@ -372,6 +377,7 @@ func TestTimesReadOnlyAndEmptyFoldersAreRestored(t *testing.T) {
 }
 
 func TestAFolderKeepsItsTimeWhenItsFilesComeLater(t *testing.T) {
+	t.Parallel()
 	dirWhen := time.Date(2020, 1, 2, 3, 4, 6, 0, time.UTC)
 	data := goZip(t, "",
 		goFile{name: "top/", modified: dirWhen},
@@ -398,6 +404,7 @@ func TestAFolderKeepsItsTimeWhenItsFilesComeLater(t *testing.T) {
 }
 
 func TestTheRootFolderIsTheOutputFolder(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "",
 		goFile{name: "Game/"},
 		goFile{name: "Game/bin/game.exe", data: []byte("MZ")},
@@ -425,6 +432,7 @@ func TestTheRootFolderIsTheOutputFolder(t *testing.T) {
 }
 
 func TestDoneEntriesAreSkippedAndLeftoversRedone(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "",
 		goFile{name: "a.txt", data: []byte("first")},
 		goFile{name: "b.txt", data: []byte("second")},
@@ -464,6 +472,7 @@ func TestDoneEntriesAreSkippedAndLeftoversRedone(t *testing.T) {
 }
 
 func TestAnEntryDoneButNotSavedIsWrittenOverEvenReadOnly(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "", goFile{name: "locked.txt", data: []byte("locked"), mode: 0o444})
 	d := newDownload(t, data)
 	a := d.tail()
@@ -479,6 +488,7 @@ func TestAnEntryDoneButNotSavedIsWrittenOverEvenReadOnly(t *testing.T) {
 }
 
 func TestAFileNamedLikeAnUnfinishedOneIsTurnedDown(t *testing.T) {
+	t.Parallel()
 	// The archive holds a file named like DMS²'s unfinished files.
 	data := goZip(t, "",
 		goFile{name: "x.iso", data: []byte("a")},
@@ -493,6 +503,7 @@ func TestAFileNamedLikeAnUnfinishedOneIsTurnedDown(t *testing.T) {
 }
 
 func TestAStoppedExtractionLeavesNothingHalfWritten(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "", goFile{name: "a.bin", data: random(4 << 20)})
 	d := newDownload(t, data)
 	a := d.tail()
@@ -512,6 +523,7 @@ func TestAStoppedExtractionLeavesNothingHalfWritten(t *testing.T) {
 }
 
 func TestAFolderMadeForAPathCantTakeAnUnfinishedName(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "",
 		goFile{name: "x", data: []byte("a")},
 		goFile{name: "x.dms.part/y.txt", data: []byte("b")},
@@ -525,6 +537,7 @@ func TestAFolderMadeForAPathCantTakeAnUnfinishedName(t *testing.T) {
 }
 
 func TestTheRootIsStrippedWhateverItsCase(t *testing.T) {
+	t.Parallel()
 	// The Kelvin sign folds to K but takes three bytes.
 	data := goZip(t, "",
 		goFile{name: "Kit/a.txt", data: []byte("a")},
@@ -546,6 +559,7 @@ func TestTheRootIsStrippedWhateverItsCase(t *testing.T) {
 }
 
 func TestOverlappingMissingRangesStillCount(t *testing.T) {
+	t.Parallel()
 	data := goZip(t, "", goFile{name: "a.bin", data: random(100 << 10), store: true})
 	d := newDownload(t, data)
 	a := d.tail()
@@ -560,6 +574,7 @@ func TestOverlappingMissingRangesStillCount(t *testing.T) {
 }
 
 func TestOnDiskToFindsTheNextMissingByte(t *testing.T) {
+	t.Parallel()
 	m := []Range{{10, 20}}
 	for _, c := range []struct{ at, want int64 }{
 		{5, 10},

@@ -24,6 +24,7 @@ import (
 // 10^4 idle connections from one host open on the listener, which never say a
 // word: the listener goes on taking peers, and a real leecher still gets the whole file.
 func TestAFloodOfInboundConnectionsLeavesTheListenerServing(t *testing.T) {
+	// not parallel: it floods from 127.0.0.2, which other tests' peers share
 	sw := newSwarm(t, 0, 1<<20)
 	leech := sw.leecher(t, "192.0.2.50:6881")
 	port := freePort(t)
@@ -133,6 +134,7 @@ func newFakePeer(t *testing.T, hash metainfo.Hash, hostile ...[]byte) *fakePeer 
 // Peers that send what no peer should: the engine drops them (or ignores the message), does not panic
 // and goes on downloading from an honest seeder.
 func TestHostilePeersAreDroppedAndTheEngineGoesOn(t *testing.T) {
+	t.Parallel()
 	big := bytes.Repeat([]byte("A"), 8<<20)
 	manyAddrs := bytes.Repeat([]byte{192, 0, 2, 77, 0x1a, 0xe1}, 100000) // 10^5 compact IPv4 peers
 	pex, _ := bencode.Marshal(map[string]any{"added": string(manyAddrs)})

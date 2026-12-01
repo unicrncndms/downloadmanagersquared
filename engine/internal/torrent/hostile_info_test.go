@@ -31,6 +31,7 @@ func pieces(n int) string { return strings.Repeat("x", 20*n) }
 // A hostile .torrent is refused, or read as something bounded: the whole
 // parse takes no more than a moment and never panics.
 func TestHostileTorrentFilesAreRefusedOrBounded(t *testing.T) {
+	t.Parallel()
 	deep := strings.Repeat("l", 100000) + strings.Repeat("e", 100000)
 	for name, c := range map[string]struct {
 		file    []byte
@@ -61,6 +62,7 @@ func TestHostileTorrentFilesAreRefusedOrBounded(t *testing.T) {
 // Nothing checks it against the disk here (see TestATorrentLargerThanTheFreeSpaceIsRefused),
 // so this pins that the numbers parse without overflow, and what the total is.
 func TestHostileInfoSizesParseWithoutOverflow(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		info  map[string]any
 		total int64
@@ -90,6 +92,7 @@ func TestHostileInfoSizesParseWithoutOverflow(t *testing.T) {
 // save folder. (10^6 do not reach here: the engine refuses a .torrent over 16 MiB,
 // see TestATorrentFileOverTheSizeCapIsRefused in the engine package.)
 func TestAHundredThousandFilesStayInTheSaveFolder(t *testing.T) {
+	t.Parallel()
 	files := make([]any, 100000)
 	for i := range files {
 		files[i] = map[string]any{"length": 1, "path": []any{"d", "f" + string(rune('a'+i%26)) + strings.Repeat("0", i%7)}}
@@ -118,6 +121,7 @@ func TestAHundredThousandFilesStayInTheSaveFolder(t *testing.T) {
 // folder (or "": the storage then refuses to open it), holds no ':' that would
 // name an alternate data stream, and no character that reorders what is shown.
 func TestHostileNamesStayInTheSaveFolderAndPlain(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "save")
 	for name, info := range map[string]*metainfo.Info{
 		"bidi in a file":   {Name: "p", Files: []metainfo.FileInfo{{Path: []string{"evil\u202efdp.exe"}}}},
@@ -158,6 +162,7 @@ func TestHostileNamesStayInTheSaveFolderAndPlain(t *testing.T) {
 // folder or file it saves as) holds no path separator, no control or direction
 // character, and is cut to a length Windows takes.
 func TestMagnetNameIsSanitisedForSummaryAndDisk(t *testing.T) {
+	t.Parallel()
 	hash := strings.Repeat("ab", 20)
 	for _, dn := range []string{`..\..\evil.exe`, "../../evil", "evil\u202efdp.exe", "a\r\nb", "x.exe . ", "CON", strings.Repeat("é", 400), ".."} {
 		s := &Session{}
@@ -176,6 +181,7 @@ func TestMagnetNameIsSanitisedForSummaryAndDisk(t *testing.T) {
 // tracker is announced to and a udp:// one is looked up first, so the list is a way
 // to make the engine flood the user's DNS and a victim's tracker.
 func TestAMagnetWithTenThousandTrackersIsLimited(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString("magnet:?xt=urn:btih:" + strings.Repeat("ab", 20))
 	for i := range 5000 { // net/url refuses more than 10000 query parameters
@@ -210,6 +216,7 @@ func TestATorrentLargerThanTheFreeSpaceIsRefused(t *testing.T) {
 
 // A torrent from a private window has no state file: Saved gives the queue no kind.
 func TestAPrivateTorrentIsNotSaved(t *testing.T) {
+	t.Parallel()
 	if kind, _ := (&Torrent{st: State{ID: "t", Private: true}}).Saved(); kind != "" {
 		t.Fatalf("private torrent saved as %q", kind)
 	}

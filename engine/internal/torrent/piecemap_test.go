@@ -6,6 +6,7 @@ import (
 )
 
 func TestPieceMapDrawsWhoBroughtEachPiece(t *testing.T) {
+	t.Parallel()
 	// Four chosen pieces of five: 0 from before this run, 1 by eth, 2 being received by wifi, 3 missing; 4 skipped.
 	complete := []bool{true, true, false, false, true}
 	partial := []bool{false, false, true, false, false}
@@ -18,6 +19,7 @@ func TestPieceMapDrawsWhoBroughtEachPiece(t *testing.T) {
 }
 
 func TestPieceMapSquaresHoldSeveralPieces(t *testing.T) {
+	t.Parallel()
 	n := 2 * mapCells
 	complete, partial, want, first := make([]bool, n), make([]bool, n), make([]bool, n), make([]string, n)
 	for i := range n {

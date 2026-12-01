@@ -21,6 +21,7 @@ import (
 )
 
 func TestAGuardedMirrorOnAPrivateAddressIsDropped(t *testing.T) {
+	t.Parallel()
 	data := randomData(4 << 20)
 	good, _ := mirror(t, data, t0, nil)
 	named, nn := mirror(t, data, t0, nil) // loopback: private, and a server named it
@@ -42,6 +43,7 @@ func TestAGuardedMirrorOnAPrivateAddressIsDropped(t *testing.T) {
 }
 
 func TestDuplicatesReadsTheLinkHeader(t *testing.T) {
+	t.Parallel()
 	base, _ := url.Parse("https://a.example/pub/f.iso")
 	got := duplicates([]string{
 		`<https://c.example/f.iso>; rel=duplicate; pri=2, <ftp://x.example/f.iso>; rel=duplicate`,
@@ -56,6 +58,7 @@ func TestDuplicatesReadsTheLinkHeader(t *testing.T) {
 }
 
 func TestVersionReadsDigestAndReprDigest(t *testing.T) {
+	t.Parallel()
 	sum := sha256.Sum256([]byte("x"))
 	b64, want := base64.StdEncoding.EncodeToString(sum[:]), hex.EncodeToString(sum[:])
 	for _, c := range []struct {
@@ -102,6 +105,7 @@ func sha256Hex(data []byte) string {
 }
 
 func TestEachInterfaceFetchesFromItsOwnMirror(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	a, na := mirror(t, data, t0, nil)
 	b, nb := mirror(t, data, t0.Add(time.Hour), nil) // in step, but its own date
@@ -128,6 +132,7 @@ func TestEachInterfaceFetchesFromItsOwnMirror(t *testing.T) {
 }
 
 func TestAMirrorServingAnotherFileIsDropped(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	other := randomData(16 << 20)
 	other[0] ^= 1
@@ -156,6 +161,7 @@ func TestAMirrorServingAnotherFileIsDropped(t *testing.T) {
 }
 
 func TestLinkDuplicateWithADigestAddsMirrors(t *testing.T) {
+	t.Parallel()
 	data := randomData(16 << 20)
 	b, nb := mirror(t, data, t0.Add(time.Hour), nil)
 	a, _ := mirror(t, data, t0, func(h http.Header) {
@@ -177,6 +183,7 @@ func TestLinkDuplicateWithADigestAddsMirrors(t *testing.T) {
 }
 
 func TestLinkDuplicateWithoutADigestIsIgnored(t *testing.T) {
+	t.Parallel()
 	data := randomData(8 << 20)
 	b, nb := mirror(t, data, t0, nil)
 	a, _ := mirror(t, data, t0, func(h http.Header) { h.Set("Link", "<"+b.URL+"/big.iso>; rel=duplicate") })
@@ -188,6 +195,7 @@ func TestLinkDuplicateWithoutADigestIsIgnored(t *testing.T) {
 }
 
 func TestAnHTTPLoginIsSentAsBasicAuth(t *testing.T) {
+	t.Parallel()
 	data := randomData(1 << 20)
 	var auth atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

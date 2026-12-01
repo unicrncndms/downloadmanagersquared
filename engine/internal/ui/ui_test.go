@@ -7,6 +7,7 @@ import (
 )
 
 func TestPresentWithoutTheCopy(t *testing.T) {
+	t.Parallel()
 	empty := fstest.MapFS{".gitkeep": {}}
 	if present(empty) {
 		t.Fatal("present with only .gitkeep")
@@ -14,6 +15,7 @@ func TestPresentWithoutTheCopy(t *testing.T) {
 }
 
 func TestPresentWithThePages(t *testing.T) {
+	t.Parallel()
 	pages := fstest.MapFS{
 		"ui/popup.html":    {Data: []byte("<!doctype html>")},
 		"ui/settings.html": {Data: []byte("<!doctype html>")},
@@ -30,6 +32,7 @@ func TestPresentWithThePages(t *testing.T) {
 }
 
 func TestPresentWithoutAPage(t *testing.T) {
+	t.Parallel()
 	half := fstest.MapFS{"ui/popup.html": {}, "lib/version.js": {}}
 	if present(half) {
 		t.Fatal("present without settings.html")
@@ -39,6 +42,7 @@ func TestPresentWithoutAPage(t *testing.T) {
 // The embedded pages on whatever checkout runs the test: on a plain
 // `go test ./...` that is just .gitkeep, and nothing may panic.
 func TestEmbeddedPages(t *testing.T) {
+	t.Parallel()
 	if Pages == nil {
 		t.Fatal("Pages is nil")
 	}

@@ -51,6 +51,7 @@ func openWithWindow(t *testing.T, w Window) *Engine {
 }
 
 func TestOpenWindowOpensTheWindowWithTheViewAskedFor(t *testing.T) {
+	t.Parallel()
 	w := &fakeWindow{}
 	e := openWithWindow(t, w)
 	e.OpenWindow("")
@@ -63,6 +64,7 @@ func TestOpenWindowOpensTheWindowWithTheViewAskedFor(t *testing.T) {
 }
 
 func TestASecondLaunchOpensTheDownloadsInTheWindow(t *testing.T) {
+	t.Parallel()
 	w := &fakeWindow{}
 	e := openWithWindow(t, w)
 	x := connectExtension(t, e, fakeBrowserExe(t, "firefox.exe"), "")
@@ -132,6 +134,7 @@ func TestWithoutWebView2AConnectedExtensionShowsTheView(t *testing.T) {
 }
 
 func TestWithoutAWindowTheBrowserFallbackRuns(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

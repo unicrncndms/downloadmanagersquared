@@ -3,6 +3,7 @@ package archive
 import "testing"
 
 func TestPartOf(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, set string
 		part      int
@@ -32,6 +33,7 @@ func TestPartOf(t *testing.T) {
 }
 
 func TestSetKeyIgnoresCase(t *testing.T) {
+	t.Parallel()
 	if SetKey(`C:\Downloads`, "Movie.rar") != SetKey(`c:\downloads`, "movie.RAR") {
 		t.Fatal("keys differ by case")
 	}
@@ -42,6 +44,7 @@ func TestSetKeyIgnoresCase(t *testing.T) {
 
 // The cheap test in front of the regexes never skips a name they accept.
 func TestMayBePartIsASupersetOfTheRegexes(t *testing.T) {
+	t.Parallel()
 	names := []string{"Movie.part1.rar", "movie.R01", "movie.r100", "movie.7z.001", "movie.ZIP", "movie.Z001", "a.rar.002", "movie.mkv", "movie", "", ".", "x.r1", "x.z1234", "movie.001", "report.part1.pdf", "a.b.rar."}
 	for _, n := range names {
 		raw := false

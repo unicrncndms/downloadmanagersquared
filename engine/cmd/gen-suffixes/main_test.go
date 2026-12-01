@@ -9,6 +9,7 @@ import (
 // The committed extension/lib/suffixes.js is what the generator writes now;
 // when this fails, run build.ps1 (or `go run ./cmd/gen-suffixes` in engine/) and commit the file.
 func TestSuffixesJSIsCurrent(t *testing.T) {
+	t.Parallel()
 	want, err := generate()
 	if err != nil {
 		t.Fatal(err)

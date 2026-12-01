@@ -48,6 +48,7 @@ func summaryOf(t *testing.T, e *Engine, id string) download.Summary {
 }
 
 func TestAddedTorrentIsListedAndSurvivesARestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {
@@ -85,6 +86,7 @@ func TestAddedTorrentIsListedAndSurvivesARestart(t *testing.T) {
 }
 
 func TestRemovingANamelessTorrentKeepsTheDownloadFolder(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -140,6 +142,7 @@ func seedingTorrent(t *testing.T, engineDir, saveDir string) string {
 }
 
 func TestSeedingTorrentKeepsSeedingAfterARestartWithoutASlot(t *testing.T) {
+	t.Parallel()
 	dir, saveDir := t.TempDir(), t.TempDir()
 	seed := seedingTorrent(t, dir, saveDir)
 	e, err := open(dir, nil)
@@ -168,6 +171,7 @@ func TestSeedingTorrentKeepsSeedingAfterARestartWithoutASlot(t *testing.T) {
 }
 
 func TestRemovingASeedingTorrentKeepsItsFiles(t *testing.T) {
+	t.Parallel()
 	dir, saveDir := t.TempDir(), t.TempDir()
 	seed := seedingTorrent(t, dir, saveDir)
 	e, err := open(dir, nil)
@@ -196,6 +200,7 @@ func waitFor(t *testing.T, what string, timeout time.Duration, ok func() bool) {
 }
 
 func TestTorrentFileIsFetchedWithTheBrowsersCookie(t *testing.T) {
+	t.Parallel()
 	file := []byte("d4:infod4:name1:xee")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Cookie") != "sid=1" || r.Header.Get("Referer") != "https://tracker.example/t/1" {
@@ -233,6 +238,7 @@ func TestTorrentFileIsFetchedWithTheBrowsersCookie(t *testing.T) {
 }
 
 func TestAddedTorrentFileGoesStraightToTheChoice(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -267,6 +273,7 @@ func TestAddedTorrentFileGoesStraightToTheChoice(t *testing.T) {
 }
 
 func TestTorrentLinksAreRecognised(t *testing.T) {
+	t.Parallel()
 	for url, want := range map[string]bool{
 		"https://example.com/ubuntu.iso.torrent":     true,
 		"https://example.com/get.php?f=a.TORRENT":    false, // only the path counts
@@ -293,6 +300,7 @@ func queuedTorrent(t *testing.T, e *Engine, n int) string {
 }
 
 func TestEveryNonVPNInterfaceIsOnWithUploadByDefault(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -359,6 +367,7 @@ func ifaceView(t *testing.T, e *Engine, id string) IfaceView {
 }
 
 func TestInterfacesShowWhetherPeersCanConnectIn(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -433,6 +442,7 @@ func torrentState(magnet string, m paths.Mode, dir string) torrent.State {
 }
 
 func TestResumedSeedingTorrentSeedsWithoutASlot(t *testing.T) {
+	t.Parallel()
 	dir, saveDir := t.TempDir(), t.TempDir()
 	seed := seedingTorrent(t, dir, saveDir)
 	e, err := open(dir, nil)
@@ -460,6 +470,7 @@ func TestResumedSeedingTorrentSeedsWithoutASlot(t *testing.T) {
 }
 
 func TestRemovingAnUnfinishedTorrentDeletesItsPartialFile(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -478,6 +489,7 @@ func TestRemovingAnUnfinishedTorrentDeletesItsPartialFile(t *testing.T) {
 }
 
 func TestTorrentsListenOnAnInterfacesNewAddress(t *testing.T) {
+	t.Parallel()
 	e := loopbackEngine(t)
 	tor, err := e.session(paths.Off).Add(torrentState(testMagnet, paths.Off, t.TempDir()))
 	if err != nil {
@@ -509,6 +521,7 @@ func TestTorrentsListenOnAnInterfacesNewAddress(t *testing.T) {
 }
 
 func TestAddWithoutAUserAgentUsesTheBrowsers(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -540,6 +553,7 @@ func TestAddWithoutAUserAgentUsesTheBrowsers(t *testing.T) {
 }
 
 func TestVPNProviderIsSetThroughSetSettings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {
@@ -581,6 +595,7 @@ func TestVPNProviderIsSetThroughSetSettings(t *testing.T) {
 // once its name is known, and asks where to extract: never the folder the last
 // one went to, which only joins the recent folders.
 func TestDownloadAsFolderDefaultAsksWhereToExtract(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -622,6 +637,7 @@ func TestDownloadAsFolderDefaultAsksWhereToExtract(t *testing.T) {
 }
 
 func TestAMetalinkAddsAGroupOfDownloadsWithTheirMirrors(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -662,6 +678,7 @@ func TestAMetalinkAddsAGroupOfDownloadsWithTheirMirrors(t *testing.T) {
 
 // A Metalink from a private window makes downloads kept in memory only, like any other add.
 func TestAPrivateMetalinkWritesNoStateFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {
@@ -679,12 +696,14 @@ func TestAPrivateMetalinkWritesNoStateFile(t *testing.T) {
 }
 
 func TestMetalinkLinksAreRecognised(t *testing.T) {
+	t.Parallel()
 	if !isMetalinkURL("https://example.com/ubuntu.iso.META4?x=1") || isMetalinkURL("https://example.com/ubuntu.iso") {
 		t.Fatal("isMetalinkURL")
 	}
 }
 
 func TestTheAccentIsAColorOrNothing(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -704,6 +723,7 @@ func TestTheAccentIsAColorOrNothing(t *testing.T) {
 // Settings handed out to be encoded share nothing with the engine's own:
 // a write to the engine's map while they are encoded would stop the process.
 func TestSettingsCloneSharesNothing(t *testing.T) {
+	t.Parallel()
 	on := true
 	s := Settings{Interfaces: map[string]*IfaceSettings{"eth": {Name: "Ethernet", Enabled: &on}}, FolderDirs: []string{`C:\a`}}
 	c := s.clone()
@@ -717,6 +737,7 @@ func TestSettingsCloneSharesNothing(t *testing.T) {
 
 // The running marker tells a start after a crash from one after Shutdown.
 func TestTheRunningMarkerTellsAnUncleanStop(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if markRunning(dir) {
 		t.Fatal("a first start counts as after an unclean stop")
@@ -734,6 +755,7 @@ func TestTheRunningMarkerTellsAnUncleanStop(t *testing.T) {
 // setSettings, falls back to Automatic for one it doesn't know, and is what
 // downloads are told the setting is.
 func TestArchiveKeepingIsSetThroughSetSettings(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -762,6 +784,7 @@ func TestArchiveKeepingIsSetThroughSetSettings(t *testing.T) {
 }
 
 func TestTheBackgroundTintIsKeptAndRestoredOff(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := open(dir, nil)
 	if err != nil {
@@ -796,6 +819,7 @@ func TestTheBackgroundTintIsKeptAndRestoredOff(t *testing.T) {
 }
 
 func TestAnHTTPLinksPasswordIsNeitherSavedNorShownReadable(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

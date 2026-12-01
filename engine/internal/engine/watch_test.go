@@ -58,6 +58,7 @@ func silent(t *testing.T, events chan string) {
 // A client that said unwatch gets the badge event instead of the state, and
 // the state again, at once, when it watches.
 func TestUnwatchedClientsGetOnlyTheBadge(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +105,7 @@ func TestUnwatchedClientsGetOnlyTheBadge(t *testing.T) {
 // A client that connects and never reads holds up neither the push nor the
 // other clients.
 func TestStuckClientDoesNotHoldUpThePush(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +134,7 @@ func TestStuckClientDoesNotHoldUpThePush(t *testing.T) {
 // (and so ahead of the answer to watch): a latest-only picture would arrive
 // after it, and the client would take the old one as current meanwhile.
 func TestWatchStateComesInOrder(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -156,6 +159,7 @@ func TestWatchStateComesInOrder(t *testing.T) {
 // A call that changes the list gets the clients the state within a moment, not
 // at the next tick; removeMany takes several at once.
 func TestCallsPushTheStateAtOnce(t *testing.T) {
+	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)

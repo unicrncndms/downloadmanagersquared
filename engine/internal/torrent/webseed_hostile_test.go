@@ -19,6 +19,7 @@ import (
 // test's interface reaches at 192.0.2.50, is: that is the control, so a silent
 // loopback means refused, not that nothing was tried.
 func TestWebSeedsAndSourcesNeverReachThisMachine(t *testing.T) {
+	t.Parallel()
 	var lan, pub atomic.Int32
 	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { lan.Add(1); http.NotFound(w, r) }))
 	defer loop.Close()

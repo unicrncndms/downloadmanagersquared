@@ -33,6 +33,7 @@ func words() []byte {
 }
 
 func TestInflateKnownStreams(t *testing.T) {
+	t.Parallel()
 	text := words()
 	var varied []byte
 	for i := 0; i < 20000; i++ {
@@ -56,6 +57,7 @@ func TestInflateKnownStreams(t *testing.T) {
 
 // A truncated stream is an error, never a clean end, and noise is corrupt input.
 func TestInflateRefusesBadInput(t *testing.T) {
+	t.Parallel()
 	text := words()
 	stream := deflated(t, flate.BestCompression, text)
 	for _, n := range []int{0, 1, len(stream) / 2, len(stream) - 1} {
