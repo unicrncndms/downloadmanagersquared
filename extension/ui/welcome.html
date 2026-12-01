@@ -17,6 +17,9 @@
     .engine { border: 1px solid var(--border, currentColor); border-radius: 8px; padding: var(--s3) var(--s4); margin: var(--s3) 0; }
     .engine h2 { margin-top: 0; }
     .engine ol { padding-left: 20px; }
+    #more { margin: 28px 0; padding: var(--s4); border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, #db2777 22%, transparent)); }
+    #more h2 { margin-top: 0; color: var(--accent); }
     .choices { display: grid; gap: var(--s3); }
     .choice-row { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border: 1px solid var(--line, currentColor); border-radius: 8px; background: var(--panel); cursor: pointer; }
     .choice-row:has(input:checked) { border-color: var(--accent); }
@@ -30,46 +33,35 @@
 <body>
   <main>
     <h1>Welcome to DMS²</h1>
-    <p>DMS² downloads large files over all your network connections at once. This page opens once, after install.</p>
+    <p>Big downloads over all your network connections at once.</p>
 
     <section class="engine" id="engine">
       <h2>First, the engine</h2>
-      <p>DMS² is two parts: this extension and a small Windows app, the engine. The engine does the downloading, because an extension can't use several network connections at once. Without it this extension does nothing.</p>
+      <p>A small Windows app does the downloading. Without it this extension does nothing.</p>
       <ol>
-        <li><button class="primary" id="get">Download the engine</button> <span class="muted">(a zip from GitHub)</span></li>
-        <li>Open the zip and run <code>dms-engine.exe</code>. Windows SmartScreen warns because the program isn't code-signed: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
-        <li>Follow its setup. This page notices when the engine connects.</li>
+        <li><button class="primary" id="get">Download the engine</button> <span class="muted">(zip from GitHub)</span></li>
+        <li>Run <code>dms-engine.exe</code> from the zip. If SmartScreen warns: <strong>More info</strong>, <strong>Run anyway</strong>.</li>
+        <li>Follow its setup. This page notices when it connects.</li>
       </ol>
     </section>
     <section class="engine" id="ready" hidden>
       <h2>Connected, you're set</h2>
-      <p>The engine is running. <a href="settings.html#connections">Check your connections</a>, or use the DMS² button on the toolbar.</p>
+      <p><a href="settings.html#connections">Check your connections</a>, or use the DMS² toolbar button.</p>
     </section>
 
-    <h2>What DMS² takes over</h2>
-    <p>Download as usual. Large files (100 MB or more by default), magnet links, <code>.torrent</code> and Metalink (<code>.meta4</code>) files go to DMS² by themselves. For any other link, use <em>Download with DMS²</em> on its menu.</p>
-
     <section id="more" hidden>
-      <h2>More from your browser</h2>
-      <p class="muted">Optional, and changeable later in Settings.</p>
+      <h2>Features</h2>
+      <p class="muted">Optional. You can change them later in Settings.</p>
       <div class="choices"></div>
     </section>
 
-    <section id="containers">
-      <h2>Containers</h2>
-      <p>Firefox will ask you to enable containers. DMS² uses one container per connection, so a site that gives each IP its own link opens through the connection it is meant for.</p>
-    </section>
-
-    <section id="private">
-      <h2>Private windows</h2>
-      <p>Running DMS² in private windows is optional. Allow it in Firefox's extension settings if you want downloads started in a private window taken over too. A login from a private window is never copied to DMS²'s pages, so it stays in that window.</p>
-    </section>
-
-    <h2>Your downloads and settings</h2>
+    <h2>How it works</h2>
     <ul>
-      <li>The DMS² button on the toolbar lists your downloads. The engine runs in the tray; its icon there opens the Downloads window.</li>
-      <li><strong>Connections &amp; settings</strong> is the gear in the header of that list.</li>
-      <li>A second connection (another network, a phone, a VPN) is what adds speed. <a href="settings.html#connections">Check your connections</a>.</li>
+      <li>Files over 100 MB, magnets, <code>.torrent</code> and <code>.meta4</code> go to DMS² by themselves. Any other link: <em>Download with DMS²</em> on its menu.</li>
+      <li>The toolbar button lists your downloads; the gear there opens settings.</li>
+      <li>A second connection (network, phone, VPN) is what adds speed.</li>
+      <li id="containers">Firefox asks to enable containers: DMS² uses one per connection.</li>
+      <li id="private">For private windows, allow DMS² in Firefox's add-on settings.</li>
     </ul>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
