@@ -3,11 +3,11 @@
 Runs DMS² for hours with a steady mix of work and logs the engine's resources every minute. Leaks show only over hours. Not run in CI.
 
 ```
-powershell -ExecutionPolicy Bypass -File test\vm\soak\run.ps1 -Hours 6 -Url <big file> -Magnet <magnet> -FolderUrl <zip> `
-  -Adapter Ethernet2 -ResolveUrl <per-IP page> -Tunnel <iface id> -TunnelConf C:\dmst\tun.conf
+powershell -ExecutionPolicy Bypass -Command "& test\vm\soak\run.ps1 -Hours 6 -Url <big file>,<one on another host> -Magnet <magnet> -FolderUrl <zip> `
+  -Adapter Ethernet2 -ResolveUrl <per-IP page> -Tunnel <iface id> -TunnelConf C:\dmst\tun.conf"
 ```
 
-Every option is optional; leave one out and that part of the mix is skipped. `-Adapter` must not be the one ssh uses. Needs `C:\dmst\e2e\lib.ps1`.
+Every option is optional; leave one out and that part of the mix is skipped. `-Url` takes several links, used in turn: one speed-test host rate-limits hours of parallel parts (OVH answered 429 and stopped taking connections after 10 minutes). `-Limit` caps all downloads together, 4 MB/s by default (0: none); run it with `-Command`, as `-File` passes `a,b` as one string. `-Adapter` must not be the one ssh uses. Needs `C:\dmst\e2e\lib.ps1`.
 
 - Load: three large HTTP downloads (each removed with its file when it finishes, and replaced), a torrent (downloads, then seeds), a Download as folder, a resolve every 30 minutes, the adapter off and on every 10-20 minutes at random, the tunnel removed and imported again every hour.
 - `soak-<time>.csv`: minutes, working set, private bytes, CPU %, handles, threads, goroutines (from the `Engine: N goroutines` line of the `diagnostics` call), Firefox working set.
