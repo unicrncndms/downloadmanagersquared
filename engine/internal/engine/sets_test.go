@@ -167,7 +167,7 @@ func TestASetFetchesItsPartsInTheOrderThatKeepsTheLeastOnDisk(t *testing.T) {
 		if len(asked) != 3 || !slices.Equal(asked[3-len(want):], want) {
 			t.Fatalf("the parts were asked for in the order %v, want %v", asked, want)
 		}
-		if got, _ := os.ReadDir(into); len(got) != 1 {
+		if got := settledDir(into, 1); len(got) != 1 {
 			t.Fatalf("%s: left in the folder: %v", names[0], got)
 		}
 	}
@@ -273,10 +273,10 @@ func TestASetSwitchedToAFolderLateStaysOneSetAndStaysFinished(t *testing.T) {
 		tick(e)
 		return finished(ds)
 	})
-	if got, _ := os.ReadDir(into); len(got) != 1 {
+	if got := settledDir(into, 1); len(got) != 1 {
 		t.Fatalf("left in the folder: %v", got)
 	}
-	if got, _ := os.ReadDir(e.settings.SaveDir); len(got) != 0 {
+	if got := settledDir(e.settings.SaveDir, 0); len(got) != 0 {
 		t.Fatalf("left in the save folder: %v", got)
 	}
 
@@ -331,7 +331,7 @@ func TestAPartAddedAfterTheSwitchJoinsItsSet(t *testing.T) {
 		}
 		return len(groups) == 1
 	})
-	if got, _ := os.ReadDir(e.settings.SaveDir); len(got) != 0 {
+	if got := settledDir(e.settings.SaveDir, 0); len(got) != 0 {
 		t.Fatalf("left in the save folder: %v", got)
 	}
 }
@@ -434,7 +434,17 @@ func TestASplitArchiveAsksOnceForItsFolder(t *testing.T) {
 			t.Fatalf("part %d extracts into %q, want %q", i+1, f.Into, into)
 		}
 	}
-	if got, _ := os.ReadDir(into); len(got) != 1 {
+	if got := settledDir(into, 1); len(got) != 1 {
 		t.Fatalf("left in the folder: %v", got)
 	}
+}
+
+// settledDir is what dir holds once it holds want entries, or after 10 s: a
+// set says Finished, then deletes its parts' .part files a moment later.
+func settledDir(dir string, want int) []os.DirEntry {
+	got, _ := os.ReadDir(dir)
+	for end := time.Now().Add(10 * time.Second); len(got) != want && time.Now().Before(end); got, _ = os.ReadDir(dir) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	return got
 }
