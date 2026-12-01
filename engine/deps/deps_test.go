@@ -99,8 +99,14 @@ func TestTheEnvpprofStubIsEmpty(t *testing.T) {
 			t.Errorf("the envpprof stub has code: %q", l)
 		}
 	}
-	if files, _ := filepath.Glob(filepath.Join("..", "third_party", "envpprof", "*")); len(files) != 2 {
-		t.Errorf("the envpprof stub has other files: %v", files)
+	// Its code, its go.mod, and the licence file the licence check in CI reads.
+	files, _ := filepath.Glob(filepath.Join("..", "third_party", "envpprof", "*"))
+	var names []string
+	for _, f := range files {
+		names = append(names, filepath.Base(f))
+	}
+	if strings.Join(names, " ") != "LICENSE envpprof.go go.mod" {
+		t.Errorf("the envpprof stub has other files: %v", names)
 	}
 }
 
