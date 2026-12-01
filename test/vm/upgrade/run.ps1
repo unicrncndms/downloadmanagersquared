@@ -69,7 +69,7 @@ Check 'seed: completed' { $ids.done = (Call add @{ url = 'https://proof.ovh.net/
 Check 'seed: failed' { $ids.fail = (Call add @{ url = 'https://example.invalid/none.bin' }).id; Start-Sleep 15; $true }
 Check 'seed: Download as folder half done' { $ids.folder = (Call add @{ url = $BigUrl; filename = 'folder.zip'; folder = $true }).id; $true }
 if ($Magnet) { Check 'seed: torrent' { $ids.tor = (Call add @{ url = $Magnet }).id; $true } }
-if ($ConfFile) { Check 'seed: tunnel' { Call importTunnel @{ name = 'upgradetest'; conf = (Get-Content -Raw $ConfFile) } | Out-Null; $true } }
+if ($ConfFile) { Check 'seed: tunnel' { Call importTunnel @{ iface = @((Call getState @{}).interfaces | Where-Object isMain)[0].id; conf = (Get-Content -Raw $ConfFile) } | Out-Null; $true } }
 if ($RecipeJson) { Check 'seed: learned site' { $r = Get-Content -Raw $RecipeJson | ConvertFrom-Json; Call setRecipe @{ host = $r.host; recipe = $r.recipe } | Out-Null; $true } }
 Check 'seed: settings off their defaults' { Call setSettings @{ maxParallel = 3; seedRatio = 1.7; thresholdBytes = 7MB } | Out-Null; $true }
 Start-Sleep 20 # let some bytes land and the state files settle

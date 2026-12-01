@@ -84,7 +84,7 @@ try {
             $flipOff = -not $flipOff
             $nextFlip = $now.AddMinutes((Get-Random -Min 10 -Max 21)) # an off adapter comes back after one more wait
         }
-        if ($Tunnel -and $TunnelConf -and $now -ge $nextTunnel) { Call removeTunnel @{ iface = $Tunnel } | Out-Null; Call importTunnel @{ name = $Tunnel; conf = (Get-Content -Raw $TunnelConf) } | Out-Null; $nextTunnel = $now.AddHours(1) }
+        if ($Tunnel -and $TunnelConf -and $now -ge $nextTunnel) { Call removeTunnel @{ iface = $Tunnel } | Out-Null; Call importTunnel @{ iface = $Tunnel; conf = (Get-Content -Raw $TunnelConf) } | Out-Null; $nextTunnel = $now.AddHours(1) }
         if ($now -ge $nextPopup) { Call openManager @{} | Out-Null; $nextPopup = $now.AddMinutes(5) } # the engine's Downloads window stands in for the popup
         Start-Sleep $IntervalSec
     }
