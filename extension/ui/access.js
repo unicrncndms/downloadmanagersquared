@@ -9,21 +9,9 @@ const ACCESS_SWITCHES = { logins: "pLogins", perip: "pPerip", magnet: "pMagnet" 
 // What each switch gives, said first, and what it asks the browser for (lib/permissions.js has the permissions themselves).
 // The Settings page and the welcome page both say it this way.
 const ACCESS_TEXT = {
-  logins: {
-    title: "Downloads from sites you're logged in to",
-    gain: "DMS² sends the login and Referer your browser would, so a download behind a sign-in works, and takes it over before the browser starts it.",
-    asks: "Asks your browser for access to all websites and their cookies.",
-  },
-  perip: {
-    title: "One link per connection",
-    gain: "For sites that give each IP address its own link: DMS² opens them in this browser, through the connection each link is for, and follows which page a download came from. Includes logged-in downloads.",
-    asks: "Asks your browser for access to all websites, your tabs, page navigation and proxy settings.",
-  },
-  magnet: {
-    title: "Magnet and ftp links in pages",
-    gain: "A click on a magnet: or ftp: link goes to DMS², not to the program Windows has for it.",
-    asks: "Asks your browser for access to all websites.",
-  },
+  logins: { title: "Downloads from sites you're logged in to", gain: "Downloads behind a sign-in work.", asks: "Needs: all websites, cookies" },
+  perip: { title: "One link per connection", gain: "Sites that give each IP its own link open here. Includes the one above.", asks: "Needs: all websites, tabs, navigation, proxy" },
+  magnet: { title: "Magnet and ftp links in pages", gain: "Clicks on these links go to DMS².", asks: "Needs: all websites" },
 };
 
 // A switch's label: what it gives, then what it asks for.

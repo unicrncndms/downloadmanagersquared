@@ -171,5 +171,7 @@ h3 .note { margin-left: var(--s2); font-weight: 400; }
 .list-head h3 { margin: 0 auto 0 0; }
 /* A page-access switch says what it gives, then what it asks the browser for. */
 #accessSwitches label > * { display: block; }
-#accessSwitches label .gain { margin-top: 2px; line-height: 1.45; }
-#accessSwitches label .asks { margin-top: 2px; font-size: 12px; }
+#accessSwitches .setting { padding-top: var(--s3); padding-bottom: var(--s3); }
+#accessSwitches label .gain { margin-top: 4px; line-height: 1.45; }
+#accessSwitches label .asks { margin-top: 6px; font-size: 12px; }
+#pageAccess { margin-bottom: 28px; }

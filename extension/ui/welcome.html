@@ -17,12 +17,14 @@
     .engine { border: 1px solid var(--border, currentColor); border-radius: 8px; padding: var(--s3) var(--s4); margin: var(--s3) 0; }
     .engine h2 { margin-top: 0; }
     .engine ol { padding-left: 20px; }
-    .choice-row { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) 0; border-top: 1px solid var(--line, currentColor); cursor: pointer; }
+    .choices { display: grid; gap: var(--s3); }
+    .choice-row { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border: 1px solid var(--line, currentColor); border-radius: 8px; background: var(--panel); cursor: pointer; }
+    .choice-row:has(input:checked) { border-color: var(--accent); }
     .choice-row[hidden] { display: none; }
     .choice-row input { margin-top: 4px; accent-color: var(--accent); }
     .choice-text > * { display: block; }
-    .choice-text .gain { margin-top: 2px; line-height: 1.5; }
-    .choice-text .asks { margin-top: 2px; font-size: 12px; }
+    .choice-text .gain { margin-top: 4px; line-height: 1.5; }
+    .choice-text .asks { margin-top: 6px; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -49,7 +51,7 @@
 
     <section id="more" hidden>
       <h2>More from your browser</h2>
-      <p class="muted">DMS² works with these off. Each one asks your browser for more access when you tick it, and gives it back when you untick it. You can change them later in Settings, under Browser downloads.</p>
+      <p class="muted">Optional, and changeable later in Settings.</p>
       <div class="choices"></div>
     </section>
 
