@@ -1292,6 +1292,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 10, 11
 - Entry: build.ps1
 - Checks that must hold: `-Version` must be X.Y.Z; `CGO_ENABLED=0`; `-trimpath`; tests run unless -NoTests; bsdtar with forward-slash zips; zip magic check; THIRD-PARTY-NOTICES must exist.
+- Covered now: extension/test/release-path.test.js: "build.ps1 takes only owner/repo for -Repo, before it builds anything", "check-dist.ps1 accepts the expected packages and names every stray file"; extension/test/release-contents.test.js: "CI checks the release packages and the engine exe's strings after the build".
 - Tests: must cover
   - A check that `-Repo` matches `^[\w.-]+/[\w.-]+$`
   - A test that the zips' file lists hold nothing from `extension/dev/`, `*_test.go`, or leftover `bundle\files` entries
@@ -1300,6 +1301,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: test-changed.ps1
 - Checks that must hold: Exit codes are checked. Go package names come from `go list` and are passed as arguments, not through a shell. `-Base` is passed to `git diff` after `--` or validated so a value that starts with `-` is not read as an option.
+- Covered now: extension/test/release-tools.test.js: "test-changed.ps1 refuses a -Base that starts with a dash and writes no file", "test-changed.ps1 ends the git diff arguments with --".
 - Tests: must cover
   - `-Base` with a value that starts with `-` is refused
 
@@ -1307,15 +1309,17 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .git/hooks/pre-push
 - Checks that must hold: refuses `refs/heads/research/*` and `refs/heads/worktree-agent-*` (pre-push); commits with the private email (pre-push); commits touching CLAUDE.md or docs/agents (pre-push; this only sees tracked history, and CLAUDE.md is git-ignored per the repo CLAUDE.md); Co-Authored-By: Claude lines (pre-push); gofmt, go vet, staticcheck (pre-push).
+- Covered now: extension/test/ci-workflows.test.js: "check-history.ps1 passes a clean range and refuses CLAUDE.md, docs/agents and a Claude co-author" (the same rules, in CI).
 - Tests: must cover
   - `core.hooksPath` would fix that
 
 ### S-CI: .github/workflows/ci.yml
 - Attackers: 10, 11
 - Entry: .github/workflows/ci.yml
-- Checks that must hold: go vet, staticcheck, go test, govulncheck fails only on reachable vulnerabilities, go-licenses allowlist, extension tests, web-ext lint, CGO disabled. No `pull_request_target` appears in any workflow.
+- Checks that must hold: go vet, staticcheck, go test, govulncheck fails only on reachable vulnerabilities, go-licenses allowlist, extension tests, web-ext lint, CGO disabled. No `pull_request_target` appears in any workflow. The top-level `permissions` is `contents: read` and checkouts keep no token. `check-history.ps1` refuses pushed commits that touch CLAUDE.md or docs/agents/ or credit Claude as co-author (after a force push whose old tip is not in the checkout, it checks against origin/main). gofmt, `go mod verify`, and `check-dist.ps1` on what the build put in dist\.
+- Covered now: extension/test/ci-workflows.test.js: "ci.yml and every other workflow has a top-level permissions block, and ci.yml's is contents: read only", "every action is pinned to a 40-character commit, and no workflow uses pull_request_target", "web-ext, staticcheck, govulncheck and go-licenses have one version in every workflow, script and the pre-push hook", "CI runs gofmt and go mod verify, and uploads only the exes, zips and xpi", "check-history.ps1 passes a clean range and refuses CLAUDE.md, docs/agents and a Claude co-author"; extension/test/release-path.test.js: "the gate and ci workflows keep no token in the checkout".
 - Tests: must cover
-  - An explicit `permissions: contents: read` (none present)
+  - An explicit `permissions: contents: read`
   - A CI check that every `uses:` is a 40-hex SHA and no workflow uses `pull_request_target`
   - A check that the `@version` strings for web-ext, staticcheck, govulncheck and go-licenses match across ci.yml, release.yml and pre-push (they are kept in step by hand, dependabot.yml)
 
@@ -1323,6 +1327,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 9, 10
 - Entry: .github/workflows/ci.yml; a scheduled fuzz workflow.
 - Checks that must hold: CI runs go vet, staticcheck, govulncheck and the tests; a scheduled job runs each fuzz target for a few minutes and uploads a failing input; a job with CGO enabled runs `-race` for packages that start goroutines on hostile input.
+- Covered now: extension/test/release-contents.test.js: "fuzz-all.ps1 finds every Fuzz target in the engine", "fuzz.yml runs on a schedule with read rights, plain and with -race under cgo, and uploads a failing input".
 - Tests: must cover
   - A scheduled workflow with `go test -run '^$' -fuzz=FuzzX -fuzztime=3m ./internal/<pkg>/` per target, the failing input uploaded as an artifact (S-CI `upload-artifact` is already pinned at ci.yml)
   - A separate job with `CGO_ENABLED=1` and `-race` for the packages that start goroutines on hostile input
@@ -1332,6 +1337,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 10, 11
 - Entry: engine/go.mod and engine/go.sum
 - Checks that must hold: go.sum hashes; govulncheck fails on reachable vulnerable code; go-licenses allowlist; dependabot for gomod monthly.
+- Covered now: extension/test/ci-workflows.test.js: "every direct commit-pinned Go dependency is listed with a reason and an upstream tag" (.github/pseudo-versions.json), "pins-check.ps1 passes when the upstream tags are as listed and fails on a newer one" (run weekly by fuzz.yml's `pins` job).
 - Tests: must cover
   - A note or check listing each pseudo-version dependency and why no release is used
   - A periodic check of the three pseudo-version pins against upstream release tags
@@ -1340,6 +1346,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 10, 11
 - Entry: .github/dependabot.yml
 - Checks that must hold: humans review every PR; the action SHA pins sit in the workflow files.
+- Covered now: extension/test/ci-workflows.test.js: "dependabot covers gomod and github-actions", "web-ext, staticcheck, govulncheck and go-licenses have one version in every workflow, script and the pre-push hook".
 - Tests: must cover
   - Ecosystem for the `npx` and `go run` tool versions (dependabot.yml says so)
   - A check that each `@version` string matches across ci.yml, release.yml, release-signed.yml and pre-push
@@ -1348,6 +1355,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 10, 11
 - Entry: .github/scripts/notices.ps1
 - Checks that must hold: `$ErrorActionPreference = 'Stop'`. Exit codes for install and report are checked. build.ps1 requires the notices file to exist.
+- Covered now: extension/test/release-files.test.js: "notices.ps1 stops when the report lists no MPL-2.0 module".
 - Tests: must cover
   - Each check above, as a test that fails when the check is removed
 
@@ -1355,6 +1363,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/workflows/release.yml
 - Checks that must hold: release notes must exist (`notes` job; release-notes.ps1); tests via `needs: ci`; the draft is never public before release-signed ( comment, ); the Chrome upload skips with a warning when secrets are missing, so the release stays a draft.
+- Covered now: extension/test/release-path.test.js: "check-tag.ps1 passes a tag on main and refuses a side-branch tag, a bad name and a missing tag", "release.yml: tag must be on main before anything, checkouts keep no token, AMO secret is not in argv".
 - Tests: must cover
   - A step that fails unless the tag's commit is an ancestor of `origin/main`
 
@@ -1362,6 +1371,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/workflows/release-signed.yml
 - Checks that must hold: the release must still be a draft; Chrome must be staged or published first; AMO version must be `public`; the xpi's SHA-256 goes into the notes; `--draft=false --prerelease=false` then `--latest`.
+- Covered now: extension/test/release-path.test.js: "release-signed.yml: tag form checked before checkout, tag on main, no cws-live after a failed attach".
 - Tests: must cover
   - Check that the tag commit is on main
   - Asserts that cws-live.ps1 is skipped when attach.ps1 fails
@@ -1370,6 +1380,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/workflows/release-gate.yml
 - Checks that must hold: tag pattern `^v\d+\.\d+\.\d+$` before use and before `-f tag=$tag`; once per tag via `gh run list`; both stores must agree; `$ErrorActionPreference = 'Stop'`; 25-day warning.
+- Covered now: extension/test/release-path.test.js: "release-gate.ps1 starts release-signed.yml once per tag, only when AMO and Chrome both approved", "release-gate.ps1 without the read-only Chrome token starts nothing".
 - Tests: must cover
   - CI test for release-gate.ps1
   - A test with a fake `gh` and fake store responses should assert that it starts nothing when either store is unapproved and starts exactly once per approved tag
@@ -1379,13 +1390,15 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/scripts/release-gate.ps1
 - Checks that must hold: tag regex before the dispatch; AMO must show status public; Chrome must be staged or published; one run per tag; `$ErrorActionPreference = 'Stop'`; exit codes checked; 25-day warning.
+- Covered now: extension/test/release-path.test.js: the two release-gate.ps1 tests under S-GATE.
 - Tests: must cover
   - Each check above, as a test that fails when the check is removed
 
 ### S-LIVESETTINGS-CHECK: a scheduled check of the live GitHub protection settings
 - Attackers: 11
-- Entry: .github/workflows/release-gate.yml or a scheduled workflow; .github/scripts/release-gate.ps1 (calls `gh`).
-- Checks that must hold: A scheduled check reads the live GitHub settings and fails when any of these is missing: a required reviewer on the `release` environment, deployments limited to tags `v*`, the default workflow token set to `read`, a tag rule for `v*` that lets only the owner create tags, and no second collaborator with write that was not approved.
+- Entry: .github/workflows/live-settings.yml (weekly and by hand); .github/scripts/live-settings.ps1 (read-only `gh api` calls with the SETTINGS_READ_TOKEN secret).
+- Checks that must hold: A scheduled check reads the live GitHub settings and fails when any of these is missing: a required reviewer on the `release` environment, deployments limited to tags `v*`, the default workflow token set to `read`, an active tag ruleset for `v*` with deletion and update rules and no bypass but the admin role, and no second collaborator with write that was not approved.
+- Covered now: extension/test/release-contents.test.js: "live-settings.ps1 passes the expected GitHub state and fails on each broken protection"; extension/test/ci-workflows.test.js: "live-settings.yml runs weekly and by hand, with the read token from the SETTINGS_READ_TOKEN secret".
 - Tests: must cover
   - It needs a token that can read these
   - A unit test of the parsing against saved API replies for the pass and each fail case
@@ -1405,13 +1418,15 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/scripts/updates-json.ps1
 - Checks that must hold: `$last = '0.12.0'` and `-ne $last` return; hash computed locally from the xpi; `Remove-Item` before writing.
+- Covered now: extension/test/release-files.test.js: "updates-json.ps1 carries a previous updates.json only when it is ours", "updates-json.ps1 refuses a tag that is not vX.Y.Z before it goes into a URL", "updates-json.ps1 writes the 0.12.0 file with a github.com link of this repo and the xpi".
 - Tests: must cover
   - Validate the carried JSON (parses, add-on id is `downloadmanagersquared@dms`, update_link host is github.com and matches this repo)
 
 ### S-ATTACH: .github/scripts/attach.ps1
 - Attackers: 11
 - Entry: .github/scripts/attach.ps1
-- Checks that must hold: `$ErrorActionPreference = 'Stop'`; exit codes after upload, download and each edit; the draft check runs before this.
+- Checks that must hold: `$ErrorActionPreference = 'Stop'`; exit codes after upload, download and each edit; the draft check runs before this. The xpi must be this version of downloadmanagersquared@dms (xpi-check.ps1) before anything is uploaded; each run uses a fresh temp folder and lists only `downloadmanagersquared-*.zip` in the notes.
+- Covered now: extension/test/release-files.test.js: "attach.ps1 reports in the notes the hash of what it uploads, and ignores a stale or foreign zip", "attach.ps1 uploads nothing for an xpi that is not this version".
 - Tests: must cover
   - Compare the sha256 of `$asset` before upload with the hash the notes report, and check the xpi is a zip whose manifest id is `downloadmanagersquared@dms` and whose version is $Version. The temp folder is reused, so stale `*.zip` files from an earlier run would change the notes
   - Use a fresh folder per run
@@ -1419,7 +1434,8 @@ Scripts, workflows, dependencies and the release pipeline.
 ### S-AMOFETCH: .github/scripts/amo-fetch.ps1
 - Attackers: 11
 - Entry: .github/scripts/amo-fetch.ps1
-- Checks that must hold: the version must exist and be `public`; `$ErrorActionPreference = 'Stop'`; exp of 240 s; guid escaped in the URL.
+- Checks that must hold: the version must exist and be `public`; `$ErrorActionPreference = 'Stop'`; exp of 240 s; guid escaped in the URL. The file URL must be https on addons.mozilla.org or addons.cdn.mozilla.net before the token is sent; the saved file must be this version of downloadmanagersquared@dms (xpi-check.ps1) and match the `sha256:` hash AMO gives.
+- Covered now: extension/test/store-scripts.test.js: "amo-fetch.ps1 sends the AMO token only to AMO", "amo-fetch.ps1 keeps only a zip with the add-on id, the version and the hash AMO gave".
 - Tests: must cover
   - Assert `$v.file.url` is https on addons.mozilla.org (or the expected CDN host) before the Authorization header is sent
   - Check the saved xpi is a zip with the expected manifest id and version
@@ -1429,13 +1445,15 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/scripts/cws-live.ps1
 - Checks that must hold: already published is a no-op; only `staged` is accepted, and the version must match crxVersion; polls 24 times at 5 s, then throws with a pointer to the dashboard.
+- Covered now: extension/test/store-scripts.test.js: "cws-live.ps1 publishes only a staged version of this release, once", "cws-live.ps1 does nothing when the version is live already".
 - Tests: must cover
   - Compare the staged revision's package (hash, or crxVersion plus size) with the release's chromium zip before calling :publish
 
 ### S-CWSUPLOAD: .github/scripts/cws-upload.ps1
 - Attackers: 11
 - Entry: .github/scripts/cws-upload.ps1
-- Checks that must hold: the upload must reach SUCCEEDED, with up to 5 minutes of waiting; `-Staged` switch; `$ErrorActionPreference = 'Stop'`. The store refuses a zip with a lower version (header ) and a manifest key (build.ps1, comment only).
+- Checks that must hold: the upload must reach SUCCEEDED, with up to 5 minutes of waiting; `-Staged` switch; `$ErrorActionPreference = 'Stop'`. A release run (a tag) refuses to upload without `-Staged`. The zip's manifest must have no `key` and, with `-Version`, the tag's version, checked before upload.
+- Covered now: extension/test/store-scripts.test.js: "cws-upload.ps1 uploads only a zip with no manifest key and the tag".
 - Tests: must cover
   - Assert in CI that the chromium zip's manifest has no `key` and that its version equals the tag before upload
   - An explicit refusal when -Staged is missing on release runs
@@ -1443,7 +1461,8 @@ Scripts, workflows, dependencies and the release pipeline.
 ### S-CWSCHECK: .github/scripts/cws-check.ps1
 - Attackers: 11
 - Entry: .github/scripts/cws-check.ps1
-- Checks that must hold: PKCE S256 with a random verifier; state check; loopback-only listener; exit codes; no refresh token is an error; the store check runs before anything is stored.
+- Checks that must hold: PKCE S256 with a random verifier; state check; loopback-only listener; exit codes; no refresh token is an error; the store check runs before anything is stored. The wait for the browser ends after 5 minutes, and a client that connects and says nothing after 5 s; Google's `error` is HTML-escaped.
+- Covered now: extension/test/store-scripts.test.js: "cws-check.ps1 times out waiting for the browser, escapes what it shows and takes no code for another state".
 - Tests: must cover
   - A timeout on AcceptTcpClient
   - HTML-escape `$params.error`
@@ -1453,6 +1472,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/scripts/cws-lib.ps1
 - Checks that must hold: regex must match; CwsState requires the crxVersion to equal the version and maps staged, pending, rejected and cancelled states.
+- Covered now: extension/test/store-scripts.test.js: "cws-lib.ps1 reads the extension ID from install.go, and the ID is the one reviewed", "cws-lib.ps1 maps recorded store replies to states".
 - Tests: must cover
   - A test that install.go's ID equals a constant the release scripts expect, so an edit to the ID shows up in review
   - Assert the state mapping with recorded API responses
@@ -1461,6 +1481,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 11
 - Entry: .github/scripts/release-notes.ps1
 - Checks that must hold: A missing notes file throws, so no release goes out with commit subjects. `$ErrorActionPreference = 'Stop'`. The notes job runs before CI and blocks the release.
+- Covered now: extension/test/release-files.test.js: "release-notes.ps1 lists exactly the attached files".
 - Tests: must cover
   - The hash block lists exactly the attached file names
 
