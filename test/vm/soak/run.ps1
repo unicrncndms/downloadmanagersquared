@@ -42,14 +42,15 @@ function Get-Goroutines {
     if (-not $j) { return '' }
     if ((Call diagnostics @{ id = $j.id }) -match 'Engine: (\d+) goroutines') { $Matches[1] } else { '' }
 }
-function Add-Work {
-    if ($Url) { 1..3 | ForEach-Object { Call add @{ url = $Url } | Out-Null } }
+function Add-Work { # the three HTTP downloads come from Keep-Work
     if ($Magnet) { Call add @{ url = $Magnet } | Out-Null }          # downloads, then seeds
     if ($FolderUrl) { Call add @{ url = $FolderUrl; folder = $true } | Out-Null }
 }
-function Keep-Work { # finished downloads are replaced so the load is steady for hours
-    $active = @((Call getState @{}).downloads | Where-Object { $_.status -in 'running', 'queued', 'paused', 'seeding' }).Count
-    if ($Url -and $active -lt 3) { Call add @{ url = $Url; filename = "soak-$([guid]::NewGuid().ToString('N').Substring(0,8)).bin" } | Out-Null }
+function Keep-Work { # three soak-*.bin downloads at all times: finished and failed ones are removed with their bytes, or hours of load fill the disk
+    $soak = @((Call getState @{}).downloads | Where-Object { $_.filename -like 'soak-*.bin' })
+    $soak | Where-Object { $_.status -in 'completed', 'failed' } | ForEach-Object { Call remove @{ id = $_.id; deleteFile = $true } | Out-Null }
+    $live = @($soak | Where-Object { $_.status -notin 'completed', 'failed' }).Count
+    if ($Url) { for ($i = $live; $i -lt 3; $i++) { Call add @{ url = $Url; filename = "soak-$([guid]::NewGuid().ToString('N').Substring(0,8)).bin" } | Out-Null } }
 }
 
 Add-Work

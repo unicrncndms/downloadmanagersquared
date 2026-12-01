@@ -9,7 +9,7 @@ powershell -ExecutionPolicy Bypass -File test\vm\soak\run.ps1 -Hours 6 -Url <big
 
 Every option is optional; leave one out and that part of the mix is skipped. `-Adapter` must not be the one ssh uses. Needs `C:\dmst\e2e\lib.ps1`.
 
-- Load: three large HTTP downloads (replaced as they finish), a torrent (downloads, then seeds), a Download as folder, a resolve every 30 minutes, the adapter off and on every 10-20 minutes at random, the tunnel removed and imported again every hour.
+- Load: three large HTTP downloads (each removed with its file when it finishes, and replaced), a torrent (downloads, then seeds), a Download as folder, a resolve every 30 minutes, the adapter off and on every 10-20 minutes at random, the tunnel removed and imported again every hour.
 - `soak-<time>.csv`: minutes, working set, private bytes, CPU %, handles, threads, goroutines (from the `Engine: N goroutines` line of the `diagnostics` call), Firefox working set.
 - `soak-<time>.summary.txt`: start, peak, end and slope per hour of each value. A value that keeps growing gets its own ticket with the CSV attached.
 - `-SummarizeOnly file.csv` prints the summary of an earlier CSV, on any machine.
