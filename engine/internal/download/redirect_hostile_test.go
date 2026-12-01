@@ -2,6 +2,7 @@ package download
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,14 +68,17 @@ func (s *seen) all() []http.Header {
 
 func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
 	t.Parallel()
+	// Every target's path carries tok: only a request for it is a bypass. Another
+	// parallel test's retry can reach this random port once the OS reuses it.
+	tok := rand.Text()
 	var victimHits atomic.Int64
-	var hitsMu sync.Mutex
-	var hits []string // which request it was: another parallel test's retry to a reused port is not a bypass
 	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, tok) {
+			t.Logf("a stray request reached the internal server: %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+			return
+		}
 		victimHits.Add(1)
-		hitsMu.Lock()
-		hits = append(hits, r.Method+" "+r.URL.String()+" UA "+r.UserAgent()+" Range "+r.Header.Get("Range"))
-		hitsMu.Unlock()
 		w.Write([]byte("secret"))
 	}))
 	defer victim.Close()
@@ -90,18 +94,18 @@ func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
 	client := webOf(map[string]string{"pub.test": hostOfServer(pub), "pub2.test": hostOfServer(pub)}, hostOfServer(victim))
 	port := victim.Listener.Addr().(*net.TCPAddr).Port
 	for _, to := range []string{
-		fmt.Sprintf("http://127.0.0.1:%d/x", port),
-		"http://10.0.0.1/x",
-		"http://172.16.0.1/x",
-		"http://192.168.1.1/x",
-		"http://169.254.169.254/latest/meta-data/",
-		"http://100.64.0.1/x", // carrier-grade NAT
-		fmt.Sprintf("http://[::1]:%d/x", port),
-		"http://[fd00::1]/x",
-		"http://[::ffff:10.0.0.1]/x",
-		"http://0.0.0.0/x",
-		"http://rebound.test/x",  // a name that resolves to 127.0.0.1
-		"http://printer.local/x", // an internal name
+		fmt.Sprintf("http://127.0.0.1:%d/x-"+tok, port),
+		"http://10.0.0.1/x-" + tok,
+		"http://172.16.0.1/x-" + tok,
+		"http://192.168.1.1/x-" + tok,
+		"http://169.254.169.254/latest/meta-data/" + tok,
+		"http://100.64.0.1/x-" + tok, // carrier-grade NAT
+		fmt.Sprintf("http://[::1]:%d/x-"+tok, port),
+		"http://[fd00::1]/x-" + tok,
+		"http://[::ffff:10.0.0.1]/x-" + tok,
+		"http://0.0.0.0/x-" + tok,
+		"http://rebound.test/x-" + tok,  // a name that resolves to 127.0.0.1
+		"http://printer.local/x-" + tok, // an internal name
 	} {
 		_, err := probeLink(context.Background(), client, Link{URL: "http://pub.test/r?to=" + url.QueryEscape(to)}, "")
 		if !errors.Is(err, netif.ErrInternalTarget) {
@@ -109,16 +113,14 @@ func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
 		}
 	}
 	if n := victimHits.Load(); n != 0 {
-		hitsMu.Lock()
-		t.Errorf("%d requests reached the internal server: %q", n, hits)
-		hitsMu.Unlock()
+		t.Errorf("%d requests reached the internal server", n)
 	}
 	// Control: the guard lets a public redirect through.
 	if _, err := probeLink(context.Background(), client, Link{URL: "http://pub.test/r?to=" + url.QueryEscape("http://pub2.test/ok")}, ""); err != nil {
 		t.Errorf("public to public: %v", err)
 	}
 	// The whole download: nothing is saved and the internal server is never asked.
-	d, s, dir := hostileRun2(t, client, "http://pub.test/r?to="+url.QueryEscape(fmt.Sprintf("http://127.0.0.1:%d/x", port)), 5*time.Second)
+	d, s, dir := hostileRun2(t, client, "http://pub.test/r?to="+url.QueryEscape(fmt.Sprintf("http://127.0.0.1:%d/x-"+tok, port)), 5*time.Second)
 	_ = d
 	if s.Status == StatusCompleted || len(saved(t, dir)) != 0 || victimHits.Load() != 0 {
 		t.Errorf("download: %s, files %v, internal hits %d", s.Status, saved(t, dir), victimHits.Load())
