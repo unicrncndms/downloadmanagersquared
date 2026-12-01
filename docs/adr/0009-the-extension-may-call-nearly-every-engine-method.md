@@ -31,4 +31,6 @@ The extension's background says `unwatch` after hello while no page of the exten
 
 Removing a selection is one `removeMany` call (`ids`, `deleteFile`): the engine takes the queue's save lock once and walks the list once, and skips an id that is gone. An older engine answers it with an unknown-method error, and the page then calls `remove` per id as before; an older extension keeps calling `remove`. After a call that changes the list the engine also pushes the state within about 75 ms instead of waiting for the tick.
 
-- The extension trusts the engine's `pageInfo` site (it answers with this browser's cookies for it) because the engine is the same-user peer.
+## Addendum: pageInfo
+
+The extension trusts the site the engine names in a `pageInfo` event and answers with this browser's cookies for it, because the engine is the same-user peer this ADR already trusts with every other method.
