@@ -362,10 +362,10 @@ const Capture = {
 
   // A magnet link clicked in a page (content/magnet.js caught the click).
   // tab: the page it was clicked in, to give the link back to the browser; none for Firefox's protocol handler (ui/handler.js), where giving it back would open that handler again.
-  async takeMagnet(url, tab) {
+  async takeMagnet(url, tab, priv) {
     if (typeof url !== "string" || !/^magnet:/i.test(url)) return; // a content script's word: never a javascript: or file: URL for tabs.update
     try {
-      await Engine.call("add", { url });
+      await Engine.call("add", { url, ...(priv && { private: true }) });
       this.torrentAdded();
     } catch (e) {
       notify("DMS² couldn't take this magnet link", tab ? `${e.message}. The browser will handle it instead.` : e.message);
@@ -374,10 +374,10 @@ const Capture = {
   },
 
   // An ftp:// or ftps:// link clicked in a page: Firefox can't open it, the engine can.
-  async takeFtp(url) {
+  async takeFtp(url, priv) {
     if (typeof url !== "string" || !/^ftps?:/i.test(url)) return;
     try {
-      await Engine.call("add", { url });
+      await Engine.call("add", { url, ...(priv && { private: true }) });
       notify("Added to DMS²", "The FTP download is in the DMS² downloads list.");
     } catch (e) {
       notify("DMS² couldn't take this FTP link", e.message);

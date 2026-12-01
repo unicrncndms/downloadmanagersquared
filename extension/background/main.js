@@ -92,8 +92,10 @@ function takeDraft() {
 browser.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || msg.resolver) return undefined;
   if (PRIVILEGED.has(msg.type) && !fromUi(sender)) return undefined;
-  if (msg.type === "magnet") return Capture.takeMagnet(msg.url, msg.handler ? null : sender.tab);
-  if (msg.type === "ftp") return Capture.takeFtp(msg.url);
+  // A private window's tab (the page, or the protocol handler's page opened in it): the engine keeps the download in memory only.
+  const priv = !!sender.tab?.incognito;
+  if (msg.type === "magnet") return Capture.takeMagnet(msg.url, msg.handler ? null : sender.tab, priv);
+  if (msg.type === "ftp") return Capture.takeFtp(msg.url, priv);
   if (msg.type === "call") {
     const p = Engine.call(msg.method, msg.params);
     if (msg.method === "setAutostart") p.then(() => { Engine.autostart = msg.params.on; }, () => {}); // the caller gets the rejection

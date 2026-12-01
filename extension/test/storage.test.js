@@ -134,6 +134,26 @@ test("P-XFER-PRIVATE: a download from a private window tells the engine so, whic
   assert.equal(adds.find((a) => a.url.endsWith("n.bin")).private, undefined);
 });
 
+test("P-XFER-PRIVATE: a magnet or ftp link clicked in a private window, or sent by its protocol handler tab, is private too", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  const priv = { tab: { id: 7, incognito: true, url: "https://site.test/p" } };
+  const open = { tab: { id: 8, incognito: false, url: "https://site.test/n" } };
+  const m = (n) => `magnet:?xt=urn:btih:${String(n).repeat(40)}`;
+  await Promise.all([
+    ...b.fire("runtime.onMessage", { type: "magnet", url: m(1) }, priv),
+    ...b.fire("runtime.onMessage", { type: "magnet", url: m(2), handler: true }, priv),
+    ...b.fire("runtime.onMessage", { type: "ftp", url: "ftp://h.test/p.iso", handler: true }, priv),
+    ...b.fire("runtime.onMessage", { type: "magnet", url: m(3) }, open),
+    ...b.fire("runtime.onMessage", { type: "ftp", url: "ftp://h.test/n.iso" }, open),
+  ]);
+  await b.settle();
+  const adds = engineCalls(b, "add");
+  for (const u of [m(1), m(2), "ftp://h.test/p.iso"]) assert.equal(adds.find((a) => a.url === u).private, true, u);
+  for (const u of [m(3), "ftp://h.test/n.iso"]) assert.equal(adds.find((a) => a.url === u).private, undefined, u);
+});
+
 // ---- X-NAV ----
 const nav = (b, tabId, url) => b.fire("webNavigation.onCommitted", { frameId: 0, tabId, url });
 const headers = (b, d) => Promise.all(b.fire("webRequest.onHeadersReceived", { method: "GET", statusCode: 200, type: "main_frame", tabId: 5, requestId: "n" + Math.random(), url: "https://cdn.test/f.bin", responseHeaders: [{ name: "Content-Type", value: "application/octet-stream" }, { name: "Content-Length", value: "200000000" }], ...d }));
