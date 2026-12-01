@@ -138,8 +138,12 @@ func hostOf(u string) string {
 
 // siteOf: "same site", the name under the host's public suffix (evil.co.uk and
 // good.co.uk are two); an IP address or a bare suffix is its own site.
-func siteOf(u string) string {
-	host := strings.ToLower(hostOf(u)) // publicsuffix wants lower case: EVIL.CO.UK would be the site "CO.UK"
+func siteOf(u string) string { return Site(hostOf(u)) }
+
+// Site is a host's registrable domain (an IP stays itself): two hosts are the
+// same site when their Sites are equal.
+func Site(host string) string {
+	host = strings.ToLower(host) // publicsuffix wants lower case: EVIL.CO.UK would be the site "CO.UK"
 	if net.ParseIP(host) != nil {
 		return host
 	}

@@ -3,7 +3,6 @@ package engine
 import (
 	"encoding/json"
 	"log"
-	"net"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -12,8 +11,6 @@ import (
 	"downloadmanagersquared/engine/internal/cdp"
 	"downloadmanagersquared/engine/internal/resolver"
 	"downloadmanagersquared/engine/internal/winutil"
-
-	"golang.org/x/net/publicsuffix"
 )
 
 // The engine's own resolver (docs/adr/0011): a Chromium the engine drives
@@ -205,7 +202,7 @@ func (e *Engine) gotPageInfo(p pageInfo) {
 func pageCookies(header, downloadURL, pageURL string) []resolver.Cookie {
 	p, err1 := url.Parse(pageURL)
 	dl, err2 := url.Parse(downloadURL)
-	if header == "" || err1 != nil || err2 != nil || p.Hostname() == "" || siteOf(p.Hostname()) != siteOf(dl.Hostname()) {
+	if header == "" || err1 != nil || err2 != nil || p.Hostname() == "" || resolver.Site(p.Hostname()) != resolver.Site(dl.Hostname()) {
 		return nil
 	}
 	var out []resolver.Cookie
@@ -216,17 +213,4 @@ func pageCookies(header, downloadURL, pageURL string) []resolver.Cookie {
 		}
 	}
 	return out
-}
-
-// siteOf: "same site", the name under the host's public suffix (evil.co.uk and
-// good.co.uk are two); an IP address or a bare suffix is its own site.
-func siteOf(host string) string {
-	host = strings.ToLower(host) // publicsuffix wants lower case: EVIL.CO.UK would be the site "CO.UK"
-	if net.ParseIP(host) != nil {
-		return host
-	}
-	if s, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
-		return s
-	}
-	return host
 }
