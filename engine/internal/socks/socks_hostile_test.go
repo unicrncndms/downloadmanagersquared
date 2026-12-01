@@ -119,14 +119,20 @@ func TestTenThousandConnectionsAreBoundedAndTheServerStaysUp(t *testing.T) {
 		}
 		conns = append(conns, c)
 	}
-	// Let the server catch up, then count the connections it still holds: the
-	// rest were closed.
-	time.Sleep(500 * time.Millisecond)
+	// Count the connections the server still holds: the rest were closed. One
+	// still in the accept backlog looks held too until the server reaches it,
+	// so on a busy machine count again until the backlog has drained.
 	open := 0
-	for _, c := range conns {
-		c.SetReadDeadline(time.Now().Add(time.Millisecond))
-		if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, io.EOF) && !isReset(err) {
-			open++ // timed out: still held, waiting for a greeting
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		open = 0
+		for _, c := range conns {
+			c.SetReadDeadline(time.Now().Add(time.Millisecond))
+			if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, io.EOF) && !isReset(err) {
+				open++ // timed out: still held, waiting for a greeting
+			}
+		}
+		if open <= maxConns || time.Now().After(deadline) {
+			break
 		}
 	}
 	if open > maxConns {
