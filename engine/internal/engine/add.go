@@ -112,6 +112,23 @@ var protectedFolders = func() []string {
 	if exe, err := os.Executable(); err == nil {
 		out = append(out, filepath.Dir(exe))
 	}
+	return append(out, browserProfiles()...)
+}
+
+// browserProfiles are the folders the browsers keep their profiles in: a file
+// written there (an extension, a prefs file) would change the browser.
+func browserProfiles() []string {
+	var out []string
+	if roaming, err := windows.KnownFolderPath(windows.FOLDERID_RoamingAppData, 0); err == nil {
+		for _, p := range []string{`Mozilla\Firefox\Profiles`, `librewolf\Profiles`, `zen\Profiles`, `Waterfox\Profiles`, `Opera Software`} {
+			out = append(out, filepath.Join(roaming, p))
+		}
+	}
+	if local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil {
+		for _, p := range []string{`Google\Chrome\User Data`, `Microsoft\Edge\User Data`, `BraveSoftware\Brave-Browser\User Data`, `Chromium\User Data`, `Vivaldi\User Data`} {
+			out = append(out, filepath.Join(local, p))
+		}
+	}
 	return out
 }
 
@@ -170,7 +187,7 @@ func refuseDir(dir string) error {
 	}
 	d := strings.ToLower(resolved(dir))
 	if under(d, protectedFolders()) {
-		return errors.New("downloads cannot go into the Startup, Start Menu, program or Windows folders: choose another folder")
+		return errors.New("downloads cannot go into the Startup, Start Menu, program, Windows or a browser's profile folders: choose another folder")
 	}
 	ownMu.Lock()
 	own := slices.Clone(ownDirs)

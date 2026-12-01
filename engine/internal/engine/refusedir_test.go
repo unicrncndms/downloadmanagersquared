@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 func downloadCount(e *Engine) int {
@@ -94,5 +96,27 @@ func TestAMappedDriveIsNotResolved(t *testing.T) {
 	defer func() { protectedFolders = oldP }()
 	if err := refuseDir(`Z:\Media\x`); err != nil {
 		t.Fatalf("a mapped drive was checked as a local one: %v", err)
+	}
+}
+
+// A browser's profile folder is refused: an extension or prefs file written
+// there would change the browser.
+func TestABrowsersProfileFolderIsRefused(t *testing.T) {
+	roaming, err := windows.KnownFolderPath(windows.FOLDERID_RoamingAppData, 0)
+	if err != nil {
+		t.Skip(err)
+	}
+	local, _ := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	for _, d := range []string{
+		filepath.Join(roaming, `Mozilla\Firefox\Profiles\ab12.default-release\extensions`),
+		filepath.Join(local, `Google\Chrome\User Data\Default\Extensions`),
+		filepath.Join(local, `Microsoft\Edge\User Data`),
+	} {
+		if _, err := cleanDir(d); err == nil {
+			t.Errorf("cleanDir(%q) passed", d)
+		}
+	}
+	if _, err := cleanDir(filepath.Join(roaming, "Mozilla", "Firefox", "Downloads")); err != nil {
+		t.Errorf("a folder beside the profiles: %v", err)
 	}
 }
