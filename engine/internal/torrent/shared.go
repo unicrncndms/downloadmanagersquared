@@ -2,8 +2,10 @@ package torrent
 
 import (
 	"context"
+	"io"
 	"sync"
 
+	g "github.com/anacrolix/generics"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 )
@@ -13,6 +15,10 @@ import (
 // clients write. Two TorrentImpls over the same files break on Windows: the one
 // finishing the file renames its .part while the other holds it open. The
 // TorrentImpl closes when the last client has closed its torrent.
+//
+// Each client still marks pieces complete on its own goroutine, and the one
+// completing a file renames its .part: its pieces are locked (lockedPiece) so
+// no other line writes or promotes through the file meanwhile.
 type sharedStorage struct {
 	storage.ClientImpl
 	mu   sync.Mutex
@@ -22,6 +28,8 @@ type sharedStorage struct {
 type sharedTorrent struct {
 	impl storage.TorrentImpl
 	refs int
+	mu   sync.RWMutex // the pieces': writes share it, marking complete or not holds it alone
+	done map[int]bool // pieces marked complete through it (guarded by mu)
 }
 
 func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih metainfo.Hash) (storage.TorrentImpl, error) {
@@ -37,6 +45,14 @@ func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih
 			return impl, err
 		}
 		st = &sharedTorrent{impl: impl}
+		if piece := impl.Piece; piece != nil {
+			st.impl.Piece = func(p metainfo.Piece) storage.PieceImpl { return st.lock(piece(p), p) }
+		}
+		if piece := impl.PieceWithHash; piece != nil {
+			st.impl.PieceWithHash = func(p metainfo.Piece, h g.Option[[]byte]) storage.PieceImpl {
+				return st.lock(piece(p, h), p)
+			}
+		}
 		s.open[ih] = st
 	}
 	st.refs++
@@ -57,4 +73,72 @@ func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih
 		return err
 	}
 	return out, nil
+}
+
+func (st *sharedTorrent) lock(p storage.PieceImpl, mp metainfo.Piece) storage.PieceImpl {
+	return lockedPiece{p, st, mp.Index(), mp.Length()}
+}
+
+// lockedPiece is a piece of a torrent the lines share. Two lines completing a
+// file's last pieces at once raced its .part: one renamed it while the other
+// flushed or wrote through it, and the file stayed unpromoted
+// (.scratch/test-speed/issues/07). A chunk the other line writes into a piece
+// already complete is dropped: it is the same bytes, and written it would make
+// the .part again beside the finished file.
+type lockedPiece struct {
+	p      storage.PieceImpl
+	st     *sharedTorrent
+	index  int
+	length int64
+}
+
+func (l lockedPiece) ReadAt(b []byte, off int64) (int, error) {
+	l.st.mu.RLock()
+	defer l.st.mu.RUnlock()
+	return l.p.ReadAt(b, off)
+}
+
+func (l lockedPiece) WriteAt(b []byte, off int64) (int, error) {
+	l.st.mu.RLock()
+	defer l.st.mu.RUnlock()
+	if l.st.done[l.index] {
+		return len(b), nil
+	}
+	return l.p.WriteAt(b, off)
+}
+
+func (l lockedPiece) MarkComplete() error {
+	l.st.mu.Lock()
+	defer l.st.mu.Unlock()
+	err := l.p.MarkComplete()
+	if err == nil {
+		if l.st.done == nil {
+			l.st.done = map[int]bool{}
+		}
+		l.st.done[l.index] = true
+	}
+	return err
+}
+
+func (l lockedPiece) MarkNotComplete() error {
+	l.st.mu.Lock()
+	defer l.st.mu.Unlock()
+	delete(l.st.done, l.index)
+	return l.p.MarkNotComplete()
+}
+
+func (l lockedPiece) Completion() storage.Completion {
+	l.st.mu.RLock()
+	defer l.st.mu.RUnlock()
+	return l.p.Completion()
+}
+
+// WriteTo keeps the file storage's own (hashing reads the piece through it).
+func (l lockedPiece) WriteTo(w io.Writer) (int64, error) {
+	l.st.mu.RLock()
+	defer l.st.mu.RUnlock()
+	if wt, ok := l.p.(io.WriterTo); ok {
+		return wt.WriteTo(w)
+	}
+	return io.Copy(w, io.NewSectionReader(l.p, 0, l.length))
 }
