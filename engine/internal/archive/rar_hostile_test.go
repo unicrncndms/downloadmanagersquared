@@ -119,19 +119,27 @@ func TestAMillionRarHeadersAreReadWithinABound(t *testing.T) {
 func TestTwentyThousandRarFilesAreExtractedWithinABound(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
-		t.Skip("writes 20,000 files")
+		t.Skip("writes 22,000 files")
 	}
-	files := make([]rarFile, 20_000)
-	for i := range files {
-		files[i] = rarFile{name: fmt.Sprintf("d/%05d", i), data: []byte{byte(i)}}
+	// Each file is created, synced and renamed: disk-bound, and a CI runner's
+	// disk beside the other tests is many times slower than a PC's. So the
+	// bound is the shape, not seconds: ten times the files may take ten times
+	// as long, with room for noise, never the square.
+	extract := func(n int) time.Duration {
+		files := make([]rarFile, n)
+		for i := range files {
+			files[i] = rarFile{name: fmt.Sprintf("d/%05d", i), data: []byte{byte(i)}}
+		}
+		start := time.Now()
+		res, err := extractRarHere(t, rar5Bytes(files...), t.TempDir())
+		if err != nil || len(res.Failed) > 0 || len(res.Done) != 1 {
+			t.Fatalf("%d files: %v, failed %d, done %d", n, err, len(res.Failed), len(res.Done))
+		}
+		return time.Since(start)
 	}
-	start := time.Now()
-	res, err := extractRarHere(t, rar5Bytes(files...), t.TempDir())
-	if err != nil || len(res.Failed) > 0 || len(res.Done) != 1 {
-		t.Fatalf("%v, failed %d, done %d", err, len(res.Failed), len(res.Done))
-	}
-	if took := time.Since(start); took > 60*time.Second {
-		t.Fatalf("took %v", took)
+	small := extract(2_000)
+	if big := extract(20_000); big > 25*small {
+		t.Fatalf("2,000 files took %v, 20,000 took %v: more than linear", small, big)
 	}
 }
 
