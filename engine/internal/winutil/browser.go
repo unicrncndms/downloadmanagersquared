@@ -26,7 +26,7 @@ const (
 func browserLaunch(exe string) launch {
 	lower := strings.ToLower(exe)
 	switch {
-	case !localAbs(exe): // empty, relative, UNC or a leading dash: never started by path
+	case !LocalAbs(exe): // empty, relative, UNC or a leading dash: never started by path
 		return launchDefault
 	case strings.HasSuffix(filepath.Dir(lower), `\microsoft\windowsapps`):
 		return launchExe
@@ -36,9 +36,9 @@ func browserLaunch(exe string) launch {
 	return launchExe
 }
 
-// localAbs is whether p is a drive-letter absolute path (C:\...), not a UNC,
+// LocalAbs is whether p is a drive-letter absolute path (C:\...), not a UNC,
 // device or relative one and not an option.
-func localAbs(p string) bool {
+func LocalAbs(p string) bool {
 	return len(p) >= 3 && p[1] == ':' && p[2] == '\\' && (p[0]|0x20) >= 'a' && (p[0]|0x20) <= 'z'
 }
 

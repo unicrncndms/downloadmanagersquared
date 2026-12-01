@@ -49,7 +49,7 @@ func TestCommandExeOfHostileCommandLines(t *testing.T) {
 	if isChromiumFamily(commandExe(`C:\a.exe.d\b\chrome.exe -x`)) {
 		t.Error("a path with .exe earlier counts as a browser")
 	}
-	if localAbs(commandExe(`\\evil\share\chrome.exe "%1"`)) {
+	if LocalAbs(commandExe(`\\evil\share\chrome.exe "%1"`)) {
 		t.Error("a UNC browser counts as local")
 	}
 }

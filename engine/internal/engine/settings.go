@@ -341,7 +341,7 @@ func (s *Settings) normalize() {
 // error) is set aside as settings.json.broken and the defaults are used.
 func loadSettings(path string) (s Settings, broken bool) {
 	s = defaultSettings()
-	b, err := readCapped(path, maxStateFile)
+	b, err := atomicfile.ReadCapped(path, maxStateFile)
 	if errors.Is(err, os.ErrNotExist) {
 		s.normalize()
 		return s, false

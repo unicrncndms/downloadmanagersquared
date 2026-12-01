@@ -80,7 +80,10 @@ func cleanDir(dir string) (string, error) {
 	return filepath.Clean(dir), nil
 }
 
-// isDrivePath is whether p is an absolute path on a drive letter.
+// isDrivePath is whether p is an absolute path on a drive letter. Unlike
+// winutil.LocalAbs it takes C:/x too: folders come from the user and the
+// extension, and are cleaned before use; LocalAbs is for paths that are run or
+// read from the registry, where only the plain C:\ form is taken.
 func isDrivePath(p string) bool {
 	v := filepath.VolumeName(p)
 	return filepath.IsAbs(p) && len(v) == 2 && v[1] == ':' && (v[0]|0x20 >= 'a' && v[0]|0x20 <= 'z')

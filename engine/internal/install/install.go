@@ -123,7 +123,7 @@ func (l Layout) Find() (Layout, bool) {
 // (C:\...): a relative one, a UNC, \\?\ or device path, or one with a ".." in
 // it. The folder comes from a registry value or a command line.
 func CheckDir(dir string) error {
-	if len(dir) < 3 || dir[1] != ':' || dir[2] != '\\' || !filepath.IsAbs(dir) {
+	if !winutil.LocalAbs(dir) {
 		return fmt.Errorf("%q is not a local folder path", dir)
 	}
 	for _, part := range strings.Split(dir, `\`) {

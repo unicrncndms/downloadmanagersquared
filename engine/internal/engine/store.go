@@ -102,7 +102,7 @@ func setAsideNamed(dir, name string) string {
 		return ""
 	}
 	f := filepath.Join(dir, kind, id+".json")
-	st, err := readCapped(f, maxStateFile)
+	st, err := atomicfile.ReadCapped(f, maxStateFile)
 	if err != nil {
 		return ""
 	}
@@ -201,7 +201,7 @@ func readStates[S interface{ download.State | torrent.State }](dir string) (out 
 		var id struct {
 			ID string `json:"id"`
 		}
-		b, err := readCapped(f, maxStateFile)
+		b, err := atomicfile.ReadCapped(f, maxStateFile)
 		if err != nil || json.Unmarshal(b, &st) != nil || json.Unmarshal(b, &id) != nil || id.ID == "" {
 			log.Printf("unreadable state %s, set aside", f)
 			setAsideWithoutCookies(f, b)
@@ -222,14 +222,6 @@ func readStates[S interface{ download.State | torrent.State }](dir string) (out 
 // maxStateFile is the most a saved state, settings or recipe file may be: far above
 // what the engine writes, so a planted multi-GB file is not read into memory.
 const maxStateFile = 64 << 20
-
-// readCapped is os.ReadFile, refusing a file over max bytes before it reads it.
-func readCapped(path string, max int64) ([]byte, error) {
-	if fi, err := os.Stat(path); err == nil && fi.Size() > max {
-		return nil, fmt.Errorf("%s is %d bytes, over the %d allowed", filepath.Base(path), fi.Size(), max)
-	}
-	return os.ReadFile(path)
-}
 
 var plainID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 

@@ -97,7 +97,7 @@ type stepBacksParams struct {
 
 func openStepBacks(dir string) *stepBacks {
 	s := &stepBacks{path: filepath.Join(dir, "stepbacks.json"), m: map[string]int{}}
-	b, err := readCapped(s.path, 4<<20) // planted files are bounded; real ones are a line per host
+	b, err := atomicfile.ReadCapped(s.path, 4<<20) // planted files are bounded; real ones are a line per host
 	if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && json.Unmarshal(b, &s.m) != nil {
 		log.Printf("stepbacks.json can't be read: starting without it")
 		s.m = map[string]int{}

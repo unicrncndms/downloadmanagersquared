@@ -4,6 +4,7 @@ package atomicfile
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -57,4 +58,14 @@ func RemoveStale(dir string) {
 		}
 		return nil
 	})
+}
+
+// ReadCapped is os.ReadFile, refusing a file over max bytes before it reads it:
+// a file in the data folder can be planted, and a multi-GB one must not be read
+// into memory.
+func ReadCapped(path string, max int64) ([]byte, error) {
+	if fi, err := os.Stat(path); err == nil && fi.Size() > max {
+		return nil, fmt.Errorf("%s is %d bytes, over the %d allowed", filepath.Base(path), fi.Size(), max)
+	}
+	return os.ReadFile(path)
 }
