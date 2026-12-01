@@ -231,6 +231,10 @@ func (t *Torrent) Summary() download.Summary {
 
 func (t *Torrent) ID() string { return t.st.ID }
 
+// InfoHash is the torrent's info hash in hex: the same torrent has the same one
+// whatever magnet or .torrent it was added from.
+func (t *Torrent) InfoHash() string { return t.hash }
+
 func (t *Torrent) Status() download.Status {
 	t.mu.Lock()
 	defer t.mu.Unlock()

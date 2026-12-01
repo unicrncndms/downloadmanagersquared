@@ -548,6 +548,13 @@ func (e *Engine) addTorrent(st torrent.State, vpn string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// One row per torrent: a second one would share the swarm's torrent with the
+	// first, and pausing or removing either would stop or delete both.
+	for _, d := range e.queue.List() {
+		if o, ok := d.(*torrent.Torrent); ok && o.InfoHash() == t.InfoHash() {
+			return o.ID(), nil
+		}
+	}
 	t.Start() // learn the files for the add step, without waiting for a slot
 	e.queue.Add(t)
 	log.Printf("added torrent %s", t.ID())
