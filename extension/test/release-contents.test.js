@@ -1,5 +1,5 @@
 "use strict";
-// Security ticket 39: what the release binaries link, that fuzzing runs in CI, and the live-settings check.
+// What the release binaries link, that fuzzing runs in CI, and the live-settings check.
 
 const test = require("node:test");
 const assert = require("node:assert");

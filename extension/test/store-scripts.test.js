@@ -1,5 +1,5 @@
 "use strict";
-// The store scripts (security ticket 37) run against fake AMO and Chrome Web Store replies (ps-fakes.js).
+// The store scripts run against fake AMO and Chrome Web Store replies (ps-fakes.js).
 
 const test = require("node:test");
 const assert = require("node:assert");

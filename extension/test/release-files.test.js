@@ -1,5 +1,5 @@
 "use strict";
-// What goes into a public release (security ticket 38): updates.json, the attach step, the notes and the licence notices.
+// What goes into a public release: updates.json, the attach step, the notes and the licence notices.
 
 const test = require("node:test");
 const assert = require("node:assert");

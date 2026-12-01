@@ -1,6 +1,6 @@
 "use strict";
 
-// Ticket 23: what the extension keeps in the browser. Malformed stored values fall back to safe defaults, a private
+// What the extension keeps in the browser. Malformed stored values fall back to safe defaults, a private
 // window's pages are never written to the profile, the landing-page chains are capped, and the landing page stays on the
 // site of the page that started the download.
 

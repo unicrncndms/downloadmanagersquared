@@ -1,6 +1,6 @@
 "use strict";
 
-// Ticket 20: what the browser's events may start. A response, a download, a context-menu click or a page's click is
+// What the browser's events may start. A response, a download, a context-menu click or a page's click is
 // DMS²'s only as the rules say; hostile headers, URLs and names change nothing else. Background tests against the
 // fake browser, plus content/magnet.js and the content scripts' surface.
 

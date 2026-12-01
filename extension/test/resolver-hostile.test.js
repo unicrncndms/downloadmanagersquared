@@ -1,6 +1,6 @@
 "use strict";
 
-// Ticket 16: the resolver's jobs open only http(s) pages, take only the job's own download and never proxy the user's
+// The resolver's jobs open only http(s) pages, take only the job's own download and never proxy the user's
 // tabs; hostile or malformed recipes, ports and hosts change nothing else. Background tests against the fake browser.
 
 const test = require("node:test");

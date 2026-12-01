@@ -1,5 +1,5 @@
 "use strict";
-// What the dev servers, the benchmark script and the store screenshots may and may not do (security ticket 33).
+// What the dev servers, the benchmark script and the store screenshots may and may not do.
 // Runs serve.py and landing.py for real on loopback; the PowerShell scripts are read, not run.
 
 const test = require("node:test");

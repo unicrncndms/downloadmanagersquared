@@ -1,5 +1,5 @@
 "use strict";
-// The release path (security ticket 36): which tag may publish, from where, and what the gate starts.
+// The release path: which tag may publish, from where, and what the gate starts.
 // Scripts run with fakes (ps-fakes.js), workflows are read as text: they cannot run until pushed.
 
 const test = require("node:test");

@@ -1,5 +1,5 @@
 "use strict";
-// What CI may do and which versions it runs (security ticket 35). The workflows are read as text: they
+// What CI may do and which versions it runs. The workflows are read as text: they
 // cannot run until they are pushed, so a check here is only that the file says it.
 
 const test = require("node:test");

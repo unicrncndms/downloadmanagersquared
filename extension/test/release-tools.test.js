@@ -1,5 +1,5 @@
 "use strict";
-// test-changed.ps1 cannot take an option for a revision (security ticket 34).
+// test-changed.ps1 cannot take an option for a revision.
 
 const test = require("node:test");
 const assert = require("node:assert");
