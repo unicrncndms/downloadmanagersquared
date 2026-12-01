@@ -142,7 +142,7 @@ func (s *Set) loop(ctx context.Context) {
 		s.empty(run, true)
 		close(s.done)
 	}()
-	t := time.NewTicker(200 * time.Millisecond)
+	t := time.NewTicker(stepEvery)
 	defer t.Stop()
 	logged := "" // the error last logged: one that stays is tried again, so not every time
 	fails := 0   // steps failed in a row: the wait before the next grows (renameDelay)

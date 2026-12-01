@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"downloadmanagersquared/engine/internal/archive"
 	"downloadmanagersquared/engine/internal/winutil"
 )
 
@@ -249,7 +250,20 @@ func TestResumeLeavesFinishedEntriesAlone(t *testing.T) {
 		t.Fatal("finished before it could be stopped")
 	}
 	// The user changes a finished file: it is theirs now, and stays as they left it.
-	first := filepath.Join(st.Folder.Out, filepath.FromSlash(files[0].name))
+	// Entries finish in the order their bytes arrive, so the first done may be any.
+	a, err := archive.Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rest []zipFile
+	var first string
+	for i, en := range a.Entries {
+		if en.Start == st.Folder.Done[0] {
+			first = filepath.Join(st.Folder.Out, filepath.FromSlash(en.Name))
+		} else {
+			rest = append(rest, files[i])
+		}
+	}
 	if err := os.WriteFile(first, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +275,7 @@ func TestResumeLeavesFinishedEntriesAlone(t *testing.T) {
 		t.Fatalf("status %s: %s", s.Status, s.Error)
 	}
 	checkFile(t, first, []byte("mine"))
-	checkTree(t, st.Folder.Out, files[1:], "")
+	checkTree(t, st.Folder.Out, rest, "")
 }
 
 // corruptOnce serves data with one byte flipped in the first n responses that

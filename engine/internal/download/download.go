@@ -34,6 +34,10 @@ const (
 // stallTimeout is a var so tests can shorten it.
 var stallTimeout = 30 * time.Second
 
+// tickEvery and stepEvery pace a download's loop and a set's or folder's steps.
+// Tests shorten them (main_test.go).
+var tickEvery, stepEvery = 500 * time.Millisecond, 200 * time.Millisecond
+
 type Status string
 
 const (
@@ -548,7 +552,7 @@ func (d *Download) run(ctx context.Context) {
 }
 
 func (d *Download) loop(ctx context.Context) error {
-	t := time.NewTicker(500 * time.Millisecond)
+	t := time.NewTicker(tickEvery)
 	defer t.Stop()
 	for {
 		fin, err := d.tick(ctx)

@@ -141,7 +141,7 @@ func (d *Download) folderLoop(ctx context.Context, fr *folderRun) {
 		}
 		close(fr.done)
 	}()
-	t := time.NewTicker(200 * time.Millisecond)
+	t := time.NewTicker(stepEvery)
 	defer t.Stop()
 	for {
 		more, err := d.folderStep(ctx, fr)
