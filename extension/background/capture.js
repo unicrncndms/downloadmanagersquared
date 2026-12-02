@@ -194,6 +194,7 @@ const Capture = {
     let kind = captureDownload(item, thresholdFor(Engine.settings, url, item.referrer));
     if (!kind && !(item.totalBytes > 0) && !(item.fileSize > 0) && item.state === "in_progress") {
       item = await this.sized(item);
+      if (item.state !== "in_progress") return; // cancelled or finished while it waited: not ours to start again
       url = item.finalUrl || item.url;
       kind = captureDownload(item, thresholdFor(Engine.settings, url, item.referrer));
     }

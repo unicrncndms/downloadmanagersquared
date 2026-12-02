@@ -113,6 +113,16 @@ test("a download Firefox creates before it knows the size is taken over once the
   await tick(25);
   await left;
   assert.equal(engineCalls(b, "add").length, before);
+
+  // One cancelled (or finished) during the wait stays with the browser, whatever size it now shows.
+  b.shared.downloadItems[13] = { id: 13, url: "https://cdn.test/cancelled.iso", totalBytes: -1, state: "in_progress" };
+  const gone = Promise.all(b.fire("downloads.onCreated", { ...b.shared.downloadItems[13] }));
+  await tick(1);
+  Object.assign(b.shared.downloadItems[13], { totalBytes: 200e6, state: "interrupted" });
+  await tick(2);
+  await gone;
+  assert.equal(engineCalls(b, "add").length, before);
+  assert.ok(!b.calls.some((c) => c[0] === "downloads.cancel" && c[1] === 13));
 });
 
 test("a download the engine holds for a question or skips is not given back to the browser", async () => {
