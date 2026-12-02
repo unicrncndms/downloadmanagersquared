@@ -42,22 +42,31 @@ section { scroll-margin-top: 140px; }
 /* A section comes in when picked (and what opens under a setting, when it opens). */
 main > section, .conn-more, .row-actions, .uplink, .setting ~ .warn { animation: rise var(--t) var(--ease); }
 /* A section as in the downloads list: its name, then a line to the edge. No boxes. */
-h2 { display: flex; align-items: center; margin: 28px 0 var(--s2); font-size: 15px; font-weight: 600; }
+h2 { display: flex; align-items: center; margin: 28px 0 var(--s1); font-size: 20px; font-weight: 600; }
 /* A group of settings: its name, then its rows in one box. */
 .group { margin-top: var(--s4); }
-h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px; font-weight: 600; color: var(--muted); }
+h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .panel { margin-bottom: 40px; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s3); }
 
 /* Settings: one per row, the label on the left, the control on the right, a line between rows. */
 .fields { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); font-size: 13px; }
-.setting { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 380px); column-gap: var(--s4); align-items: center;
-  min-height: 52px; padding: var(--s2) var(--s4); }
+/* What it is (and a line on it) at the left; its control at the right, every control ending at one edge. A control
+   that needs room (a folder, a list, buttons) gets a column of its own (.wide), and on a narrow page goes under its name. */
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s4); align-items: center;
+  min-height: 56px; padding: var(--s3) var(--s4); }
+.setting > :last-child:not(:first-child) { justify-self: end; }
+.setting.wide { grid-template-columns: minmax(0, 1fr) minmax(0, 360px); }
+.setting.wide > :last-child { justify-self: stretch; }
+.setting .ctl { display: flex; align-items: center; gap: var(--s2); }
+.setting .unit { min-width: 2.2em; font-size: 12.5px; color: var(--muted); }
 .setting + .setting { border-top: 1px solid var(--line); }
 /* Block, not flex: a label that wraps keeps its (i) right after its last word. */
 .setting > label, .setting > span:first-child { display: block; }
-.setting input[type=text], .setting input[type=password], .setting select { width: 100%; height: var(--tile); }
-.setting input.dec, .setting input[type=number] { width: 110px; height: var(--tile); }
+.setting input[type=text], .setting input[type=password], .setting select { width: 240px; max-width: 100%; height: var(--tile); }
+.setting.wide input[type=text] { width: 100%; }
+.setting.wide select { width: 100%; }
+.setting input.dec, .setting input[type=number] { width: 90px; height: var(--tile); text-align: right; }
 .setting .tint { display: flex; align-items: center; gap: var(--s3); }
 .setting .tint input { flex: 1; max-width: 220px; accent-color: var(--accent); }
 .setting .tint output { min-width: 3em; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -84,9 +93,9 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px;
 .conn-row .who b .badge { font-weight: 500; }
 .conn-row .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .conn-row .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.conn-row .use { display: inline-flex; align-items: center; gap: 6px; }
+.conn-row .use { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--s2); min-width: 104px; }
 .setting, .conn-row { transition: background var(--t) var(--ease); }
-.setting:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.setting:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
 .conn-row button[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .conn-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 12px;
   border-radius: var(--r); background: var(--bg); }
@@ -148,7 +157,7 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px;
 .toast { bottom: 16px; }
 @media (max-width: 700px) {
   header { padding-left: 16px; padding-right: 16px; }
-  .setting { grid-template-columns: 1fr; row-gap: var(--s2); }
+  .setting input[type=text], .setting input[type=password], .setting select { width: 170px; }
 }
 /* The learned sites' table scrolls sideways where it must. */
 .conn-scroll { overflow-x: auto; }
@@ -162,16 +171,25 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px;
 .setting .buttons { align-items: center; }
 /* A group's own short line, after its name. */
 h3 .note { margin-left: var(--s2); font-weight: 400; }
-/* A page's one line before its settings. */
-.lead { margin: 0 0 var(--s2); font-size: 12px; color: var(--muted); }
-/* A setting that depends on the one above it sits under it. */
-.setting.sub { padding-left: calc(var(--s4) + 20px); }
+/* A page's one line under its name, before its settings. */
+.lead { margin: 0 0 var(--s4); font-size: 13px; color: var(--muted); }
+.group .lead { margin: var(--s2) 0 0; font-size: 12.5px; }
+/* A setting that counts only when the one above it is on: under it, joined to it by a line. */
+.setting.sub { position: relative; padding-left: calc(var(--s4) + 24px); }
+.setting.sub::before { content: ""; position: absolute; left: calc(var(--s4) + 6px); top: 0; height: 50%; width: 10px;
+  border-left: 2px solid var(--line); border-bottom: 2px solid var(--line); border-bottom-left-radius: 3px; }
+/* A switch row that needs the browser's OK: what it gives, then what it asks for. */
+.access-switches label > * { display: block; }
+.access-switches label .t { font-weight: 500; }
+.access-switches label .d { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.access-switches label .asks { margin-top: 2px; font-size: 12px; color: var(--muted); }
+/* The keyboard's shortcuts: what, then its keys at the right. */
+.keys .setting { min-height: 40px; padding-top: var(--s2); padding-bottom: var(--s2); }
+/* A narrow page: a control that needs room goes under its name. */
+@media (max-width: 560px) {
+  .setting.wide { grid-template-columns: minmax(0, 1fr); row-gap: var(--s2); }
+}
 /* The connections' name with what acts on the whole list beside it. */
 .list-head { display: flex; align-items: center; gap: var(--s2); margin: var(--s4) 0 var(--s2); }
 .list-head h3 { margin: 0 auto 0 0; }
-/* A page-access switch says what it gives, then what it asks the browser for. */
-#accessSwitches label > * { display: block; }
-#accessSwitches .setting { padding-top: var(--s3); padding-bottom: var(--s3); }
-#accessSwitches label .gain { margin-top: 4px; line-height: 1.45; }
-#accessSwitches label .asks { margin-top: 6px; font-size: 12px; }
-#pageAccess { margin-bottom: 28px; }
+

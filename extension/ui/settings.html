@@ -37,9 +37,10 @@
     <section id="connections" class="panel">
       <h2 class="mk">Connections</h2>
       <p class="lead">Each one adds its speed. Ethernet and Wi-Fi to one router share one line.</p>
-      <div class="setting main-pick"><label for="mainSelect">Main connection
+      <div class="fields">
+      <div class="setting wide main-pick"><label for="mainSelect">Main connection
         <span class="info" tabindex="0" data-tip="Used alone for servers that can't split a file, and it decides which file the other connections must match."></span></label>
-        <select id="mainSelect"></select></div>
+        <select id="mainSelect"></select></div></div>
       <div class="list-head"><h3>Your connections
           <span class="info" tabindex="0" data-tip="New and lost connections show up by themselves; Refresh looks now. The test asks a public STUN server (stun.cloudflare.com) through each connection which public IP it comes from: two with the same IP share one line. Only sent when you click."></span></h3>
         <button class="small" id="refreshIfaces">Refresh</button><button class="small" id="checkLines">Test if they are separate lines</button></div>
@@ -57,8 +58,8 @@
             <span class="info" tabindex="0" data-tip="A connection's own Options override this."></span></label>
             <input type="number" id="sConns" min="1" max="32" required data-setting></div>
           <div class="setting"><label for="sIPv6">Use IPv6
-            <span class="note">Experimental.</span>
-            <span class="info" tabindex="0" data-tip="Also uses connections that have only IPv6 (some phone tethers), and lets the others reach servers that have only IPv6. Not yet tested on a mobile network with NAT64."></span></label>
+            <span class="info" tabindex="0" data-tip="Also uses connections that have only IPv6 (some phone tethers), and lets the others reach servers that have only IPv6. Not yet tested on a mobile network with NAT64."></span>
+            <span class="note">Experimental.</span></label>
             <span class="ctl"><span class="state" aria-hidden="true"></span><input type="checkbox" class="sw" role="switch" id="sIPv6"></span></div>
         </div>
       </div>
@@ -138,7 +139,7 @@
             <span class="note">For example .iso to D:\ISOs.</span></label>
             <span><span id="ruleList"></span>
             <span class="pathrow"><input type="text" id="ruleMatch" placeholder=".iso or files.example" autocomplete="off" spellcheck="false"><button type="button" id="ruleAdd">Choose folder…</button></span></span></div>
-          <div class="setting"><label for="sOnExists">If the file already exists
+          <div class="setting wide"><label for="sOnExists">If the file already exists
             <span class="info" tabindex="0" data-tip="Checked when a download is added, by the name the link or server gives. Replace always asks first."></span></label>
             <select id="sOnExists" data-setting></select></div>
         </div>

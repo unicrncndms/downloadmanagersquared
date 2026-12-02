@@ -185,16 +185,20 @@ function ifaceRow(i, tun, settings) {
     onclick: () => { colours.hidden = !colours.hidden; },
     onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tile.click(); } } });
   tile.style.color = ifaceHue(i.id, latestState);
+  // Use is a switch with its word beside it, as every on/off setting.
+  const use = check(i.enabled, "enabled", "Use");
+  use.classList.add("sw");
+  use.setAttribute("role", "switch");
   return el("div", { class: "conn-row" + (i.present ? "" : " absent") }, tile,
     el("div", { class: "who" },
       el("b", {}, i.name, tun ? badge("VPN", TUNNEL_CLASS[tun.tunnelState]) : null),
       el("div", { class: "sub" }, i.present ? el("span", { class: "mono" }, i.ip) : "not connected", " · ", i.windowsName && i.windowsName !== i.name ? i.windowsName + " · " : "", i.description,
         i.avgSpeed ? el("span", { title: "Averaged over the time it fetched a download alone and nothing held it back" }, " · usually ", fmtSpeed(i.avgSpeed)) : null),
       badges.length ? el("div", { class: "badges" }, badges) : null,
-      i.vpn && !i.enabled && i.present ? el("div", { class: "sub" }, "A VPN running in Windows. Tick Use to download through it as an extra connection.") : null,
+      i.vpn && !i.enabled && i.present ? el("div", { class: "sub" }, "A VPN running in Windows. Turn on Use to add it as a connection.") : null,
       colours),
     el("span", { class: "badge st " + tone, "data-state": i.id }, word),
-    el("label", { class: "use" }, check(i.enabled, "enabled", "Use"), " Use"),
+    el("label", { class: "use" }, el("span", { class: "state", "data-on": "Used", "data-off": "Not used", "aria-hidden": "true" }), use),
     toggle, more);
 }
 
