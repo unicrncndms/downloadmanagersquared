@@ -257,6 +257,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
   - Inbound connection flood on the listener `trackLocked`
   - Magnet with `dn` containing path characters, `tr` of 10^4 entries, `xs`/`as` pointing at the LAN (the `as` web source path is the library's)
   - A magnet name vs torrent name used for Summary/notification text
+- Additional coverage: `torrent/file_fuzz_test.go` seeds validly structured metainfo with a value beyond the pinned bencode decoder's depth limit. The regression test requires a nesting error. The HTTP tracker client delegates response parsing and its response-size limit to anacrolix/torrent (currently v1.63.0). Its tracker/http package contains announce and scrape fuzz targets and malformed-peer tests. The DMS² fuzz workflow runs engine targets and does not run those upstream tests.
 
 ### E-DNS: DNS lookups per interface, the cache, STUN
 - Attackers: 2, 3, 5
