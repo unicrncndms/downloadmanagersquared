@@ -2,6 +2,7 @@ package archive
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -146,7 +147,12 @@ func newSevenExtractor(x *Extractor, done []int64) (*Extractor, error) {
 	if err != nil {
 		return nil, err
 	}
-	zr, err := sevenzip.NewReaderWithPassword(g, size, a.password)
+	zr, err := decoderCall(func() (*sevenzip.Reader, error) {
+		return sevenzip.NewReaderWithPassword(g, size, a.password)
+	})
+	if errors.Is(err, errDecoderPanic) {
+		return nil, err
+	}
 	if err != nil || len(zr.File) != len(a.z.files) {
 		return nil, errNot7z
 	}
@@ -355,9 +361,9 @@ func (x *Extractor) decodeBlock(ctx context.Context, i int) (bad string, err err
 	}()
 	for _, k := range x.a.z.blocks[i] {
 		f := x.a.z.files[k]
-		rc, err := x.z.zr.File[f.index].Open()
+		rc, err := decoderCall(x.z.zr.File[f.index].Open)
 		if err != nil {
-			if fileError(err) {
+			if errors.Is(err, errDecoderPanic) || fileError(err) {
 				return "", err
 			}
 			return "its data can't be decompressed", nil
@@ -365,13 +371,13 @@ func (x *Extractor) decodeBlock(ctx context.Context, i int) (bad string, err err
 		path := x.z.path(x.dir, k)
 		out, err := create(path)
 		if err != nil {
-			rc.Close()
+			decoderClose(rc.Close)
 			return "", err
 		}
 		e := f.Entry
 		e.Method = Store // decompressed already
-		bad, err = copyEntry(ctx, e, rc, out)
-		rc.Close()
+		bad, err = copyEntry(ctx, e, decoderReader{rc}, out)
+		closeDecoder(rc.Close, &err)
 		if bad != "" || err != nil {
 			discard(out)
 			return bad, err
