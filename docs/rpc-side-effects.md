@@ -81,4 +81,3 @@
 | `restartCost` | Reads restart impact. Extension callers refused | Active work summary | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |
 | `quit` | Requests engine exit. Extension callers refused | Engine PID | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |
 | `openManager` | Opens Downloads window or invokes browser fallback | — | [E-WINDOW](security/attack-surface.md#e-window-downloads-window-webview2-hosting-the-extension-pages-its-bridge-to-the-engine-navigation) |
-
