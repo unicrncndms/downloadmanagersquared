@@ -614,7 +614,7 @@ function welcome(state, threshold) {
           const r = lineResults(await call("checkLines", {}));
           b.replaceWith(...[...r.lines, ...r.warnings].map((t) => el("div", {}, t)));
         } catch (err) { b.disabled = false; toast(err.message, true); }
-      } }, "Test if they are separate lines") : null),
+      } }, "Check") : null),
     el("div", { class: "go" }, el("button", { class: "primary", onclick: () => openAdd(true) }, "+ Add a link"),
       el("span", { class: "muted" }, "or ", el("kbd", {}, "Ctrl"), "+", el("kbd", {}, "V"), " anywhere here")),
     el("div", { class: "feats" },

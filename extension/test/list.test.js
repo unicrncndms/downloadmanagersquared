@@ -442,7 +442,7 @@ test("linesNote: one line hints a second, shared router promises no speed", () =
   const w = { id: "wifi", name: "Wi-Fi" };
   assert.equal(linesNote([w]).add, true);
   const sep = linesNote([w, { id: "eth", name: "Ethernet" }]);
-  assert.match(sep.text, /look separate/);
+  assert.match(sep.text, /Wi-Fi and Ethernet look like separate lines/);
   assert.equal(sep.check, true);
   assert.equal(sep.shared, false);
   const same = linesNote([{ ...w, sameRouter: ["Ethernet"] }, { id: "eth", name: "Ethernet", sameRouter: ["Wi-Fi"] }]);

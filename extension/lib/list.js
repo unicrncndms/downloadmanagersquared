@@ -516,7 +516,7 @@ function linesNote(ready) {
   if (names.length < 2) return { text: "One line found. A second line (USB tether, hotspot) is what adds speed.", add: true, check: false, shared: false };
   const same = routerGroups(ready);
   if (same.length) return { text: `${names.length} lines found. ${same.map((g) => `${andList(g)} share one line and will not add speed.`).join(" ")}`, add: false, check: true, shared: true };
-  return { text: `${names.length} lines found, they look separate (${andList(names)}).`, add: false, check: true, shared: false };
+  return { text: `${andList(names)} look like separate lines.`, add: false, check: true, shared: false };
 }
 
 // finishedVerdict is one factual line after a multi-connection download: two
