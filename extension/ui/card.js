@@ -813,8 +813,10 @@ function makeGroupCard(gid) {
     menuAsFile.hidden = !fold.declinable(fv);
     menuRemove.textContent = v.partialFile ? "Remove all…" : "Remove all";
     menuRetry.hidden = !parts || g.summary.finished || !ds.some((d) => d.folder && d.folder.on);
-    status.textContent = v.label;
-    status.className = "badge st " + v.tone;
+    // The engine retries a failing extraction by itself: that is not yet a final failure.
+    const retrying = xv && ds.some((d) => d.folder && d.folder.set && d.folder.set.failing) && v.tone === "bad";
+    status.textContent = retrying ? "Retrying extraction" : v.label;
+    status.className = "badge st " + (retrying ? "warn" : v.tone);
     paintTile(num, v.finished ? { kind: "done", icon: "check" } : v.speed > 0 ? { kind: "run", icon: "down" } : queuePlace ? { kind: "", icon: "" } : { kind: "", icon: "pause" }, queuePlace, v.label);
     bar.parentElement.hidden = !!v.finished; // done: nothing left to show the progress of
     row.set(v.percent);
