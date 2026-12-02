@@ -69,8 +69,10 @@ body:not(.windowed) .strip.many .nm.short { display: inline; }
 /* With several selected, what can be done to them: a line under the tools, which stay. */
 #selBar { flex: 1 0 100%; min-height: var(--tile); display: flex; align-items: center; gap: 6px; padding: 0 2px 0 10px; border-radius: var(--r);
   background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; animation: pop var(--t) var(--ease); }
-/* A bulk button that can do nothing now gives its room to the search. */
-.tools > button:disabled { display: none; }
+/* One bulk button always holds its place, so the search keeps its width as downloads start and stop: Pause all,
+   greyed while it can do nothing, gives way to Resume all when only that can do something. */
+#resumeAll:disabled, .tools:has(#resumeAll:not(:disabled)) #pauseAll:disabled,
+body:has(main .void) #pauseAll:disabled { display: none; } /* no downloads: nothing to hold a place for */
 #selBar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #selBar button { color: var(--text); font-weight: 400; }
 #selBar button.primary { color: var(--on-accent); }
