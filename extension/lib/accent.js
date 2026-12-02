@@ -15,7 +15,7 @@ const ACCENT_PRESETS = [
 
 // The panels the accent is read against (ui.css --panel).
 const LIGHT_PANEL = [255, 255, 255];
-const DARK_PANEL = [29, 32, 38];
+const DARK_PANEL = [23, 26, 31];
 const AA = 4.6; // 4.5, with room for rounding to whole bytes
 const PANEL_TINT = 0.04; // how much of the accent the panel takes at the least (ui.css --panel)
 

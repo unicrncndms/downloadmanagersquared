@@ -5,7 +5,7 @@ const assert = require("node:assert");
 const { ACCENT_PRESETS, parseColor, contrast, accentTokens, accentCSS, pageAccent, themeAccent } = require("../lib/accent.js");
 
 const LIGHT_PANEL = [255, 255, 255];
-const DARK_PANEL = [29, 32, 38];
+const DARK_PANEL = [23, 26, 31];
 
 test("colors are read in every form Firefox themes use", () => {
   assert.deepEqual(parseColor("#abc"), [170, 187, 204]);

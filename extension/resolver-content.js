@@ -174,12 +174,12 @@
   const BAR_CSS = (t) => `
     :host { all: initial; position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647; }
     .bar { --accent: ${t.light.accent}; --on-accent: ${t.light.onAccent}; --soft: ${t.light.accentSoft};
-      --panel: #fff; --text: #16181d; --muted: #646b78; --line: #e2e5ea;
+      --panel: #fff; --text: #15171b; --muted: #5d6471; --line: #e4e7ec;
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px;
       font: 14px/1.4 Rubik, system-ui, sans-serif; color: var(--text); background: var(--panel);
       border-bottom: 2px solid var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,.15); }
     @media (prefers-color-scheme: dark) { .bar { --accent: ${t.dark.accent}; --on-accent: ${t.dark.onAccent};
-      --soft: ${t.dark.accentSoft}; --panel: #1d2026; --text: #e8eaee; --muted: #9aa1ad; --line: #2c3038; } }
+      --soft: ${t.dark.accentSoft}; --panel: #171a1f; --text: #e6e8ec; --muted: #969dab; --line: #262a31; } }
     b { color: var(--accent); }
     .more { flex-basis: 100%; margin: 0; color: var(--muted); }
     button { font: inherit; cursor: pointer; padding: 3px 10px; border-radius: 4px; color: var(--text);

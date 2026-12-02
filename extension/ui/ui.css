@@ -1,11 +1,11 @@
 /* Rubik (SIL Open Font License 1.1, fonts/OFL.txt): one variable file for every weight, carried in the package. */
 @font-face { font-family: Rubik; src: url("fonts/Rubik.ttf") format("truetype"); font-weight: 300 900; font-display: block; }
 :root {
-  --bg0: #f6f7f9;
+  --bg0: #f3f4f6;
   --panel0: #ffffff;
-  --text: #16181d;
-  --muted: #646b78;
-  --line0: #e2e5ea;
+  --text: #15171b;
+  --muted: #5d6471;
+  --line0: #e4e7ec;
   --field0: #7d8492; /* a control's edge: 3.76:1 on --panel0 (WCAG 1.4.11 asks 3:1), where --line is for cards */
   --accent: #1d4ed8;
   --accent-soft: #e6eefe;
@@ -30,12 +30,12 @@
 /* Dark: the system's choice, unless the settings say light (data-theme, set by common.js). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg0: #15171b;
-    --panel0: #1d2026;
-    --text: #e8eaee;
-    --muted: #9aa1ad;
-    --line0: #2c3038;
-    --field0: #737b89; /* 3.83:1 on --panel0 */
+    --bg0: #111317;
+    --panel0: #171a1f;
+    --text: #e6e8ec;
+    --muted: #969dab;
+    --line0: #262a31;
+    --field0: #737b89; /* 4.0:1 on --panel0 */
     --accent: #5b8cff;
     --accent-soft: #1f2a44;
     --on-accent: #0b1020;
@@ -49,11 +49,11 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg0: #15171b;
-  --panel0: #1d2026;
-  --text: #e8eaee;
-  --muted: #9aa1ad;
-  --line0: #2c3038;
+  --bg0: #111317;
+  --panel0: #171a1f;
+  --text: #e6e8ec;
+  --muted: #969dab;
+  --line0: #262a31;
   --field0: #737b89;
   --accent: #5b8cff;
   --accent-soft: #1f2a44;
@@ -118,6 +118,16 @@ button.danger { color: var(--bad); border-color: currentColor; background: trans
 button.danger:hover { background: color-mix(in srgb, var(--bad) 12%, transparent); }
 /* Placeholders read like the muted text: 4.5:1 or more on the panel. */
 ::placeholder { color: var(--muted); opacity: 1; }
+/* A switch: an on/off setting. On or off is its knob's place and the word beside it (.state), never its colour alone. */
+input[type=checkbox].sw { appearance: none; position: relative; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; cursor: pointer;
+  background: var(--bar); box-shadow: inset 0 0 0 1px var(--field); transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+input[type=checkbox].sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--panel); box-shadow: 0 0 0 1px var(--field); transition: translate var(--t) var(--ease); }
+input[type=checkbox].sw:checked { background: var(--accent); box-shadow: none; }
+input[type=checkbox].sw:checked::after { translate: 18px 0; box-shadow: none; background: var(--on-accent); }
+input[type=checkbox].sw:disabled { opacity: .5; cursor: default; }
+.state { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.state.on { color: var(--ok); }
 button.small { padding: 2px 8px; font-size: 12px; min-height: 24px; }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); }
 input[type=text], input[type=password], input[type=number], input[type=url], select, textarea {
