@@ -13,6 +13,18 @@ function shortName(name) {
   return w.length > 6 ? w.slice(0, 3) : w;
 }
 
+// shortNames is shortName for the whole strip, each one told apart: two that
+// would read the same keep their last word too ("VPN via Ethernet" VPN Eth,
+// "VPN via soak2" VPN soak2), and a one-word name its whole word.
+function shortNames(names) {
+  const first = names.map(shortName);
+  return names.map((n, i) => {
+    if (first.filter((f) => f === first[i]).length < 2) return first[i];
+    const words = String(n).split(/\s+/);
+    return words.length > 1 ? first[i] + " " + shortName(words[words.length - 1]) : String(n);
+  });
+}
+
 // stripSpeed is a speed in the chosen unit with no unit shown, short enough
 // for the strip: 4.4, 87, and from 1000 on 1.2G. The first chip names the unit.
 function stripSpeed(bps) {
@@ -69,4 +81,4 @@ function rowFill(pct, n) {
   return Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, at - i)));
 }
 
-if (typeof module !== "undefined") module.exports = { rowFill, frontFill, partTiles, shortName, stripSpeed, unitField, sameFolder, canMoveFolder };
+if (typeof module !== "undefined") module.exports = { rowFill, frontFill, partTiles, shortName, shortNames, stripSpeed, unitField, sameFolder, canMoveFolder };

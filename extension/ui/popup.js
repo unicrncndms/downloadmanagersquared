@@ -213,6 +213,7 @@ function renderStrip(s) {
   const busy = new Set((s.downloads || []).flatMap((d) => Object.keys(d.links || {}).filter((id) => d.links[id].busy)));
   const many = ifs.length > 2, wasMany = $("strip").classList.contains("many");
   $("strip").classList.toggle("many", many);
+  const shorts = shortNames(ifs.map((i) => i.name));
   const changed = fresh($("strip"), ifs.map((i) => [i.id, i.name, idle(i), busy.has(i.id), speedUnitLabel()]), () => ifs.map((i, n) => {
     const sq = el("i", { class: "dot" });
     sq.style.color = ifaceHue(i.id, s);
@@ -221,7 +222,7 @@ function renderStrip(s) {
     const said = isIdle ? "idle" : fmtSpeed(i.speed || 0) + (isBusy ? ", server busy" : "");
     return el("button", { class: "chip" + (isBusy ? " busy" : isIdle ? " idle" : ""), title: `${i.name}: ${said}`, "aria-label": `${i.name}, ${said}. Open Connections`,
       onclick: () => { Host.openSettings("#connections"); if (!document.body.classList.contains("windowed")) window.close(); } },
-      sq, el("span", { class: "nm" }, i.name), el("span", { class: "nm short" }, i.windowsName && i.windowsName !== i.name ? i.name : shortName(i.name)),
+      sq, el("span", { class: "nm" }, i.name), el("span", { class: "nm short" }, i.windowsName && i.windowsName !== i.name ? i.name : shorts[n]),
       el("span", { class: "muted num" }, isIdle ? "idle" : stripSpeed(i.speed || 0) + (n === 0 ? " " + speedUnitLabel() : "")),
       isBusy ? el("span", { class: "busy" }, "busy") : null);
   }));

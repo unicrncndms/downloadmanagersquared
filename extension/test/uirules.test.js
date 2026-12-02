@@ -2,8 +2,14 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { shortName, stripSpeed, unitField, sameFolder, canMoveFolder } = require("../lib/uirules.js");
+const { shortName, shortNames, stripSpeed, unitField, sameFolder, canMoveFolder } = require("../lib/uirules.js");
 const { setSpeedUnit } = require("../lib/list.js");
+
+test("shortNames: two that would read the same are told apart by their last word", () => {
+  assert.deepEqual(shortNames(["Ethernet", "Wi-Fi"]), ["Eth", "Wi-Fi"]);
+  assert.deepEqual(shortNames(["VPN via Ethernet", "VPN via soak2", "Ethernet"]), ["VPN Eth", "VPN soak2", "Eth"]);
+  assert.deepEqual(shortNames(["Ethernet", "Ethernet 2"]), ["Ethernet", "Eth 2"]);
+});
 
 test("shortName: first word, three letters when long", () => {
   assert.equal(shortName("Wi-Fi"), "Wi-Fi");
