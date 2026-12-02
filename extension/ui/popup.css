@@ -171,9 +171,10 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
    edge to edge (--rest is the row's padding and border, and a group part's indent, so its squares are the same size).
    Every map is 32 columns; the pixels left over go to the gaps (.chunks space-between). */
 .card { --rest: 51px; --sq: round(down, clamp(3px, calc((100cqw - var(--rest) + 2px) / 32 - 2px), 14px), var(--px)); }
-/* A wide list: the squares at their size, the numbers beside them, read left to right. */
-@container (min-width: 680px) {
-  .card { --gw: calc(32 * var(--sq) + 62px - var(--tile-sm) - var(--s3)); --sq: round(down, clamp(3px, calc((100cqw - var(--rest) - 240px + 2px) / 32 - 2px), 14px), var(--px));
+/* A wide list: the squares at their full size, the numbers beside them, read left to right. It starts where the
+   numbers' 240px leave the squares that size, so a window being widened never sees them shrink. */
+@container (min-width: 804px) {
+  .card { --gw: calc(32 * var(--sq) + 62px - var(--tile-sm) - var(--s3)); --sq: round(down, 14px, var(--px));
     grid-template-columns: var(--tile-sm) var(--gw) minmax(0, 1fr); }
   .card:not(.one) > .title, .card:not(.one) > .name { grid-area: 1 / 2; }
   .card:not(.one) > .nums > b { grid-area: 1 / 3; justify-self: start; text-align: left; padding-left: var(--s2); }
@@ -190,7 +191,9 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
    pulsing in its connection's colour. Whole pixels, fixed tracks: each square
    a square, and one size on every row (--sq above). */
 .chunks { display: grid; grid-template: repeat(var(--rows), var(--sq, 8px)) / repeat(var(--cols), var(--sq, 8px)); grid-auto-flow: column;
-  gap: 2px; justify-content: space-between; margin: 2px 0; }
+  gap: 2px; justify-content: space-between; margin: 2px 0;
+  /* The leftover pixels widen the gaps by one at most: at full size the squares stop and keep their spacing. */
+  max-width: calc(var(--cols) * var(--sq, 8px) + (var(--cols) - 1) * 3px); }
 /* A square's share arrives once a second: registered as numbers, --p and --f glide to the next value over that second instead of stepping. */
 @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
 @property --f { syntax: "<number>"; inherits: false; initial-value: 0; }
@@ -369,7 +372,7 @@ kbd { font: inherit; font-size: 11px; padding: 0 var(--s1); border: 1px solid va
 .group-files .card.one { grid-template-columns: minmax(0, 1fr) auto auto; }
 .group-files .card.one > .nums > b { grid-area: 1 / 2; }
 .group-files .card.one > .end { grid-area: 1 / 3; }
-@container (min-width: 680px) {
+@container (min-width: 804px) {
   .group-files .card:not(.one) { grid-template-columns: calc(32 * var(--sq) + 62px) minmax(0, 1fr); }
   .group-files .card:not(.one) > .nums > b { grid-area: 1 / 2; justify-self: start; }
   .group-files .card:not(.one) > .prog { grid-area: 2 / 1; }
