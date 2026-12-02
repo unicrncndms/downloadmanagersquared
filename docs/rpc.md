@@ -38,6 +38,8 @@ An older engine answers `unknown method "<name>"` to a method it does not have. 
 
 ## Who may call
 
+See [Engine RPC side effects](rpc-side-effects.md) for the read, write, launch, prompt and response audit.
+
 Every method works for every client but two. `quit` and `restartCost` answer `not for the browser extension` to a connection that has said `hello` (ADR 0009, `errNotForExtension`); the installer and the tray call them over the pipe (`engine/cmd/dms-engine/install.go`). Nothing else is refused by who asks.
 
 The last column of each table says who calls the method today:

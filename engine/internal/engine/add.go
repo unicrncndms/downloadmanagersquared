@@ -25,6 +25,7 @@ import (
 	"downloadmanagersquared/engine/internal/netif"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/torrent"
+	"downloadmanagersquared/engine/internal/winutil"
 
 	"golang.org/x/sys/windows"
 )
@@ -163,7 +164,7 @@ func resolved(p string) string {
 	p = filepath.Clean(p)
 	rest := ""
 	for {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
+		if r, err := winutil.RealPath(p); err == nil {
 			return filepath.Join(r, rest)
 		}
 		parent := filepath.Dir(p)
