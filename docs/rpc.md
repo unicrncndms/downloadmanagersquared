@@ -38,6 +38,8 @@ An older engine answers `unknown method "<name>"` to a method it does not have. 
 
 ## Who may call
 
+See [Engine RPC side effects](rpc-side-effects.md) for the read, write, launch, prompt and response audit.
+
 Every method works for every client but two. `quit` and `restartCost` answer `not for the browser extension` to a connection that has said `hello` (ADR 0009, `errNotForExtension`); the installer and the tray call them over the pipe (`engine/cmd/dms-engine/install.go`). Nothing else is refused by who asks.
 
 The last column of each table says who calls the method today:
@@ -49,6 +51,8 @@ The last column of each table says who calls the method today:
 - **none**: no client in the repo; kept for older ones, or for the engine's tests.
 
 `extension/test/protocol.test.js` checks the same list from the extension's side: every method it calls must be in the table, and every method in the table must be called or named there as one for other clients.
+
+A download destination on a network share needs prior approval. The native folder picker approves the chosen share root for future destinations. Mapped drives use their resolved share root. Upgrading preserves destinations already saved in settings and folder rules. The settings page lists approved shares. Its Forget action passes `forgetNetworkShare` to `setSettings`, which removes the approval and clears saved destinations on that share from settings. Existing downloads retain their stored destinations.
 
 ## Downloads and the list
 

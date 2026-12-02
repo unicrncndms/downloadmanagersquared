@@ -419,6 +419,12 @@ $("ruleAdd").addEventListener("click", async () => {
 
 // fillSettings shows what the engine has, except in the field being edited.
 function fillSettings(s) {
+  const shares = s.networkShares || [];
+  $("networkShareSetting").hidden = shares.length === 0;
+  $("networkShares").replaceChildren(...shares.map(share => el("span", { class: "pathrow" },
+    el("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, share),
+    el("button", { type: "button", class: "small", "aria-label": `Forget ${share}`,
+      onclick: () => act("setSettings", { forgetNetworkShare: share }, "Share forgotten") }, "Forget"))));
   renderRules(s);
   dirError(""); // the field below shows what is saved
   for (const [id, [, show]] of Object.entries(FIELDS)) {

@@ -873,7 +873,6 @@ func (e *Engine) PickFolder(id string) error {
 	if f.Into != "" {
 		start = f.Into // a move: from where it is
 	}
-	owner, pick := e.pickerOwnerLocked(), e.pickFolder
 	e.mu.Unlock()
 	name := st.Filename
 	if name == "" {
@@ -884,8 +883,12 @@ func (e *Engine) PickFolder(id string) error {
 		if f.Into != "" {
 			title = "Choose where to move the files extracted from " + name
 		}
-		dir, ok := pick(owner, start, title)
-		if !ok {
+		dir, err := e.pickFrom(start, title)
+		if err != nil {
+			log.Printf("download %s: the folder picker: %v", id, err)
+			return
+		}
+		if dir == "" {
 			return
 		}
 		if err := e.SetFolder(id, nil, &dir, nil); err != nil {
@@ -902,7 +905,10 @@ func (e *Engine) SetDir(id, dir string) error {
 	if err != nil {
 		return err
 	}
-	if dir, err = cleanDir(dir); err != nil || dir == "" {
+	if dir, err = e.cleanDestination(dir); err != nil {
+		return err
+	}
+	if dir == "" {
 		return errors.New("not a folder")
 	}
 	return d.SetDir(dir)
@@ -926,26 +932,42 @@ func (e *Engine) RenameFile(id, name string) error {
 }
 
 // pickFrom shows the folder picker over the Downloads window, starting at
-// start; ok is false when it was cancelled.
-func (e *Engine) pickFrom(start, title string) (dir string, ok bool) {
+// start. An empty answer means it was cancelled.
+func (e *Engine) pickFrom(start, title string) (string, error) {
+	start, err := e.cleanDestination(start)
+	if err != nil {
+		start = "" // Let Windows choose the starting folder.
+	}
+	return e.showFolderPicker(start, title)
+}
+
+func (e *Engine) showFolderPicker(start, title string) (string, error) {
 	e.mu.Lock()
 	owner, pick := e.pickerOwnerLocked(), e.pickFolder
 	e.mu.Unlock()
-	return pick(owner, start, title)
+	dir, ok := pick(owner, start, title)
+	if !ok {
+		return "", nil
+	}
+	return e.approvePickedDestination(dir)
 }
 
 // BrowseFolder is Other folder… for a folder the page itself uses (the Add
 // box, a torrent's Save to): the picker's answer, "" if cancelled. It waits
 // for the picker, so it serves the Downloads window; the toolbar popup closes
 // as soon as the picker opens.
-func (e *Engine) BrowseFolder(start string) string {
-	if start == "" {
-		e.mu.Lock()
-		start = e.settings.SaveDir
-		e.mu.Unlock()
+func (e *Engine) BrowseFolder(start string) (string, error) {
+	if start != "" {
+		dir, err := e.cleanDestination(start)
+		if err != nil {
+			return "", err
+		}
+		return e.showFolderPicker(dir, "Choose the save folder")
 	}
-	dir, _ := e.pickFrom(start, "Choose the save folder")
-	return dir
+	e.mu.Lock()
+	start = e.settings.SaveDir
+	e.mu.Unlock()
+	return e.pickFrom(start, "Choose the save folder")
 }
 
 // AddFromFiles is the Add box's File…: Windows' file picker for .torrent and
@@ -976,7 +998,11 @@ func (e *Engine) PickDir(id string) error {
 	}
 	start := d.State().Dir
 	go func() {
-		if dir, ok := e.pickFrom(start, "Choose the save folder"); ok {
+		dir, err := e.pickFrom(start, "Choose the save folder")
+		if err != nil {
+			log.Printf("download %s: the folder picker: %v", id, err)
+		}
+		if dir != "" {
 			if err := e.SetDir(id, dir); err != nil {
 				log.Printf("download %s: the save folder chosen: %v", id, err)
 			}
@@ -991,10 +1017,13 @@ func (e *Engine) PickDir(id string) error {
 func (e *Engine) PickSaveFolder() {
 	e.mu.Lock()
 	start := e.settings.SaveDir
-	owner, pick := e.pickerOwnerLocked(), e.pickFolder
 	e.mu.Unlock()
 	go func() {
-		if dir, ok := pick(owner, start, "Choose the download folder"); ok {
+		dir, err := e.pickFrom(start, "Choose the download folder")
+		if err != nil {
+			log.Printf("download folder picker: %v", err)
+		}
+		if dir != "" {
 			e.setSettings(settingsPatch{SaveDir: &dir})
 		}
 	}()
@@ -1010,7 +1039,7 @@ func (e *Engine) SetFolder(id string, on *bool, into, keep *string) error {
 	}
 	dir := ""
 	if into != nil { // the same check as any other folder a client names: no device path, no Startup or program folder
-		if dir, err = cleanDir(*into); err != nil {
+		if dir, err = e.cleanDestination(*into); err != nil {
 			return err
 		}
 		if dir == "" {

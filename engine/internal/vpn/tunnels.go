@@ -334,7 +334,7 @@ func (t *Tunnels) startTunnel(te *entry, b *netif.Binding) {
 	te.cfg = cfg
 	te.t, te.on, te.started, te.err = tn, b, time.Now(), ""
 	te.gen++
-	te.client = netif.NewHTTPClient(tn.DialContext)
+	te.client = netif.NewHTTPClient(netif.GuardedDial(tn.LookupIP, tn.DialContext))
 	te.fw = newFw(tn)
 	t.goJob(func() { t.watchUp(te, tn) })
 }

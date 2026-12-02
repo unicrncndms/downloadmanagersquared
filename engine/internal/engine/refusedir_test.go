@@ -1,8 +1,12 @@
 package engine
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -121,5 +125,38 @@ func TestABrowsersProfileFolderIsRefused(t *testing.T) {
 	}
 	if _, err := cleanDir(filepath.Join(roaming, "Mozilla", "Firefox", "Downloads")); err != nil {
 		t.Errorf("a folder beside the profiles: %v", err)
+	}
+}
+
+func TestRPCRejectsProtectedDestinationThroughJunction(t *testing.T) {
+	root := t.TempDir()
+	protected := filepath.Join(root, "Protected")
+	if err := os.Mkdir(protected, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "alias")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, protected).CombinedOutput(); err != nil {
+		t.Fatalf("make junction: %v: %s", err, out)
+	}
+	old := protectedFolders
+	protectedFolders = func() []string { return []string{protected} }
+	t.Cleanup(func() { protectedFolders = old })
+
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	dir := filepath.Join(link, "new")
+	for method, args := range map[string]string{
+		"add":         fmt.Sprintf(`{"url":"https://example.test/a.bin","dir":%q}`, dir),
+		"setSettings": fmt.Sprintf(`{"saveDir":%q}`, dir),
+	} {
+		if _, err := e.Call(nil, method, json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), "downloads cannot go") {
+			t.Errorf("%s accepted a protected destination: %v", method, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(protected, "new")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected filesystem change: %v", err)
 	}
 }

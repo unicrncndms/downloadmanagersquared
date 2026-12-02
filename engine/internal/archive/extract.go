@@ -635,9 +635,13 @@ func copyEntry(ctx context.Context, e Entry, src io.Reader, out *os.File) (bad s
 	case Deflate:
 		// A bufio of its own: a SectionReader has no ReadByte, so the decoder
 		// would read the archive 4 KiB at a time.
-		fr := flate.NewReader(bufio.NewReaderSize(src, int(min(inflateBuf, e.CompressedSize+1))))
-		defer fr.Close()
-		src = fr
+		input := bufio.NewReaderSize(src, int(min(inflateBuf, e.CompressedSize+1)))
+		fr, openErr := decoderCall(func() (io.ReadCloser, error) { return flate.NewReader(input), nil })
+		if openErr != nil {
+			return "", openErr
+		}
+		defer closeDecoder(fr.Close, &err)
+		src = decoderReader{fr}
 	case Deflate64:
 		fr := deflate64.NewReader(bufio.NewReaderSize(src, int(min(inflateBuf, e.CompressedSize+1))))
 		defer fr.Close()
@@ -652,13 +656,15 @@ func copyEntry(ctx context.Context, e Entry, src io.Reader, out *os.File) (bad s
 		}
 		// One goroutine-free decoder, and no bigger window than
 		// zstdMaxWindow: a frame can ask for gigabytes.
-		zr, err := zstd.NewReader(br, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true),
-			zstd.WithDecoderMaxWindow(zstdMaxWindow))
-		if err != nil {
-			return "", err
+		zr, openErr := decoderCall(func() (*zstd.Decoder, error) {
+			return zstd.NewReader(br, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true),
+				zstd.WithDecoderMaxWindow(zstdMaxWindow))
+		})
+		if openErr != nil {
+			return "", openErr
 		}
-		defer zr.Close()
-		src = zr
+		defer closeDecoder(func() error { zr.Close(); return nil }, &err)
+		src = decoderReader{zr}
 	}
 	if e.Size < 0 {
 		return "its size is wrong", nil // a RAR's header can say anything
@@ -687,7 +693,7 @@ func copyEntry(ctx context.Context, e Entry, src io.Reader, out *os.File) (bad s
 			break
 		}
 		if rerr != nil {
-			if fileError(rerr) {
+			if errors.Is(rerr, errDecoderPanic) || fileError(rerr) {
 				return "", rerr // reading the archive file failed, not its bytes
 			}
 			return "its data can't be decompressed", nil

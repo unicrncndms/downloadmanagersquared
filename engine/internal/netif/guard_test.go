@@ -70,3 +70,49 @@ func TestGuardRefusesWhatAServerChose(t *testing.T) {
 		t.Errorf("server-chosen loopback link: err = %v, want refused", err)
 	}
 }
+
+func TestGuardRejectsInternalLiteralBeforeBinding(t *testing.T) {
+	t.Parallel()
+	var binding Binding // no local address: reaching dialRaw would return ErrNoIPv4/6
+	ctx := WithGuard(t.Context(), true)
+	for _, addr := range []string{"127.0.0.1:80", "[fe80::1%12]:80"} {
+		if _, err := binding.DialContext(ctx, "tcp", addr); !errors.Is(err, ErrInternalTarget) {
+			t.Errorf("DialContext(%s): got %v, want ErrInternalTarget", addr, err)
+		}
+	}
+}
+
+func TestGuardedDialUsesOnlyCheckedAddresses(t *testing.T) {
+	t.Parallel()
+	replies := [][]net.IP{
+		{net.ParseIP("127.0.0.1"), net.ParseIP("93.184.216.34")},
+		{net.ParseIP("127.0.0.1")},
+	}
+	lookup := func(_ context.Context, host string) ([]net.IP, error) {
+		if host != "mirror.test" {
+			t.Fatalf("unexpected lookup of %s", host)
+		}
+		ips := replies[0]
+		replies = replies[1:]
+		return ips, nil
+	}
+	var calls []string
+	stopped := errors.New("dial stopped by test")
+	dial := GuardedDial(lookup, func(_ context.Context, _, addr string) (net.Conn, error) {
+		calls = append(calls, addr)
+		return nil, stopped
+	})
+	ctx := WithGuard(t.Context(), true)
+	if _, err := dial(ctx, "tcp", "mirror.test:80"); !errors.Is(err, stopped) {
+		t.Fatalf("public candidate: %v", err)
+	}
+	if _, err := dial(ctx, "tcp", "mirror.test:80"); !errors.Is(err, ErrInternalTarget) {
+		t.Fatalf("changed DNS answer: %v", err)
+	}
+	if _, err := dial(WithGuard(t.Context(), false), "tcp", "127.0.0.1:80"); !errors.Is(err, stopped) {
+		t.Fatalf("explicit LAN destination: %v", err)
+	}
+	if len(calls) != 2 || calls[0] != "93.184.216.34:80" || calls[1] != "127.0.0.1:80" {
+		t.Errorf("unexpected dial destinations: %v", calls)
+	}
+}

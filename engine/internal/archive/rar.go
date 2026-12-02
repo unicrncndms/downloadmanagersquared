@@ -118,14 +118,19 @@ func readRar(r io.ReaderAt, size int64, ver int, password string, set bool) (*Ar
 	case volume && !set:
 		return nil, errSplit
 	}
-	rr, err := rardecode.NewReader(bytes.NewReader(front), rarOptions(password)...)
+	rr, err := decoderCall(func() (*rardecode.Reader, error) {
+		return rardecode.NewReader(bytes.NewReader(front), rarOptions(password)...)
+	})
+	if errors.Is(err, errDecoderPanic) {
+		return nil, err
+	}
 	if errors.Is(err, rardecode.ErrBadPassword) {
 		return nil, ErrWrongPassword
 	}
 	if err != nil {
 		return nil, errNotRar
 	}
-	h, err := rr.Next()
+	h, err := decoderCall(rr.Next)
 	whole := int64(len(front)) == size
 	switch {
 	case errors.Is(err, rardecode.ErrBadPassword):
@@ -134,6 +139,8 @@ func readRar(r io.ReaderAt, size int64, ver int, password string, set bool) (*Ar
 		return nil, errPassword
 	case errors.Is(err, rardecode.ErrDictionaryTooLarge):
 		return nil, errRarDict
+	case errors.Is(err, errDecoderPanic):
+		return nil, err
 	case err != nil && whole && !errors.Is(err, io.EOF):
 		return nil, errNotRar
 	}
@@ -266,21 +273,25 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 	}
 	if p := x.a.volumes; p != nil {
 		// The name only starts the decompressor's count: volumeFS opens each part by its number.
-		rc, err := rardecode.OpenReader("v.part1.rar", append(rarOptions(x.a.password), rardecode.FileSystem(&volumeFS{p, x.z.gate}))...)
-		if err != nil {
-			return rarBad(err)
+		rc, openErr := decoderCall(func() (*rardecode.ReadCloser, error) {
+			return rardecode.OpenReader("v.part1.rar", append(rarOptions(x.a.password), rardecode.FileSystem(&volumeFS{p, x.z.gate}))...)
+		})
+		if openErr != nil {
+			return rarBad(openErr)
 		}
-		defer rc.Close()
+		defer closeDecoder(rc.Close, &err)
 		rr = rc
 	} else {
-		r, err := rardecode.NewReader(io.NewSectionReader(x.z.gate, 0, x.a.Entries[0].End), rarOptions(x.a.password)...)
+		r, err := decoderCall(func() (*rardecode.Reader, error) {
+			return rardecode.NewReader(io.NewSectionReader(x.z.gate, 0, x.a.Entries[0].End), rarOptions(x.a.password)...)
+		})
 		if err != nil {
 			return rarBad(err)
 		}
 		rr = r
 	}
 	for {
-		h, err := rr.Next()
+		h, err := decoderCall(rr.Next)
 		if errors.Is(err, io.EOF) {
 			break
 		}
@@ -323,7 +334,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 		if h.UnKnownSize {
 			e.Size = 1<<63 - 2
 		}
-		bad, err := copyEntry(ctx, e, roomReader{rr, x.dir, &written}, out)
+		bad, err := copyEntry(ctx, e, roomReader{decoderReader{rr}, x.dir, &written}, out)
 		if h.UnKnownSize && strings.HasPrefix(bad, "it came out") {
 			bad = "" // no size to check it by: the decoder's checksum did
 		}
@@ -359,7 +370,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 // file being read failing, or an archive DMS² can't extract.
 func rarBad(err error) (bad string, _ error) {
 	switch {
-	case fileError(err):
+	case errors.Is(err, errDecoderPanic), fileError(err):
 		return "", err
 	case errors.Is(err, rardecode.ErrBadPassword):
 		return "", ErrWrongPassword

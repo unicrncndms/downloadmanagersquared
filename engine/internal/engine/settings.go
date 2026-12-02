@@ -136,6 +136,7 @@ type Settings struct {
 	IPv6               bool                      `json:"ipv6"`             // Enable IPv6 (experimental); off: IPv4 only, no AAAA lookups, no IPv6 sockets
 	NeverCapture       []string                  `json:"neverCapture"`     // sites (host names) whose downloads the browser keeps; the extension checks it
 	FolderRules        []FolderRule              `json:"folderRules"`      // where downloads of an extension or a site are saved, unless added with a folder; the first rule that fits wins
+	NetworkShares      []string                  `json:"networkShares"`    // roots approved through the native picker
 	OnExists           string                    `json:"onExists"`         // a download whose file is already there: OnExistsRename (default), OnExistsOverwrite, OnExistsSkip or OnExistsAsk
 	AlwaysCapture      []string                  `json:"alwaysCapture"`    // sites (host names) whose downloads come to DMS² whatever thresholdBytes says; the extension checks it
 	Theme              string                    `json:"theme"`            // "" = follow the system, "light" or "dark"
@@ -178,6 +179,7 @@ func (s Settings) clone() Settings {
 	s.NeverCapture = slices.Clone(s.NeverCapture)
 	s.AlwaysCapture = slices.Clone(s.AlwaysCapture)
 	s.FolderRules = slices.Clone(s.FolderRules)
+	s.NetworkShares = slices.Clone(s.NetworkShares)
 	s.FoldedSections = slices.Clone(s.FoldedSections)
 	return s
 }
@@ -264,7 +266,8 @@ func (s *Settings) normalize() {
 	if s.ThresholdBytes <= 0 {
 		s.ThresholdBytes = d.ThresholdBytes
 	}
-	if s.SaveDir == "" || refuseDir(s.SaveDir) != nil { // a planted file can name a device or the Startup folder
+	s.normalizeShares()
+	if s.SaveDir == "" || s.unapprovedKnownShare(s.SaveDir) || refuseDir(s.SaveDir) != nil { // a planted file can name a device or the Startup folder
 		s.SaveDir = d.SaveDir
 	}
 	s.MaxParallel = min(max(s.MaxParallel, 1), 16)
@@ -309,7 +312,9 @@ func (s *Settings) normalize() {
 	}
 	s.NeverCapture = cleanHosts(s.NeverCapture)
 	s.AlwaysCapture = cleanHosts(s.AlwaysCapture)
+	s.FolderRules = slices.DeleteFunc(s.FolderRules, func(r FolderRule) bool { return s.unapprovedKnownShare(r.Dir) })
 	s.FolderRules = cleanFolderRules(s.FolderRules)
+	s.FolderDirs = slices.DeleteFunc(s.FolderDirs, func(path string) bool { return s.unapprovedKnownShare(path) })
 	switch s.OnExists {
 	case OnExistsOverwrite, OnExistsSkip, OnExistsAsk:
 	default:
@@ -445,5 +450,6 @@ func (s Settings) restored() Settings {
 	d.IPv6, d.TorrentPort = s.IPv6, s.TorrentPort
 	d.ThemeAccent, d.DismissedUpdate, d.SeenVersion, d.FoldedSections = s.ThemeAccent, s.DismissedUpdate, s.SeenVersion, s.FoldedSections
 	d.FolderDirs = s.FolderDirs
+	d.NetworkShares = s.NetworkShares
 	return d
 }

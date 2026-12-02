@@ -134,6 +134,10 @@
           <div class="setting wide"><label for="sDir">Download folder</label>
             <span><span class="pathrow"><input type="text" id="sDir" data-setting aria-describedby="sDirErr"><button type="button" id="sBrowse">Browse…</button></span>
             <span class="field-error" id="sDirErr" role="alert" hidden></span></span></div>
+          <div class="setting wide" id="networkShareSetting" hidden>
+            <span>Approved network shares<span class="note">Pick a folder on a share once to allow new downloads and moves there. Forgetting a share clears its saved folder and rules.</span></span>
+            <span id="networkShares"></span>
+          </div>
           <div class="setting wide"><label for="ruleMatch">Folders by file type or site
             <span class="info" tabindex="0" data-tip="The first rule that fits wins, unless a download was added with a folder of its own. A site includes its sub-domains."></span>
             <span class="note">For example .iso to D:\ISOs.</span></label>

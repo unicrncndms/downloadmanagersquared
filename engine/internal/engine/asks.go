@@ -60,6 +60,10 @@ func plainLink(r AddRequest) bool {
 // reason) when the settings say not to add it.
 func (e *Engine) addAsking(r AddRequest) (any, error) {
 	r.URL = strings.TrimSpace(r.URL)
+	var err error
+	if r.Dir, err = e.cleanDestination(r.Dir); err != nil {
+		return nil, err
+	}
 	if r.CheckDup && r.Ask && r.File == "" && r.FilePath == "" && r.Answered != "again" {
 		if id := e.findDup(r); id != "" {
 			return e.hold(r, e.dupText(id), id, []AskChoice{{"again", "Add anyway"}, {"show", "Open it"}, {"cancel", "Cancel"}}), nil
@@ -70,7 +74,11 @@ func (e *Engine) addAsking(r AddRequest) (any, error) {
 		name := nameOf(r)
 		dir := cmp.Or(r.Dir, e.settings.ruleDir(r.URL, r.PageURL, name), e.settings.SaveDir)
 		onExists := e.settings.OnExists
+		err := e.settings.allowDestination(dir)
 		e.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
 		if _, err := os.Lstat(filepath.Join(dir, name)); name != "" && err == nil {
 			here := `"` + name + `" is already in ` + dir + "."
 			switch onExists {

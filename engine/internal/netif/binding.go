@@ -150,7 +150,11 @@ func (b *Binding) dial(ctx context.Context, network, address, family string) (ne
 	if err != nil {
 		return nil, err
 	}
-	if ip := net.ParseIP(host); ip != nil {
+	literal, _, _ := strings.Cut(host, "%")
+	if ip := net.ParseIP(literal); ip != nil {
+		if activeGuard(ctx) && InternalIP(ip) {
+			return nil, ErrInternalTarget
+		}
 		c, err := b.dialRaw(ctx, network, address)
 		if err != nil {
 			return nil, err
@@ -173,7 +177,7 @@ func (b *Binding) dial(ctx context.Context, network, address, family string) (ne
 	if strings.HasPrefix(network, "tcp") && len(v4) > 0 && len(v6) > 0 {
 		c, err = b.happyEyeballs(ctx, network, v6, v4, port)
 	} else {
-		c, err = b.dialEach(ctx, network, ips, port)
+		c, err = dialEach(ctx, network, ips, port, b.dialRaw)
 	}
 	if err != nil {
 		return nil, err
@@ -182,11 +186,17 @@ func (b *Binding) dial(ctx context.Context, network, address, family string) (ne
 }
 
 // dialEach tries ips in order, the first connection made winning.
-func (b *Binding) dialEach(ctx context.Context, network string, ips []net.IP, port string) (net.Conn, error) {
+func dialEach(ctx context.Context, network string, ips []net.IP, port string, dial func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
 	err := errors.New("no address to connect to")
+	if activeGuard(ctx) {
+		err = ErrInternalTarget
+	}
 	for _, ip := range ips {
+		if activeGuard(ctx) && InternalIP(ip) {
+			continue
+		}
 		var c net.Conn
-		if c, err = b.dialRaw(ctx, network, net.JoinHostPort(ip.String(), port)); err == nil {
+		if c, err = dial(ctx, network, net.JoinHostPort(ip.String(), port)); err == nil {
 			return c, nil
 		}
 	}
@@ -205,7 +215,7 @@ func (b *Binding) happyEyeballs(ctx context.Context, network string, v6, v4 []ne
 	}
 	results := make(chan result, 2)
 	try := func(ips []net.IP) {
-		c, err := b.dialEach(ctx, network, ips, port)
+		c, err := dialEach(ctx, network, ips, port, b.dialRaw)
 		results <- result{c, err}
 	}
 	go try(v6)
