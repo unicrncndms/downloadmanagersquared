@@ -52,14 +52,41 @@ type guard struct {
 // start when serverChosen (a mirror), else after the request has reached a
 // public host. A link the user gave may point at a LAN host, and a LAN host
 // may redirect within the LAN. Needs a client from NewHTTPClient. The address
-// checked is the one connected, after DNS, so rebinding can't get around it,
-// and it covers a pooled connection too. shortcut: the connect itself happens
-// (nothing is sent); resolve first if that ever matters.
+// checked before connecting by Binding and GuardedDial, and again after
+// connecting to cover pooled connections.
 func WithGuard(ctx context.Context, serverChosen bool) context.Context {
 	g := &guard{}
 	g.on.Store(serverChosen)
 	ctx, g.cancel = context.WithCancel(ctx) // ends with the caller's ctx; cancelled early only to refuse
 	return context.WithValue(ctx, guardKey{}, g)
+}
+
+// activeGuard reports whether ctx belongs to a server-chosen HTTP request.
+func activeGuard(ctx context.Context) bool {
+	g, _ := ctx.Value(guardKey{}).(*guard)
+	return g != nil && g.on.Load()
+}
+
+// GuardedDial adapts a dialer that resolves names internally. Resolve guarded
+// requests through the same path and dial only the checked numeric address.
+func GuardedDial(
+	lookup func(context.Context, string) ([]net.IP, error),
+	dial func(context.Context, string, string) (net.Conn, error),
+) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if !activeGuard(ctx) {
+			return dial(ctx, network, addr)
+		}
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		ips, err := lookup(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		return dialEach(ctx, network, ips, port, dial)
+	}
 }
 
 // guardTransport enforces WithGuard on each connection a request gets.
