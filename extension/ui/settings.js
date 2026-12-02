@@ -191,7 +191,7 @@ function ifaceRow(i, tun, settings) {
   use.setAttribute("role", "switch");
   return el("div", { class: "conn-row" + (i.present ? "" : " absent") }, tile,
     el("div", { class: "who" },
-      el("b", {}, i.name, tun ? badge("VPN", TUNNEL_CLASS[tun.tunnelState]) : null),
+      el("b", {}, i.name, tun ? badge("VPN tunnel", TUNNEL_CLASS[tun.tunnelState], "A VPN tunnel runs over this connection") : null),
       el("div", { class: "sub" }, i.present ? el("span", { class: "mono" }, i.ip) : "not connected", " · ", i.windowsName && i.windowsName !== i.name ? i.windowsName + " · " : "", i.description,
         i.avgSpeed ? el("span", { title: "Averaged over the time it fetched a download alone and nothing held it back" }, " · usually ", fmtSpeed(i.avgSpeed)) : null),
       badges.length ? el("div", { class: "badges" }, badges) : null,
