@@ -103,7 +103,7 @@ function accessHint(access, downloads, notice) {
   }
   const stopped = (d) => d.status === "failed" || (d.status === "paused" && !!d.error);
   if (has("logins") && !on("logins") && (downloads || []).some((d) => stopped(d) && d.needsLogin)) {
-    return "A download failed in a way that looks like a site that needs your login. Turn on \"Sites you're logged in to\" in Settings, under Sites and logins.";
+    return "A download failed as if its site needs your login. Turn on \"Sites you're logged in to\" in Settings, under Sites and logins.";
   }
   return "";
 }

@@ -614,9 +614,9 @@ function welcome(state, threshold) {
     el("div", { class: "go" }, el("button", { class: "primary", onclick: () => openAdd(true) }, "+ Add a link"),
       el("span", { class: "muted" }, "or ", el("kbd", {}, "Ctrl"), "+", el("kbd", {}, "V"), " anywhere here")),
     el("div", { class: "feats" },
-      feat("down", `Your browser's downloads over ${fmtBytes(threshold || 100e6)} come here by themselves`),
-      feat("link", "Magnet links, .torrent and Metalink work too"),
-      feat("box", ".zip, .7z and .rar can be extracted while they download")));
+      feat("down", `Browser downloads over ${fmtBytes(threshold || 100e6)} come here`),
+      feat("link", ".torrent and Metalink files too"),
+      feat("box", ".zip, .7z and .rar unpack while they download")));
   return welcomeNode;
 }
 
@@ -749,7 +749,7 @@ function render(m) {
         el("div", { class: "actions" }, el("button", { class: "primary", onclick: () => Host.startEngine() }, "Start DMS²")))
       : el("div", { class: "offline", role: "alert" }, field(true),
         el("div", { class: "big" }, "The download engine isn't reachable."),
-        el("div", {}, "Make sure DMS² is running in the tray. If it isn't, start it from the Start menu, or download it again from the ", link(RELEASES_URL, "release page"), "."),
+        el("div", {}, "Start DMS² from the Start menu, or get it again from the ", link(RELEASES_URL, "release page"), "."),
         el("div", { class: "actions" },
           Host.startEngine ? el("button", { class: "primary", onclick: () => Host.startEngine() }, "Start DMS²") : null,
           el("button", { onclick: () => location.reload() }, "Check again")),
