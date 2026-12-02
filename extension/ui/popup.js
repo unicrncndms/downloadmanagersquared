@@ -247,7 +247,8 @@ function renderStrip(s) {
 function fitStrip() {
   const strip = $("strip");
   // The chips reach 4px past the strip by design (their hover box); that is not running out of room.
-  const over = () => strip.scrollWidth > strip.clientWidth + 5;
+  // In the popup it may take two lines (its max-height), not a third.
+  const over = () => strip.scrollWidth > strip.clientWidth + 5 || strip.scrollHeight > strip.clientHeight + 1;
   strip.classList.remove("tight", "tighter");
   if (over()) strip.classList.add("tight");
   if (over()) strip.classList.add("tighter");
