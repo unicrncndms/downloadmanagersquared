@@ -253,7 +253,7 @@ func (d *Download) folderOnLocked() bool { return d.st.Folder != nil && d.st.Fol
 
 const (
 	lockedNote   = "Some files are already extracted and their space freed, so this can't change any more"
-	notZipNote   = "Only a .zip, .7z or .rar can be downloaded as a folder"
+	notZipNote   = "Only a .zip, .7z or .rar can be downloaded as a folder" // the extension's card.js hides the row on its start, "Only a ."
 	checksumNote = "A checksum is entered, and only a whole file can be checked against it: clear it first"
 	noRangesNote = "The server doesn't allow split downloading, so it can't be extracted as it downloads"
 	hashNote     = "Downloaded as a file: a checksum was entered, and only a whole file can be checked against it"
