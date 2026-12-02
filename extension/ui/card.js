@@ -49,7 +49,7 @@ function makeLine(id) {
   }
   const root = el("div", { class: "card line one", tabindex: "-1", "data-id": id },
     el("span", { class: "n st-tile done", role: "img", "aria-label": "Finished", title: "Finished" }, icon("check")), name,
-    el("div", { class: "nums" }, size), el("span", { class: "end" }, more, show, drop, host));
+    el("div", { class: "nums" }, size), el("span", { class: "end" }, show, drop, more, host));
   root.buildMenu = buildMenu; // a right-click builds it too (menu.js)
   let sig = "";
   function update(d) {
@@ -336,7 +336,8 @@ function makeCard(id) {
   const menu = el("div", { class: "menu", role: "menu", hidden: true }, menuNow, menuNext, menuLast, fin.open, menuFolder, menuCopy, fin.again, menuRecord, menuAsFile, menuRemove, fin.del);
   const more = menuButton(() => menu);
   const openDetails = iconButton("details", "Details", () => (detail.id === id ? closeDetail() : showDetail(id)));
-  const tools = el("span", { class: "end" }, openDetails, moveUp, moveDown, pause, resume, showDone, dropDone, el("span", { class: "more" }, more, menu));
+  // Details and More end the row, so they stay put while the buttons before them change (Pause for Resume, the arrows).
+  const tools = el("span", { class: "end" }, moveUp, moveDown, pause, resume, showDone, dropDone, openDetails, el("span", { class: "more" }, more, menu));
   const sub = el("span", { class: "muted num" });
   const via = el("span", { class: "via muted num" }); // which interfaces, how many connections each
   const mini = el("span", { class: "mini num" }); // the same in a narrow list: colours and counts by the name
@@ -846,12 +847,12 @@ function makeGroupCard(gid) {
 let lightEnd = null;
 function makeLight(id, promote) {
   if (!lightEnd) {
-    lightEnd = el("span", { class: "end" }, ...["details:Details", "up:Move up", "down:Move down", "pause:Pause", "play:Resume", "more:More"]
+    lightEnd = el("span", { class: "end" }, ...["up:Move up", "down:Move down", "pause:Pause", "play:Resume", "details:Details", "more:More"]
       .map((s) => iconButton(...s.split(":"))));
     for (const b of lightEnd.children) b.tabIndex = -1;
   }
   const end = lightEnd.cloneNode(true);
-  const [, up, down, pause, resume] = end.children;
+  const [up, down, pause, resume] = end.children;
   const num = el("span", { class: "n st-tile", role: "img" });
   const name = el("span", { class: "name", title: "" });
   const size = el("b", { class: "num" });
