@@ -108,6 +108,7 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
   transition: background var(--t) var(--ease), border-color var(--t) var(--ease); animation: rise var(--t) var(--ease); }
 /* What opens under a row comes in after it. */
 .card > .extract, .card > .pick, .card > .ask, .card > .conns, .group-files, .sec { animation: rise var(--t) var(--ease); }
+#list > [data-shown] { animation: none; }
 .card + .card { box-shadow: 0 -1px 0 var(--line); }
 /* A long queue: rows out of view skip layout and paint until scrolled to. Not
    a row with its menu open or the focus: containment would trap the fixed

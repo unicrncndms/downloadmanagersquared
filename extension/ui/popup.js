@@ -486,6 +486,9 @@ function arrange(list, want) {
   if (want.length === arranged.length && want.every((n, i) => n === arranged[i] && n.parentNode === list)) return;
   const was = new Map();
   if (!calm.matches && arranged.length && want.length < 400) for (const n of list.children) was.set(n, n.offsetTop);
+  // A row or heading comes up into place once, when it first shows. Moved later (paused, resumed, into another
+  // section), it is put back in the list, which would play that again: one that was shown only slides.
+  for (const n of arranged) n.dataset.shown = "";
   let at = list.firstElementChild;
   for (const node of want) {
     if (at === node) at = at.nextElementSibling;
