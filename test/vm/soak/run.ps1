@@ -14,7 +14,11 @@ param(
     [string]$Tunnel, [string]$TunnelConf, # restarted every hour: removed and imported again
     [int]$IntervalSec = 60,
     [string]$OutDir = $PSScriptRoot,
-    [string]$SummarizeOnly
+    [string]$SummarizeOnly,
+    [ValidateRange(1, 2000)][int]$BatchCount = 1,
+    [ValidateRange(1, 100)][int]$BatchParallel = 4,
+    [string]$BatchSha256,
+    [long]$BatchBytes
 )
 $ErrorActionPreference = 'Stop'
 $cols = 'minutes', 'workingSetMB', 'privateMB', 'cpuPct', 'handles', 'threads', 'goroutines', 'firefoxMB'
@@ -39,8 +43,75 @@ Assert-Adapters @($Adapter)
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $csv = Join-Path $OutDir "soak-$stamp.csv"; $sum = Join-Path $OutDir "soak-$stamp.summary.txt"
-($cols -join ',') | Set-Content $csv
 $start = Get-Date; $end = $start.AddHours($Hours)
+
+# A finite, checksum-verified batch from one VM-local fixture. Keep ownership
+# by ID so an unrelated job with the same name is never removed.
+if ($BatchSha256 -or $PSBoundParameters.ContainsKey('BatchCount')) {
+    $addresses = @(Get-NetIPAddress -AddressFamily IPv4 | Select-Object -ExpandProperty IPAddress)
+    if ($Url.Count -ne 1 -or ([uri]$Url[0]).Host -notin $addresses) { throw 'Batch requires one URL on a VM-local IPv4 address' }
+    if ($BatchSha256 -notmatch '^[a-fA-F0-9]{64}$' -or $BatchBytes -le 0) { throw 'Supply the fixture SHA-256 and length' }
+    $required = $BatchCount * $BatchBytes + 1GB
+    $previous = Call getSettings @{}
+    $folder = Join-Path $env:TEMP "dms-soak-$([guid]::NewGuid().ToString('N'))"
+    $drive = Get-PSDrive ([IO.Path]::GetPathRoot($folder).Substring(0, 1))
+    if ($drive.Free -lt $required) { throw "Batch requires $required bytes free" }
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    $ids = @{}
+    $batchCsv = Join-Path $OutDir "batch-$stamp.csv"
+    $peakActive = 0
+    $peakQueued = 0
+    try {
+        Call setSettings @{ maxParallel = $BatchParallel; downloadLimit = $Limit } | Out-Null
+        for ($i = 1; $i -le $BatchCount; $i++) {
+            $name = "batch-$i.bin"
+            $id = (Call add @{ url = "$($Url[0])?batch=$i"; filename = $name; dir = $folder; vpn = 'off'; checksum = $BatchSha256 }).id
+            if (-not $id) { throw "add did not return an ID for $name" }
+            $ids[$id] = $name
+        }
+        $cpu = $null
+        $prevAt = Get-Date
+        do {
+            $p = Get-Process dms-engine
+            $now = Get-Date
+            $state = @((Call getState @{}).downloads | Where-Object { $ids.ContainsKey($_.id) })
+            $complete = @($state | Where-Object status -eq 'completed').Count
+            $active = @($state | Where-Object status -eq 'running').Count
+            $queued = @($state | Where-Object status -eq 'queued').Count
+            $peakActive = [Math]::Max($peakActive, $active)
+            $peakQueued = [Math]::Max($peakQueued, $queued)
+            $sample = [pscustomobject]@{
+                seconds = [math]::Round(($now - $start).TotalSeconds, 1)
+                completed = $complete; queued = $queued; active = $active
+                workingSetMB = [math]::Round($p.WorkingSet64 / 1MB, 1)
+                privateMB = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
+                handles = $p.HandleCount
+                cpuPct = if ($null -ne $cpu) { [math]::Round(($p.TotalProcessorTime.TotalSeconds - $cpu) / ($now - $prevAt).TotalSeconds / [Environment]::ProcessorCount * 100, 1) }
+            }
+            $sample | Export-Csv $batchCsv -Append -NoTypeInformation
+            $cpu = $p.TotalProcessorTime.TotalSeconds
+            $prevAt = $now
+            $failed = $state | Where-Object status -eq 'failed' | Select-Object -First 1
+            if ($failed) { throw "Batch job failed: $($failed.label) $($failed.error)" }
+            if ($complete -lt $BatchCount -and $now -ge $end) { throw "Batch timed out with $complete of $BatchCount complete ($($state.Count) visible)" }
+            if ($complete -lt $BatchCount) { Start-Sleep $IntervalSec }
+        } while ($complete -lt $BatchCount)
+        foreach ($name in $ids.Values) {
+            if ((Get-Sha256 (Join-Path $folder $name)) -ne $BatchSha256.ToLowerInvariant()) { throw "Checksum mismatch: $name" }
+        }
+        "Verified $complete files, peak active $peakActive, peak queued $peakQueued. Samples: $batchCsv"
+    } finally {
+        try {
+            if ($ids.Count) { Call removeMany @{ ids = @($ids.Keys); deleteFile = $true } | Out-Null }
+        } finally {
+            Call setSettings @{ maxParallel = $previous.maxParallel; downloadLimit = $previous.downloadLimit } | Out-Null
+            Remove-Item -LiteralPath $folder -ErrorAction SilentlyContinue
+        }
+    }
+    return
+}
+
+($cols -join ',') | Set-Content $csv
 
 function Get-Goroutines {
     $j = @((Call getState @{}).downloads) | Select-Object -First 1

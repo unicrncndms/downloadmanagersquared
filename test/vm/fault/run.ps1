@@ -6,7 +6,7 @@
 param(
     [Parameter(Mandatory)][string]$Url,
     [Parameter(Mandatory)][string]$Sha256,
-    [Parameter(Mandatory)][string]$Adapter,       # the one line that may be dropped
+    [string]$Adapter,       # the one line that may be dropped
     [string[]]$AllAdapters,                       # every line DMS² uses that may be dropped together (case 2)
     [string]$ZipUrl, [string]$ZipManifest,        # case 4: a ZIP and {"relative\path":"sha256",...} of what it holds
     [string]$RarUrl, [string]$RarManifest,
@@ -14,7 +14,9 @@ param(
     [string]$Cases = '1,2,3,4,5,6,7',
     [string]$EnginePath = "$env:ProgramFiles\downloadmanagersquared\dms-engine.exe",
     [string]$Results,
-    [int]$TimeoutMin = 40
+    [int]$TimeoutMin = 40,
+    [string]$DataDir,
+    [long]$ArchiveLimit = 0
 )
 # In a script with [Parameter()], PowerShell 5.1 binds defaults before $PSScriptRoot is set: the defaults that use it are filled here.
 if (-not $Results) { $Results = Join-Path $PSScriptRoot 'results.csv' }
@@ -22,6 +24,11 @@ if (-not $Results) { $Results = Join-Path $PSScriptRoot 'results.csv' }
 . Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 Assert-Adapters (@($Adapter) + @($AllAdapters))
 $want = $Cases -split ',' | ForEach-Object { [int]$_ }
+if ((1 -in $want -or (2 -in $want -and -not $AllAdapters)) -and -not $Adapter) { throw 'Case 1 or 2 requires a test adapter' }
+if (8 -in $want -and (-not $DataDir -or -not (Test-Path -LiteralPath (Join-Path $DataDir 'downloads') -PathType Container))) {
+    throw 'Case 8 requires the test engine data directory'
+}
+
 
 function Get-Job1([string]$Id) { @((Call getState @{}).downloads) | Where-Object { $_.id -eq $Id } }
 function Get-Frac([string]$Id) { $j = Get-Job1 $Id; if ($j.size -gt 0) { $j.done / $j.size } else { 0 } }
@@ -82,15 +89,30 @@ if (4 -in $want) {
     foreach ($k in @(@('ZIP', $ZipUrl, $ZipManifest), @('RAR', $RarUrl, $RarManifest))) {
         if (-not $k[1]) { Write-Host "skip 4 $($k[0]): no URL"; continue }
         Check "4 $($k[0]) engine killed mid-extraction" {
-            $id = (Call add @{ url = $k[1]; folder = $true }).id
-            Call setFolder @{ id = $id; keep = 'untilExtracted' } | Out-Null # ADR 0007: Keep until extracted, so a restart downloads nothing again
-            $end = (Get-Date).AddMinutes($TimeoutMin)
-            while (-not ((Get-Job1 $id).folder.files -gt 0)) { if ((Get-Date) -gt $end) { throw 'extraction never started' }; Start-Sleep 1 }
-            Get-Process dms-engine | Stop-Process -Force
-            Start-Sleep 3; Start-Engine
-            if ($k[2]) { Get-FolderCheck $id $k[2] } else { $null = Wait-Done $id }
-            $j = Get-Job1 $id
-            if ($j.folder.keeping -eq 'archive' -or (Test-Path (Join-Path (Split-Path (Get-Path1 $j)) ([IO.Path]::GetFileName(([uri]$k[1]).LocalPath))))) { throw 'the archive is still there after extraction (ADR 0007: Keep until extracted deletes it)' }
+            $id = $null
+            $dest = Join-Path $env:TEMP "dms-fault-$([guid]::NewGuid().ToString('N'))"
+            New-Item -ItemType Directory -Path $dest | Out-Null
+            try {
+                $id = (Call add @{ url = $k[1]; folder = $true; dir = $dest; vpn = 'off' }).id
+                Call setFolder @{ id = $id; into = $dest; keep = 'untilExtracted' } | Out-Null
+                if ($ArchiveLimit -gt 0) { Call setLimit @{ id = $id; limit = $ArchiveLimit } | Out-Null }
+                $end = (Get-Date).AddMinutes($TimeoutMin)
+                do {
+                    $job = Get-Job1 $id
+                    if ($job.status -in 'completed', 'failed' -or (Get-Date) -gt $end) { throw 'Did not observe an extraction in progress' }
+                    if ($job.folder.files -gt 0) { break }
+                    Start-Sleep -Milliseconds 100
+                } while ($true)
+                Get-Process dms-engine | Stop-Process -Force
+                Start-Engine
+                if ($k[2]) { Get-FolderCheck $id $k[2] } else { $null = Wait-Done $id }
+                $j = Get-Job1 $id
+                if ($j.folder.keeping -eq 'archive' -or (Test-Path (Join-Path $dest ([IO.Path]::GetFileName(([uri]$k[1]).LocalPath))))) { throw 'the archive is still there after extraction' }
+            } finally {
+                Start-Engine
+                if ($id) { Call remove @{ id = $id; deleteFile = $true } | Out-Null }
+                Remove-Item -LiteralPath $dest -ErrorAction SilentlyContinue
+            }
         }
     }
 }
@@ -148,6 +170,37 @@ if (7 -in $want) {
             if ($j.status -eq 'completed') { throw 'finished although its tunnel died: it used a bare line' }
             # bytes still arriving over the bare line show as progress beyond a small in-flight margin
             if (($j.done - $before) -gt 64MB) { throw "grew by $(($j.done - $before) / 1MB) MB after the tunnel died" }
+        }
+    }
+}
+
+if (8 -in $want) {
+    Check '8 one damaged state is set aside and an unaffected download resumes' {
+        $id = $null
+        $badId = [guid]::NewGuid().ToString('N').Substring(0, 16)
+        $badState = Join-Path (Join-Path $DataDir 'downloads') "$badId.json"
+        try {
+            $id = (Call add @{ url = $Url; filename = "$badId.bin"; checksum = $Sha256; vpn = 'off' }).id
+            if (-not $id) { throw 'add did not return an ID' }
+            Call pause @{ id = $id } | Out-Null
+            $statePath = Join-Path (Join-Path $DataDir 'downloads') "$id.json"
+            $deadline = (Get-Date).AddSeconds(15)
+            while (-not (Test-Path -LiteralPath $statePath)) {
+                if ((Get-Date) -ge $deadline) { throw 'The test download was not persisted under DataDir' }
+                Start-Sleep -Milliseconds 250
+            }
+            $p = Get-Process dms-engine
+            Call quit @{} | Out-Null
+            if (-not $p.WaitForExit(30000)) { throw 'Engine did not exit' }
+            Set-Content -LiteralPath $badState -Value '{"truncated":' -Encoding ASCII
+            Start-Engine
+            if (-not (Test-Path -LiteralPath "$badState.broken")) { throw 'Damaged state was not set aside' }
+            if (-not (Get-Job1 $id)) { throw 'Unaffected state disappeared' }
+            if ((Get-Job1 $id).status -ne 'completed') { Call resume @{ id = $id } | Out-Null }
+            Test-Sha $id
+        } finally {
+            Start-Engine
+            if ($id) { Call remove @{ id = $id; deleteFile = $true } | Out-Null }
         }
     }
 }
