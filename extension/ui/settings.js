@@ -195,7 +195,7 @@ function ifaceRow(i, tun, settings) {
       el("div", { class: "sub" }, i.present ? el("span", { class: "mono" }, i.ip) : "not connected", " · ", i.windowsName && i.windowsName !== i.name ? i.windowsName + " · " : "", i.description,
         i.avgSpeed ? el("span", { title: "Averaged over the time it fetched a download alone and nothing held it back" }, " · usually ", fmtSpeed(i.avgSpeed)) : null),
       badges.length ? el("div", { class: "badges" }, badges) : null,
-      i.vpn && !i.enabled && i.present ? el("div", { class: "sub" }, "A VPN running in Windows. Turn on Use to add it as a connection.") : null,
+      i.vpn && !i.enabled && i.present ? el("div", { class: "sub" }, "A VPN running in Windows. Switch it on to use it as a connection.") : null,
       colours),
     el("span", { class: "badge st " + tone, "data-state": i.id }, word),
     el("label", { class: "use" }, el("span", { class: "state", "data-on": "Used", "data-off": "Not used", "aria-hidden": "true" }), use),
