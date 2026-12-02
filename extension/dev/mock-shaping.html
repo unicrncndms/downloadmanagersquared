@@ -1,0 +1,381 @@
+<!doctype html>
+<!-- Mock of the 2026-12 shaping round: stacked rows, flat list, calm ink, Works now / Needs your OK.
+     ?view=popup|window|welcome|settings  &theme=light|dark. Static: nothing here is wired. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMS² mock: shaping</title>
+<link rel="stylesheet" href="../ui/ui.css">
+<style>
+/* Calm ink: cooler, quieter neutrals; one more step between page and panel. */
+:root {
+  --bg0: #f3f4f6; --panel0: #ffffff; --text: #15171b; --muted: #5d6471; --line0: #e4e7ec; --sunk: #eceef2;
+}
+:root[data-theme="dark"] {
+  --bg0: #111317; --panel0: #171a1f; --text: #e6e8ec; --muted: #969dab; --line0: #262a31; --sunk: #1d2026;
+}
+body { min-height: 100vh; }
+.view { display: none; } body[data-view=popup] #popup, body[data-view=window] #popup, body[data-view=welcome] #welcome, body[data-view=settings] #settings { display: block; }
+
+/* ---------- Downloads (popup and window: one markup) ---------- */
+.dl { --gap: 2px; --sq: min(14px, round(down, (100vw - 32px - 62px) / 32, 1px)); background: var(--panel); min-height: 100vh; }
+body[data-view=window] .dl { --sq: 14px; --gap: 3px; }
+.hd { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); }
+.hd .lines { display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: 12px; color: var(--muted); }
+.hd .lines span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.hd .lines i { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.hd .lines b { color: var(--text); font-weight: 500; }
+.total { text-align: right; line-height: 1.2; }
+.total b { display: block; font-size: 18px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.total span { font-size: 12px; color: var(--muted); }
+button.icon { width: var(--tile); height: var(--tile); padding: 0; display: inline-grid; place-items: center; border-color: transparent; background: transparent; color: var(--muted); }
+button.icon:hover { color: var(--text); }
+button.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tb { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s2); padding: 0 var(--s4) var(--s3); border-bottom: 1px solid var(--line); }
+.tb > * { height: var(--tile); }
+.tb input { width: 100%; }
+.grp { display: flex; align-items: baseline; gap: var(--s2); padding: var(--s3) var(--s4) var(--s1); font-size: 12px; font-weight: 600; color: var(--muted); }
+.grp .mk { display: inline-flex; align-items: baseline; color: var(--text); }
+.grp .end { margin-left: auto; font-weight: 400; }
+.row { display: grid; grid-template-columns: var(--tile-sm) 1fr auto; column-gap: var(--s3); row-gap: 6px; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+.row .speed { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; align-self: center; }
+.row .st-tile { align-self: center; }
+.row > .full { grid-column: 2 / -1; }
+/* The grid runs edge to edge, the same padding left and right; whole-pixel squares, the leftover pixels spread over the gaps. */
+.row > .gridcell { grid-column: 1 / -1; }
+.dl:not(.wide) .grid { justify-content: space-between; }
+.grid { display: grid; grid-template-columns: repeat(32, var(--sq)); grid-auto-rows: var(--sq); gap: var(--gap); }
+.grid i { border-radius: 2px; background: var(--bar); }
+.meta { display: flex; align-items: center; gap: var(--s3); min-height: var(--tile); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta .stat { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta .stat b { color: var(--text); font-weight: 500; }
+.meta .cts { display: inline-flex; gap: 4px; }
+.meta .acts { display: inline-flex; margin-right: -6px; }
+.note { font-size: 12.5px; color: var(--warn); display: flex; gap: 6px; align-items: baseline; }
+.note::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: currentColor; flex: none; transform: translateY(-1px); }
+.row.one { grid-template-columns: var(--tile-sm) 1fr auto auto; align-items: center; }
+.row.one .size { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.access { display: flex; gap: var(--s3); align-items: center; margin: var(--s3) var(--s4) 0; padding: var(--s2) var(--s3); background: var(--accent-soft); border-radius: var(--r); font-size: 12.5px; }
+.access span { flex: 1; }
+/* Wide: the numbers sit right beside the grid, read left to right. */
+body[data-view=window] .row:not(.one) { grid-template-columns: var(--tile-sm) auto minmax(240px, 1fr); column-gap: var(--s4); }
+body[data-view=window] .row .gridcell { grid-column: 1 / 3; }
+body[data-view=window] .grid { justify-content: start; }
+body[data-view=window] .row .meta { grid-column: 3; grid-row: 2; flex-wrap: wrap; align-content: space-between; }
+body[data-view=window] .row .meta .stat { flex: 1 1 100%; }
+body[data-view=window] .row .speed { grid-column: 3; text-align: left; }
+body[data-view=window] .row .note { grid-column: 2 / -1; }
+body[data-view=window] .dl { max-width: none; }
+
+/* ---------- Welcome ---------- */
+.page { max-width: 600px; margin: 0 auto; padding: 32px var(--s4) 48px; }
+.page h1 { font-size: 24px; margin: 0 0 var(--s1); }
+.page h2 { display: flex; align-items: baseline; font-size: 15px; margin: 28px 0 var(--s2); }
+.page > p { margin: 0; color: var(--muted); }
+.ready { display: flex; gap: var(--s3); align-items: center; margin-top: var(--s4); padding: var(--s3) var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.ready > span:not(.st-tile) { flex: 1; }
+.list { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.item { display: grid; grid-template-columns: var(--tile-sm) 1fr auto; gap: 2px var(--s3); align-items: center; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item .t { font-weight: 500; }
+.item .d { grid-column: 2 / 3; font-size: 13px; color: var(--muted); }
+.item .st-tile.ok2 { background: color-mix(in srgb, var(--ok) 18%, var(--panel)); color: var(--ok); box-shadow: none; }
+.item .st-tile.off { color: var(--muted); }
+.state { font-size: 12px; font-weight: 600; color: var(--muted); }
+.state.on { color: var(--ok); }
+/* A switch: on/off is its position and the word beside it, not its colour alone. */
+input.sw { position: relative; width: 40px; height: 22px; flex: none; appearance: none; margin: 0; border-radius: 11px; background: var(--bar); border: 1px solid var(--field); cursor: pointer; transition: background var(--t) var(--ease); }
+input.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 1px var(--field); transition: translate var(--t) var(--ease); }
+input.sw:checked { background: var(--accent); border-color: var(--accent); }
+input.sw:checked::after { translate: 18px 0; box-shadow: none; }
+.ctl { display: flex; align-items: center; gap: var(--s2); grid-row: 1 / 3; grid-column: 3; }
+.page .small { font-size: 12.5px; color: var(--muted); margin: var(--s2) 0 0; }
+
+/* ---------- Settings excerpt ---------- */
+.sbar { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; padding: var(--s3) var(--s4); background: var(--panel); border-bottom: 1px solid var(--line); }
+.sbar input { flex: 1 1 180px; height: var(--tile); }
+.sbar nav { display: flex; gap: var(--s4); overflow-x: auto; flex: 1 1 100%; scrollbar-width: none; }
+.sbar nav a { color: var(--muted); text-decoration: none; padding: 4px 1px; white-space: nowrap; font-weight: 500; }
+.sbar nav a[aria-current] { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.conn { display: grid; grid-template-columns: 48px 1fr auto; gap: var(--s1) var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); align-items: center; }
+.conn:last-child { border-bottom: 0; }
+.conn .tile { grid-row: 1 / 3; width: 48px; height: 48px; border-radius: var(--r); background: currentColor; display: grid; place-items: center; text-align: center; line-height: 1.1; }
+.conn .tile b { color: var(--on-c); font-size: 15px; } .conn .tile small { display: block; color: var(--on-c); font-size: 10px; }
+.conn .tile.hollow { background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
+.conn .tile.hollow b { color: var(--muted); }
+.conn .n { font-weight: 600; display: flex; gap: var(--s2); align-items: center; }
+.conn .m { font-size: 12.5px; color: var(--muted); }
+.conn .c { grid-row: 1 / 3; grid-column: 3; display: flex; gap: var(--s3); align-items: center; }
+.conn .c button { color: var(--text); }
+.conn .c label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+
+/* Settings: a side bar on a wide window, a row of page names on a narrow one. */
+.sh { display: grid; grid-template-columns: 200px minmax(0, 640px); gap: 0 32px; justify-content: center; padding: 0 var(--s4) 48px; }
+.sh .side { position: sticky; top: 0; align-self: start; padding: var(--s4) 0; display: grid; gap: 2px; }
+.sh .side nav { display: grid; gap: 2px; }
+.sh .side input { height: var(--tile); margin-bottom: var(--s2); }
+.sh .side h2.nh { margin: var(--s3) 0 var(--s1); padding: 0 10px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.sh .side a { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--r); color: var(--text); text-decoration: none; font-size: 13.5px; }
+.sh .side a svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sh .side a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.sh .side a[aria-current] svg { stroke: currentColor; }
+.sh .side .dot { margin-left: auto; width: 7px; height: 7px; border-radius: 2px; background: var(--warn); }
+.sh main { padding-top: var(--s4); }
+.sh main h2 { font-size: 20px; margin: 44px 0 2px; display: flex; align-items: baseline; }
+.sh main p.lead { margin: 0 0 var(--s4); color: var(--muted); }
+.sh h3 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: var(--s4) 0 var(--s2); display: flex; gap: var(--s2); align-items: center; }
+.sh h3 .n { font-weight: 400; }
+/* One setting: what it is (and a one-line note) on the left; its control on the right, every control ending at one edge. */
+.set { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--s4); align-items: center; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); min-height: 56px; }
+.set:last-child { border-bottom: 0; }
+.set .t { font-weight: 500; }
+.set .d { grid-column: 1; font-size: 12.5px; color: var(--muted); }
+.set .ctl { grid-row: 1 / 4; grid-column: 2; justify-self: end; display: flex; gap: var(--s2); align-items: center; }
+.set .ctl input[type=text], .set .ctl select { width: 220px; height: var(--tile); }
+.set .ctl input.numx { width: 90px; text-align: right; }
+.set .ctl .unit { color: var(--muted); font-size: 12.5px; width: 34px; }
+/* A setting that only counts when the one above is on: indented, joined by a line. */
+.set.sub { padding-left: 40px; position: relative; }
+.set.sub::before { content: ""; position: absolute; left: 22px; top: 0; height: 50%; width: 10px; border-left: 2px solid var(--line); border-bottom: 2px solid var(--line); border-bottom-left-radius: 3px; }
+/* Needs your OK: what it asks the browser for, under what it gives. */
+.set .asks { grid-column: 1; font-size: 12px; color: var(--muted); }
+.chips { flex-wrap: wrap; justify-content: flex-end; }
+.chip { display: inline-flex; gap: 4px; align-items: center; padding: 0 2px 0 8px; height: 24px; border: 1px solid var(--line); border-radius: var(--r); font-size: 12.5px; }
+.chip button { border: 0; padding: 0 6px; background: transparent; color: var(--muted); }
+.days { display: flex; gap: 3px; }
+.days span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r); font-size: 11.5px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.days span.on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.hint { font-size: 12.5px; color: var(--muted); margin: var(--s2) 0 0; }
+@media (max-width: 760px) {
+  .sh { display: block; padding: 0 0 48px; }
+  .sh .side { z-index: 2; display: block; padding: var(--s3) var(--s4) 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .sh .side .logo { display: none; }
+  .sh .side input { width: 100%; }
+  .sh .side h2.nh, .sh .side a svg, .sh .side .dot { display: none; }
+  .sh .side nav { display: flex; gap: var(--s4); overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .sh .side a { padding: 6px 1px 8px; border-radius: 0; background: none !important; white-space: nowrap; color: var(--muted); font-weight: 500; }
+  .sh .side a[aria-current] { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+  .sh main { padding: 0 var(--s4); }
+  .sh main h2 { margin-top: var(--s4); }
+  .set .ctl input[type=text], .set .ctl select { width: 150px; }
+}
+</style>
+</head>
+<body>
+<!-- ================= Downloads ================= -->
+<section class="view dl" id="popup">
+  <header class="hd">
+    <h1 class="logo"><img src="../icons/icon.svg" alt="">DMS²</h1>
+    <div class="lines" aria-label="Connections">
+      <span style="color:var(--c0)"><i></i><b>Ethernet</b> 7.1</span>
+      <span style="color:var(--c1)"><i></i><b>Wi-Fi</b> 4.4</span>
+      <span style="color:var(--c3)"><i></i><b>VPN</b> 2.1</span>
+    </div>
+    <div class="total"><b>11.5 MB/s</b><span>5m 22s left</span></div>
+    <button class="icon" title="Connections & settings" data-i="gear"></button>
+  </header>
+  <div class="tb">
+    <button class="primary">+ Add</button>
+    <input type="text" placeholder="Search, or is:failed, is:paused…">
+    <button>Pause all</button>
+  </div>
+  <div class="access"><span>A download needs your login on its site. Turn on “Sites you're logged in to”.</span><button class="small">Turn on</button></div>
+
+  <div class="grp"><span class="mk">Downloading</span> 2</div>
+  <div class="row" data-grid="12,0,0">
+    <span class="st-tile run" data-i="down"></span>
+    <span class="name">dataset-2026.tar</span>
+    <span class="speed">5.3 MB/s</span>
+    <div class="full gridcell"><div class="grid"></div></div>
+    <div class="full meta"><span class="stat"><b>12%</b> · 2.1 / 18.0 GB · 50m left</span>
+      <span class="cts"><span class="ctile" style="color:var(--c0)" title="Ethernet: 4 connections"><span>4</span></span></span>
+      <span class="acts"><button class="icon" title="Details" data-i="details"></button><button class="icon" title="Pause" data-i="pause"></button><button class="icon" title="More" data-i="more"></button></span></div>
+    <div class="full note">Slower than usual: the server or this connection is slow</div>
+  </div>
+  <div class="row" data-grid="39,1,0">
+    <span class="st-tile run" data-i="down"></span>
+    <span class="name">ubuntu-24.04.iso</span>
+    <span class="speed">11.5 MB/s</span>
+    <div class="full gridcell"><div class="grid"></div></div>
+    <div class="full meta"><span class="stat"><b>39%</b> · 2.4 / 6.1 GB · 5m 22s left</span>
+      <span class="cts"><span class="ctile" style="color:var(--c0)" title="Ethernet: 4 connections"><span>4</span></span><span class="ctile" style="color:var(--c1)" title="Wi-Fi: 2 connections"><span>2</span></span></span>
+      <span class="acts"><button class="icon" title="Details" data-i="details"></button><button class="icon" title="Pause" data-i="pause"></button><button class="icon" title="More" data-i="more"></button></span></div>
+  </div>
+
+  <div class="grp"><span class="mk">Seeding</span> 1</div>
+  <div class="row" data-grid="100,2,1">
+    <span class="st-tile seed" data-i="up"></span>
+    <span class="name">debian-13.iso</span>
+    <span class="speed">↑ 300 KB/s</span>
+    <div class="full gridcell"><div class="grid"></div></div>
+    <div class="full meta"><span class="stat">Ratio <b>0.15</b> of 1.00</span>
+      <span class="cts"><span class="ctile" style="color:var(--c0)"><span>3</span></span><span class="ctile" style="color:var(--c1)"><span>2</span></span></span>
+      <span class="acts"><button class="icon" title="Details" data-i="details"></button><button class="icon" title="Pause" data-i="pause"></button><button class="icon" title="More" data-i="more"></button></span></div>
+  </div>
+
+  <div class="grp"><span class="mk ok">Finished</span> 2 <a class="end" href="#">Clear finished</a></div>
+  <div class="row one"><span class="st-tile done" data-i="check"></span><span class="name">notes.pdf</span><span class="size">42.0 MB</span>
+    <span class="acts"><button class="icon" title="Show in folder" data-i="folder"></button><button class="icon" title="More" data-i="more"></button></span></div>
+  <div class="row one"><span class="st-tile done" data-i="check"></span><span class="name">big.zip</span><span class="size">3.0 GB</span>
+    <span class="acts"><button class="icon" title="Show in folder" data-i="folder"></button><button class="icon" title="More" data-i="more"></button></span></div>
+</section>
+
+<!-- ================= Welcome ================= -->
+<section class="view" id="welcome"><div class="page">
+  <h1>Welcome to DMS²</h1>
+  <p>One file over all your connections at once.</p>
+  <div class="ready"><span class="st-tile done" data-i="check"></span><span><b>Engine connected.</b> You're set.</span><button>Check connections</button></div>
+
+  <h2 class="mk ok">Works now</h2>
+  <div class="list">
+    <div class="item"><span class="st-tile ok2" data-i="check"></span><span class="t">Big downloads go to DMS²</span><span class="d">Over 100 MB, .torrent and .meta4. Change the size in Settings.</span></div>
+    <div class="item"><span class="st-tile ok2" data-i="check"></span><span class="t">Download with DMS²</span><span class="d">On any link's right-click menu.</span></div>
+    <div class="item"><span class="st-tile ok2" data-i="check"></span><span class="t">Your downloads</span><span class="d">The DMS² toolbar button. Its gear opens Settings.</span></div>
+  </div>
+
+  <h2 class="mk">Needs your OK</h2>
+  <div class="list">
+    <div class="item"><span class="st-tile off" data-i="link"></span><span class="t">Sites you're logged in to</span>
+      <span class="ctl"><span class="state">Off</span><input type="checkbox" class="sw" aria-label="Sites you're logged in to"></span>
+      <span class="d">Downloads behind a sign-in work. Asks for: all websites, cookies.</span></div>
+    <div class="item"><span class="st-tile off" data-i="link"></span><span class="t">One link per connection</span>
+      <span class="ctl"><span class="state">Off</span><input type="checkbox" class="sw" aria-label="One link per connection"></span>
+      <span class="d">For sites that give each address its own link. Asks for: all websites, tabs, proxy.</span></div>
+    <div class="item"><span class="st-tile ok2" data-i="check"></span><span class="t">Magnet and ftp links in pages</span>
+      <span class="ctl"><span class="state on">On</span><input type="checkbox" class="sw" checked aria-label="Magnet and ftp links in pages"></span>
+      <span class="d">A click on one goes to DMS². Asks for: all websites.</span></div>
+  </div>
+  <p class="small">Your browser asks you to confirm each one. Off gives the access back. Same switches in Settings.</p>
+</div></section>
+
+<!-- ================= Settings ================= -->
+<section class="view" id="settings"><div class="sh">
+  <aside class="side">
+    <h1 class="logo" style="padding:0 10px var(--s3)"><img src="../icons/icon.svg" alt="">DMS²</h1>
+    <input type="text" placeholder="Find a setting">
+    <nav>
+    <h2 class="nh">Network</h2>
+    <a href="?view=settings&page=connections" data-p="connections"><svg viewBox="0 0 16 16"><path d="M2 8h12M8 2v12"/></svg>Connections</a>
+    <a href="#"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2.5 5-5 6-2.5-1-5-3-5-6V4z"/></svg>VPN</a>
+    <h2 class="nh">Downloading</h2>
+    <a href="?view=settings&page=downloads" data-p="downloads"><svg viewBox="0 0 16 16"><path d="M8 3v8M4 7l4 4 4-4M3 13h10"/></svg>Downloads</a>
+    <a href="?view=settings&page=archives" data-p="archives"><svg viewBox="0 0 16 16"><path d="M2.5 5L8 2.5 13.5 5v6L8 13.5 2.5 11zM2.5 5L8 7.5 13.5 5M8 7.5v6"/></svg>Archives</a>
+    <a href="?view=settings&page=browser" data-p="browser"><svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11zM2.5 6h11"/></svg>Browser<span class="dot" title="2 features are off"></span></a>
+    <a href="?view=settings&page=queue" data-p="queue"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6"/></svg>Queue and speed</a>
+    <a href="#"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg>Torrents</a>
+    <a href="#"><svg viewBox="0 0 16 16"><path d="M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM2.5 8h11"/></svg>Sites and logins</a>
+    <h2 class="nh">DMS²</h2>
+    <a href="#"><svg viewBox="0 0 16 16"><path d="M3 5h10M3 11h10M6 3v4M10 9v4"/></svg>General</a>
+    <a href="#"><svg viewBox="0 0 16 16"><path d="M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM8 7v4M8 5h.01"/></svg>About</a>
+    </nav>
+  </aside>
+  <main>
+    <div data-page="connections">
+      <h2 class="mk">Connections</h2><p class="lead">Each one adds its speed. Ethernet and Wi-Fi to one router share one line.</p>
+      <div class="list"><div class="set"><span class="t">Main connection</span><span class="d">For everything that isn't split.</span><span class="ctl"><select><option>Automatic (Ethernet)</option></select></span></div></div>
+      <h3>Your connections <span class="n">3</span><span style="margin-left:auto;display:flex;gap:8px"><button class="small">Refresh</button><button class="small">Test for separate lines</button></span></h3>
+      <div class="list">
+        <div class="conn" style="color:var(--c0)"><span class="tile"><span><b>9.2</b><small>MB/s</small></span></span>
+          <span class="n" style="color:var(--text)">Ethernet <span class="badge dim">Main</span></span>
+          <span class="c"><span class="state on">Used</span><input type="checkbox" class="sw" checked aria-label="Use this connection"><button>Options</button></span>
+          <span class="m">192.168.1.20 · Torrents reachable</span></div>
+        <div class="conn" style="color:var(--c1)"><span class="tile"><span><b>4.4</b><small>MB/s</small></span></span>
+          <span class="n" style="color:var(--text)">Wi-Fi</span>
+          <span class="c"><span class="state on">Used</span><input type="checkbox" class="sw" checked aria-label="Use this connection"><button>Options</button></span>
+          <span class="m">192.168.2.33 · Torrents outgoing only</span></div>
+        <div class="conn" style="color:var(--c2)"><span class="tile hollow"><span><b>–</b></span></span>
+          <span class="n" style="color:var(--text)">Corporate VPN <span class="badge warn">System VPN</span></span>
+          <span class="c"><span class="state">Not used</span><input type="checkbox" class="sw" aria-label="Use this connection"><button>Options</button></span>
+          <span class="m">10.8.0.2 · Not in use</span></div>
+      </div>
+      <h3>Every connection</h3>
+      <div class="list">
+        <div class="set"><span class="t">Requests per connection</span><span class="d">More can help a slow server, up to its limit.</span><span class="ctl"><input class="numx" type="text" value="4"></span></div>
+        <div class="set"><span class="t">Use IPv6</span><span class="d">Experimental.</span><span class="ctl"><span class="state">Off</span><input type="checkbox" class="sw" aria-label="Use IPv6"></span></div>
+      </div>
+    </div>
+
+    <div data-page="browser">
+      <h2 class="mk">Browser downloads</h2><p class="lead">What DMS² takes from your browser.</p>
+      <h3>Needs your OK <span class="n">· 1 of 3 on</span></h3>
+      <div class="list">
+        <div class="set"><span class="t">Sites you're logged in to</span><span class="d">Downloads behind a sign-in work.</span><span class="asks">Asks for: all websites, cookies</span><span class="ctl"><span class="state">Off</span><input type="checkbox" class="sw" aria-label="Sites you're logged in to"></span></div>
+        <div class="set"><span class="t">One link per connection</span><span class="d">For sites that give each address its own link.</span><span class="asks">Asks for: all websites, tabs, proxy</span><span class="ctl"><span class="state">Off</span><input type="checkbox" class="sw" aria-label="One link per connection"></span></div>
+        <div class="set"><span class="t">Magnet and ftp links in pages</span><span class="d">A click on one goes to DMS².</span><span class="asks">Asks for: all websites</span><span class="ctl"><span class="state on">On</span><input type="checkbox" class="sw" checked aria-label="Magnet and ftp links"></span></div>
+      </div>
+      <p class="hint">Your browser asks you to confirm. Off gives the access back.</p>
+      <h3>What DMS² takes over</h3>
+      <div class="list">
+        <div class="set"><span class="t">Downloads bigger than</span><span class="d">Smaller ones stay with the browser. Torrents always come.</span><span class="ctl"><input class="numx" type="text" value="100"><span class="unit">MB</span></span></div>
+        <div class="set"><span class="t">Never from</span><span class="d">Sites, separated by commas.</span><span class="ctl"><input type="text" placeholder="bank.example"></span></div>
+        <div class="set"><span class="t">Always from</span><span class="d">Whatever the size.</span><span class="ctl"><input type="text" value="files.example"></span></div>
+      </div>
+    </div>
+
+    <div data-page="archives">
+      <h2 class="mk">Archives</h2><p class="lead">For downloads added from now on.</p>
+      <div class="list">
+        <div class="set"><span class="t">Download archives as folders</span><span class="d">A .zip, .7z or .rar is extracted while it downloads. <a href="#">More</a></span><span class="ctl"><span class="state on">On</span><input type="checkbox" class="sw" checked aria-label="Archives as folders"></span></div>
+        <div class="set sub"><span class="t">Keep the archive</span><span class="d">Automatic keeps it while the drive has room.</span><span class="ctl"><select style="width:150px"><option>Automatic</option></select></span></div>
+        <div class="set"><span class="t">Split archives: all parts at once</span><span class="d">Faster, but uses disk space until extracted.</span><span class="ctl"><span class="state">Off</span><input type="checkbox" class="sw" aria-label="All parts at once"></span></div>
+      </div>
+    </div>
+
+    <div data-page="downloads">
+      <h2 class="mk">Downloads</h2><p class="lead">Where files go.</p>
+      <div class="list">
+        <div class="set"><span class="t">Download folder</span><span class="ctl"><input type="text" value="C:\Users\you\Downloads"><button>Browse…</button></span></div>
+        <div class="set"><span class="t">Folders by file type or site</span><span class="d">The first that fits wins.</span><span class="ctl chips"><span class="chip">.iso → D:\ISOs<button aria-label="Remove">×</button></span><button class="small">+ Add rule</button></span></div>
+        <div class="set"><span class="t">If the file already exists</span><span class="ctl"><select style="width:150px"><option>Ask</option></select></span></div>
+      </div>
+    </div>
+
+    <div data-page="queue">
+      <h2 class="mk">Queue and speed</h2><p class="lead">How much runs, and when.</p>
+      <h3>Queue</h3>
+      <div class="list">
+        <div class="set"><span class="t">Downloads at once</span><span class="ctl"><input class="numx" type="text" value="3"></span></div>
+        <div class="set"><span class="t">Only run on a schedule</span><span class="d">Outside it, downloads pause.</span><span class="ctl"><span class="state on">On</span><input type="checkbox" class="sw" checked aria-label="Schedule"></span></div>
+        <div class="set sub"><span class="t">Days and hours</span><span class="ctl"><span class="days"><span class="on">M</span><span class="on">T</span><span class="on">W</span><span class="on">T</span><span class="on">F</span><span>S</span><span>S</span></span><span class="num">01:00–07:00</span></span></div>
+      </div>
+      <h3>Speed limits</h3>
+      <div class="list">
+        <div class="set"><span class="t">Download</span><span class="d">All connections together. Empty: no limit.</span><span class="ctl"><input class="numx" type="text" placeholder="none"><span class="unit">MB/s</span></span></div>
+        <div class="set"><span class="t">Upload</span><span class="d">Torrents.</span><span class="ctl"><input class="numx" type="text" value="2"><span class="unit">MB/s</span></span></div>
+      </div>
+    </div>
+  </main>
+</div></section>
+
+<script>
+const q = new URLSearchParams(location.search);
+document.body.dataset.view = q.get("view") || "popup";
+document.documentElement.dataset.theme = q.get("theme") || "dark";
+const pg = q.get("page") || "connections";
+for (const d of document.querySelectorAll("[data-page]")) d.hidden = d.dataset.page !== pg;
+for (const a of document.querySelectorAll("[data-p]")) { if (a.dataset.p === pg) a.setAttribute("aria-current", "page"); a.href += "&theme=" + document.documentElement.dataset.theme; }
+const P = { gear: "M8 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM8 6.9a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 1 0 0-2.2zM8 1.7V4M8 12v2.3M1.7 8H4M12 8h2.3M3.5 3.5l1.7 1.7M10.8 10.8l1.7 1.7M3.5 12.5l1.7-1.7M10.8 5.2l1.7-1.7",
+  down: "M8 3v10M4 9l4 4 4-4", up: "M8 13V3M4 7l4-4 4 4", pause: "M5 3v10M11 3v10", more: "M3 8h.01M8 8h.01M13 8h.01",
+  details: "M2.5 3.5h11v9h-11zM5 6.5h6M5 9.5h4", check: "M3.5 8.5l3 3 6-7", folder: "M2 4.5h4l1.5 1.5H14v6.5H2z",
+  link: "M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-.5.5M9 7a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l.5-.5" };
+for (const n of document.querySelectorAll("[data-i]")) {
+  n.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${P[n.dataset.i]}"/></svg>`;
+  if (n.title) n.setAttribute("aria-label", n.title);
+}
+// A row's 96 squares: pct done, split between connections by a fixed pattern (mock only).
+for (const r of document.querySelectorAll("[data-grid]")) {
+  const [pct, mix, seed] = r.dataset.grid.split(",").map(Number);
+  const g = r.querySelector(".grid");
+  for (let i = 0; i < 96; i++) {
+    const col = i % 32, done = col < Math.round(32 * pct / 100) || (mix && (col * 7 + (i >> 5) * 3) % 11 < 3 && col < 30);
+    const s = document.createElement("i");
+    if (done) s.style.background = mix && (col % 5 === 2 || col % 7 === 4) ? "var(--c1)" : "var(--c0)";
+    g.append(s);
+  }
+}
+</script>
+</body>
+</html>

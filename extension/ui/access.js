@@ -57,14 +57,16 @@ function initWelcomeAccess(box) {
 function initAccess() {
   for (const [name, id] of Object.entries(ACCESS_SWITCHES)) document.querySelector(`label[for=${id}]`).replaceChildren(...accessLabel(name));
   const access = Host.pageAccess;
-  $("accessWindow").hidden = !!access;
-  $("accessSwitches").hidden = !access;
+  for (const n of document.querySelectorAll(".access-window")) n.hidden = !!access;
+  for (const n of document.querySelectorAll(".access-switches, .access-note")) n.hidden = !access;
   if (!access) return;
   const draw = (s) => {
     for (const [name, id] of Object.entries(ACCESS_SWITCHES)) {
       $(id).closest(".setting").hidden = !s.names.includes(name);
       $(id).checked = s.on.includes(name);
     }
+    // A group with nothing to offer in this browser goes.
+    for (const g of document.querySelectorAll(".access-group")) g.hidden = !g.querySelector(".access-switches .setting:not([hidden])") && !!access;
   };
   const refresh = () => access.state().then(draw, () => {});
   refresh();
@@ -90,6 +92,6 @@ function renderAccess(m) {
   note.hidden = !text;
   if (!text || note.dataset.text === text) return;
   note.dataset.text = text;
-  note.replaceChildren(el("span", {}, text + " "), el("button", { class: "small", onclick: () => Host.openSettings("#browser") }, "Open Settings"),
+  note.replaceChildren(el("span", {}, text + " "), el("button", { class: "small", onclick: () => Host.openSettings(accessState.on.includes("logins") ? "#browser" : "#sites") }, "Open Settings"),
     accessNotice === "lost" ? iconButton("close", "Dismiss this note", () => { accessNotice = "done"; Host.pageAccess.dismissNotice(); note.hidden = true; }) : null);
 }

@@ -90,7 +90,7 @@ test("the hint: lost grants once, per-IP links that wait, a failure that looks l
   assert.equal(accessHint(off, other, ""), "", "only the engine's needsLogin, not words in the text");
   assert.equal(accessHint(off, pausedByUser, ""), "", "a pause the user made is not a failure");
   assert.equal(accessHint(null, failed, "lost"), "", "the Downloads window has no switches to point at");
-  assert.equal(accessHint({ names: ["logins", "perip"], on: ["logins"] }, waiting, ""), "Some links give each connection its own address. Turn on \"One link per connection\" in Settings to open them in this browser.");
+  assert.equal(accessHint({ names: ["logins", "perip"], on: ["logins"] }, waiting, ""), "Some links give each connection its own address. Turn on \"One link per connection\" in Settings, under Sites and logins, to open them in this browser.");
 });
 
 // The shipped manifests against the table.

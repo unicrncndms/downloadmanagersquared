@@ -636,7 +636,8 @@ addEventListener("scroll", () => { if (!placeFrame) placeFrame = requestAnimatio
 function showPage() {
   const q = $("find").value.trim().toLowerCase();
   let at = location.hash.slice(1);
-  if (at === "pia") at = "vpn"; // the VPN's sign-in, from a torrent's card
+  // Old names, from links kept elsewhere: the VPN's sign-in from a torrent's card, and the pages merged since.
+  at = { pia: "vpn", downloads: "files", archives: "files", general: "app", keyboard: "app", about: "app" }[at] || at;
   if (!sections.some((s) => s.id === at)) at = "connections";
   if (!q) pageAt = at;
   let shown = 0;
@@ -718,7 +719,6 @@ if (Host.updateExtension) {
     } catch (e) { say(e.message); }
   };
 }
-if (Host.openDownloads) $("sThresholdText").textContent = "Take over downloads above (MB)";
 
 // The SFTP logins kept on this PC, per host and user: listed without their secret, removable.
 function sftpTable(box, list, none, cells, forget) {
