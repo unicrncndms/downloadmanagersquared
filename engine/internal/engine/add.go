@@ -303,11 +303,16 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		return "", err
 	}
 	e.mu.Lock()
+	dir := cmp.Or(r.Dir, e.settings.ruleDir(r.URL, r.PageURL, nameOf(r)), e.settings.SaveDir)
+	if err := e.settings.allowDestination(dir); err != nil {
+		e.mu.Unlock()
+		return "", err
+	}
 	st := download.State{
 		VPN: paths.ParseMode(r.VPN, e.settings.VPNHTTP),
 		ID:  newID(), URL: r.URL, PageURL: strings.TrimSpace(r.PageURL),
 		Cookie: download.Secret(r.Cookie), Login: login, Referer: r.Referer, UserAgent: r.UserAgent, Browser: r.Browser,
-		CookieStore: r.CookieStore, Private: r.Private, Dir: cmp.Or(r.Dir, e.settings.ruleDir(r.URL, r.PageURL, nameOf(r)), e.settings.SaveDir), Filename: download.SanitizeFilename(r.Filename),
+		CookieStore: r.CookieStore, Private: r.Private, Dir: dir, Filename: download.SanitizeFilename(r.Filename),
 		Size: -1, Status: download.StatusQueued, Added: time.Now(), SHA256: sha, MD5: md,
 	}
 	if name := nameOf(r); r.Answered == "replace" && name != "" && plainLink(r) {
@@ -533,12 +538,17 @@ func (e *Engine) addMetalink(b []byte, r AddRequest, m paths.Mode) (string, erro
 		name = strings.TrimSuffix(cmp.Or(name, "Metalink"), ".meta4")
 	}
 	e.mu.Lock()
+	dir := cmp.Or(r.Dir, e.settings.SaveDir)
+	if err := e.settings.allowDestination(dir); err != nil {
+		e.mu.Unlock()
+		return "", err
+	}
 	var ids []string
 	var ds []*download.Download
 	for _, f := range files {
 		st := download.State{
 			VPN: m, ID: newID(), URL: f.URLs[0], UserAgent: r.UserAgent, Browser: r.Browser,
-			Dir: cmp.Or(r.Dir, e.settings.SaveDir), Filename: download.SanitizeFilename(path.Base(f.Name)),
+			Dir: dir, Filename: download.SanitizeFilename(path.Base(f.Name)),
 			Size: -1, MetaSize: f.Size, SHA256: f.SHA256, MD5: f.MD5,
 			Status: download.StatusQueued, Added: time.Now(), Group: group, GroupName: name, Private: r.Private,
 		}
@@ -567,6 +577,10 @@ func (e *Engine) addMetalink(b []byte, r AddRequest, m paths.Mode) (string, erro
 func (e *Engine) addTorrent(st torrent.State, vpn string) (string, error) {
 	e.mu.Lock()
 	st.Dir = cmp.Or(st.Dir, e.settings.SaveDir)
+	if err := e.settings.allowDestination(st.Dir); err != nil {
+		e.mu.Unlock()
+		return "", err
+	}
 	st.VPN = paths.ParseMode(vpn, e.settings.VPNTorrent)
 	// About to join the swarm on the bare connection, unasked: suggest a VPN first.
 	st.AskVPN = vpn == "" && st.VPN == paths.Off

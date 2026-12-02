@@ -45,6 +45,12 @@ func (s Settings) allowDestination(dir string) error {
 	return nil
 }
 
+// Keep unresolved mappings in settings. Check approval when using them.
+func (s Settings) unapprovedKnownShare(dir string) bool {
+	root, remote := destinationShare(dir)
+	return remote && root != "" && !slices.Contains(s.NetworkShares, root)
+}
+
 func (e *Engine) allowDestination(dir string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -99,7 +105,7 @@ func (e *Engine) approvePickedDestination(dir string) (string, error) {
 	}
 	if root, remote := destinationShare(dir); remote {
 		if root == "" {
-			return "", errUnapprovedShare
+			return "", errors.New("choose the network path directly because Windows could not identify the mapped share")
 		}
 		e.applySettings(func(s *Settings) { s.rememberShare(root) })
 	}

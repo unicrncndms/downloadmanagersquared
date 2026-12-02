@@ -267,7 +267,7 @@ func (s *Settings) normalize() {
 		s.ThresholdBytes = d.ThresholdBytes
 	}
 	s.normalizeShares()
-	if s.SaveDir == "" || s.allowDestination(s.SaveDir) != nil || refuseDir(s.SaveDir) != nil { // a planted file can name a device or the Startup folder
+	if s.SaveDir == "" || s.unapprovedKnownShare(s.SaveDir) || refuseDir(s.SaveDir) != nil { // a planted file can name a device or the Startup folder
 		s.SaveDir = d.SaveDir
 	}
 	s.MaxParallel = min(max(s.MaxParallel, 1), 16)
@@ -312,9 +312,9 @@ func (s *Settings) normalize() {
 	}
 	s.NeverCapture = cleanHosts(s.NeverCapture)
 	s.AlwaysCapture = cleanHosts(s.AlwaysCapture)
-	s.FolderRules = slices.DeleteFunc(s.FolderRules, func(r FolderRule) bool { return s.allowDestination(r.Dir) != nil })
+	s.FolderRules = slices.DeleteFunc(s.FolderRules, func(r FolderRule) bool { return s.unapprovedKnownShare(r.Dir) })
 	s.FolderRules = cleanFolderRules(s.FolderRules)
-	s.FolderDirs = slices.DeleteFunc(s.FolderDirs, func(path string) bool { return s.allowDestination(path) != nil })
+	s.FolderDirs = slices.DeleteFunc(s.FolderDirs, func(path string) bool { return s.unapprovedKnownShare(path) })
 	switch s.OnExists {
 	case OnExistsOverwrite, OnExistsSkip, OnExistsAsk:
 	default:

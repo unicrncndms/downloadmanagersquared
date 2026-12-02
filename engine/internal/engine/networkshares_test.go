@@ -104,3 +104,44 @@ func TestOldDestinationSettingsMigrateNetworkShares(t *testing.T) {
 		t.Fatal("approval followed the drive letter to another share")
 	}
 }
+
+func TestUnresolvedMappedDestinationsSurviveSettingsSave(t *testing.T) {
+	oldRemote, oldMapped := isRemoteDrive, mappedShare
+	isRemoteDrive = func(p string) bool { return filepath.VolumeName(p) == "Z:" }
+	root := ""
+	mappedShare = func(string) string { return root }
+	t.Cleanup(func() { isRemoteDrive, mappedShare = oldRemote, oldMapped })
+
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	dir := `Z:\downloads`
+	rule := FolderRule{Match: ".zip", Dir: `Z:\archives`}
+	e.applySettings(func(s *Settings) {
+		s.SaveDir, s.FolderRules, s.FolderDirs = dir, []FolderRule{rule}, []string{rule.Dir}
+		s.NetworkShares = []string{`\\files.invalid\lab`}
+	})
+	s, broken := loadSettings(filepath.Join(e.dir, "settings.json"))
+	if broken || s.SaveDir != dir || len(s.FolderRules) != 1 || s.FolderRules[0] != rule ||
+		len(s.FolderDirs) != 1 || s.FolderDirs[0] != rule.Dir {
+		t.Fatal("an unresolved mapping erased stored destinations")
+	}
+	for _, request := range []AddRequest{
+		{URL: "https://example.test/a.bin"},
+		{URL: "https://example.test/a.zip"},
+		{URL: testMagnet, VPN: "off"},
+	} {
+		if _, err := e.Add(request); !errors.Is(err, errUnapprovedShare) {
+			t.Errorf("add %q with unresolved mapping: %v", request.URL, err)
+		}
+	}
+	if _, err := e.addAsking(AddRequest{URL: "https://example.test/a.zip"}); !errors.Is(err, errUnapprovedShare) {
+		t.Errorf("add preflight with unresolved rule: %v", err)
+	}
+	root = `\\files.invalid\lab`
+	if err := s.allowDestination(dir); err != nil {
+		t.Fatalf("the approved mapping could not be reused after recovery: %v", err)
+	}
+}

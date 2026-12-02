@@ -74,7 +74,11 @@ func (e *Engine) addAsking(r AddRequest) (any, error) {
 		name := nameOf(r)
 		dir := cmp.Or(r.Dir, e.settings.ruleDir(r.URL, r.PageURL, name), e.settings.SaveDir)
 		onExists := e.settings.OnExists
+		err := e.settings.allowDestination(dir)
 		e.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
 		if _, err := os.Lstat(filepath.Join(dir, name)); name != "" && err == nil {
 			here := `"` + name + `" is already in ` + dir + "."
 			switch onExists {
