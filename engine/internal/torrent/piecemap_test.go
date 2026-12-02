@@ -45,6 +45,26 @@ func TestPieceMapSquaresHoldSeveralPieces(t *testing.T) {
 	}
 }
 
+// A torrent of 128 pieces has 32 squares of two pieces: with exactly those in, it is
+// half done, so half the squares fill, not the 32 that hold the pieces.
+func TestPieceMapUnevenSquaresFillTheirShare(t *testing.T) {
+	t.Parallel()
+	n := 128
+	complete, partial, want, first := make([]bool, n), make([]bool, n), make([]bool, n), make([]string, n)
+	for i := range n {
+		want[i] = true
+	}
+	for k := range mapCells {
+		if lo, hi := k*n/mapCells, (k+1)*n/mapCells; hi-lo == 2 {
+			complete[lo], complete[lo+1] = true, true
+		}
+	}
+	cells, _, _ := pieceMap(complete, partial, want, first)
+	if filled := strings.Count(cells, "#"); filled != mapCells/2 {
+		t.Fatalf("%d of %d squares filled for 50%%: %q", filled, len(cells), cells)
+	}
+}
+
 // A big torrent 8% in, its pieces in all over it as rarest-first leaves them, fills
 // about 8% of the squares, and only a few say a piece is arriving.
 func TestPieceMapOfABigTorrentShowsItsShare(t *testing.T) {

@@ -85,6 +85,8 @@ func pieceMap(complete, partial, want []bool, first []string) (cells string, by 
 		sq[k] = s
 	}
 	// The squares to fill: the share of pieces in, rounded, fullest first (left first on a tie).
+	// Squares hold one or two pieces each, so the pieces in may sit in fewer squares than their
+	// share: the rest of the share is filled with the next squares even with none of theirs in.
 	fill := make([]bool, n)
 	order := make([]int, n)
 	for k := range order {
@@ -93,9 +95,7 @@ func pieceMap(complete, partial, want []bool, first []string) (cells string, by 
 	slices.SortStableFunc(order, func(a, b int) int { return sq[b].done*sq[a].size - sq[a].done*sq[b].size })
 	budget := (total*n + len(w)/2) / len(w)
 	for _, k := range order[:budget] {
-		if sq[k].done > 0 {
-			fill[k] = true
-		}
+		fill[k] = true
 	}
 	c := make([]byte, n)
 	p := make([]byte, 0, 2*n)
