@@ -655,6 +655,9 @@ function showPage() {
     if (!q && a.hash === "#" + at) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
+  // Narrow, where the strip scrolls sideways: bring the current tab into view (inline only, the page stays put).
+  const cur = sideBar.querySelector("a[aria-current]");
+  if (cur && sideBar.scrollWidth > sideBar.clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
   $("notFound").hidden = shown > 0;
   $("notFound").textContent = `No setting matches “${$("find").value.trim()}”.`;
   scrollTo(0, 0);
