@@ -96,6 +96,6 @@ function renderAccess(m) {
   note.hidden = !text;
   if (!text || note.dataset.text === text) return;
   note.dataset.text = text;
-  note.replaceChildren(el("span", {}, text + " "), el("button", { class: "small", onclick: () => Host.openSettings(accessState.on.includes("logins") ? "#browser" : "#sites") }, "Open Settings"),
+  note.replaceChildren(el("span", {}, text + " "), el("button", { class: "small", onclick: () => Host.openSettings("#sites") }, "Open Settings"),
     accessNotice === "lost" ? iconButton("close", "Dismiss this note", () => { accessNotice = "done"; Host.pageAccess.dismissNotice(); note.hidden = true; }) : null);
 }
