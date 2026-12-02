@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,10 @@ import (
 // from them.
 func (e *Engine) setSettings(p settingsPatch) Settings {
 	s := e.applySettings(func(s *Settings) {
+		if p.ForgetNetworkShare != "" {
+			root := shareRoot(p.ForgetNetworkShare)
+			s.NetworkShares = slices.DeleteFunc(s.NetworkShares, func(share string) bool { return share == root })
+		}
 		if p.MainInterface != nil {
 			s.MainInterface = *p.MainInterface
 		}
@@ -223,6 +228,7 @@ type settingsPatch struct {
 	NeverCapture       *[]string     `json:"neverCapture"`
 	OnExists           *string       `json:"onExists"`
 	FolderRules        *[]FolderRule `json:"folderRules"`
+	ForgetNetworkShare string        `json:"forgetNetworkShare"`
 	AlwaysCapture      *[]string     `json:"alwaysCapture"`
 	Theme              *string       `json:"theme"`
 	QueueWindow        *queue.Week   `json:"queueWindow"`

@@ -60,6 +60,10 @@ func plainLink(r AddRequest) bool {
 // reason) when the settings say not to add it.
 func (e *Engine) addAsking(r AddRequest) (any, error) {
 	r.URL = strings.TrimSpace(r.URL)
+	var err error
+	if r.Dir, err = e.cleanDestination(r.Dir); err != nil {
+		return nil, err
+	}
 	if r.CheckDup && r.Ask && r.File == "" && r.FilePath == "" && r.Answered != "again" {
 		if id := e.findDup(r); id != "" {
 			return e.hold(r, e.dupText(id), id, []AskChoice{{"again", "Add anyway"}, {"show", "Open it"}, {"cancel", "Cancel"}}), nil

@@ -219,12 +219,15 @@ func under(d string, roots []string) bool {
 func (e *Engine) Add(r AddRequest) (string, error) {
 	r.URL = strings.TrimSpace(r.URL)
 	var err error
-	if r.Dir, err = cleanDir(r.Dir); err != nil {
+	if r.Dir, err = e.cleanDestination(r.Dir); err != nil {
 		return "", err
 	}
 	if r.FilePath != "" {
 		// A browser-saved file is on a drive: a share or device path (\\.\pipe\x) would be opened at once.
-		if fi, err := os.Stat(r.FilePath); !isDrivePath(r.FilePath) || err != nil || !fi.Mode().IsRegular() {
+		if !isDrivePath(r.FilePath) {
+			return "", errors.New("that file could not be read")
+		}
+		if fi, err := os.Stat(r.FilePath); err != nil || !fi.Mode().IsRegular() {
 			return "", errors.New("that file could not be read")
 		}
 		f, err := os.Open(r.FilePath)

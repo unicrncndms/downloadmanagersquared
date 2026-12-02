@@ -327,14 +327,14 @@ var methods = map[string]handler{
 		if err != nil {
 			return err
 		}
+		dir, err := e.cleanDestination(p.Dir)
+		if err != nil {
+			return err
+		}
 		if p.VPN != nil && t.State().AskVPN {
 			if t, err = e.chooseTorrentVPN(p.ID, *p.VPN); err != nil {
 				return err
 			}
-		}
-		dir, err := cleanDir(p.Dir)
-		if err != nil {
-			return err
 		}
 		return t.Choose(p.Files, dir)
 	}),
@@ -411,11 +411,18 @@ var methods = map[string]handler{
 	}) error {
 		return e.RenameFile(p.ID, p.Name)
 	}),
-	"setDir":       ack(func(e *Engine, p dirParams) error { return e.SetDir(p.ID, p.Dir) }),
-	"pickDir":      ack(func(e *Engine, p idParams) error { return e.PickDir(p.ID) }),
-	"addFromFiles": ack(func(e *Engine, p addFilesParams) error { e.AddFromFiles(p.VPN, p.Dir); return nil }),
+	"setDir":  ack(func(e *Engine, p dirParams) error { return e.SetDir(p.ID, p.Dir) }),
+	"pickDir": ack(func(e *Engine, p idParams) error { return e.PickDir(p.ID) }),
+	"addFromFiles": ack(func(e *Engine, p addFilesParams) error {
+		if err := e.allowDestination(p.Dir); err != nil {
+			return err
+		}
+		e.AddFromFiles(p.VPN, p.Dir)
+		return nil
+	}),
 	"browseFolder": with(func(e *Engine, p startParams) (any, error) {
-		return map[string]string{"dir": e.BrowseFolder(p.Start)}, nil
+		dir, err := e.BrowseFolder(p.Start)
+		return map[string]string{"dir": dir}, err
 	}),
 	"setPageUrl": ack(func(e *Engine, p pageParams) error {
 		d, err := e.get(p.ID)
@@ -463,8 +470,18 @@ var methods = map[string]handler{
 	}),
 	"setSettings": with(func(e *Engine, p settingsPatch) (any, error) {
 		if p.SaveDir != nil {
+			if err := e.allowDestination(*p.SaveDir); err != nil {
+				return nil, err
+			}
 			if err := checkSaveDir(*p.SaveDir); err != nil {
 				return nil, err
+			}
+		}
+		if p.FolderRules != nil {
+			for _, rule := range *p.FolderRules {
+				if err := e.allowDestination(rule.Dir); err != nil {
+					return nil, err
+				}
 			}
 		}
 		return e.setSettings(p), nil
