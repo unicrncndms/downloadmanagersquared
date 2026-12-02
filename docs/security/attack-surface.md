@@ -307,11 +307,8 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 - Attackers: 1, 2, 3, 5, 9, 10
 - Entry: Own parsers that take hostile bytes: `archive.readZip`, `readCentral`, `findEnd64`; `archive.Parts` and the set end-record scan; the `read7z` and `readRar` wrappers; `metalink.Parse`; `torrent.ParseFile`; the peer-wire filter; FTP reply, `stat`, passive-port and LIST/MLSD parsing; `parseContentRange`, Content-Disposition and Link handling in download/probe.go; `tunnel.ParseConf`; `parseStunResponse`; NAT-PMP replies and SOAP/SSDP XML; `update.parse` and the release JSON; `ipc.ReadLine` and the host `readFrame`; `logprivacy.Scrub`; `winutil.Links`; `commandExe`; CDP line decoding; `SanitizeFilename`, `cleanFileName`, rename; `SplitLogin`; and in the extension `lib/list.js`, `lib/folder.js`, `lib/capture-rules.js`, `lib/recipe.js`, `lib/chunks.js` (a `node --test` property test with random input is the equivalent).
 - Checks that must hold: Every parser above runs under a fuzz target with the invariant: no panic, returns within 1 s, allocation under a cap. The deflate64 decoder has `FuzzInflate`, and archive tests hold hand-written bomb and truncation cases.
-- Covered now: archive/deflate64/inflate_test.go:FuzzInflate
-- Tests: must cover
-  - Go `func FuzzX(f *testing.F)` for each own parser above with the invariant "no panic, returns within 1 s, allocation under a cap" and a committed seed corpus
-  - A scheduled CI job (S-FUZZ-CI) that runs each for a few minutes
-  - The same targets against the library entry points the engine calls (sevenzip `NewReader`, rardecode `NewReader`, zip central directory with `readZip`, bencode `Unmarshal` of an info dict at torrent.go, `dnsmessage.Parser`, `ssh.NewClientConn` against a scripted server)
+- Covered now: fuzz targets cover native-message and IPC framing, CDP input, Metalink, WireGuard configuration, DNS and STUN, ZIP and Deflate64, 7z and RAR (including library readers), torrent files, range and checksum parsing, and engine settings. The workflow below discovers and runs these targets.
+- Remaining coverage: compare the entry list above against the fuzz targets and regression tests. Add targets or document dependency coverage for parser entry points still missing, and check runtime and allocation bounds where applicable.
 
 ## Archives
 
@@ -337,7 +334,7 @@ ZIP, 7z, RAR and split sets extracted by Download as folder.
 - Checks that must hold: it is Go's compress/flate decompressor modified for a 64 KiB window and extended length/distance codes; invalid codes return errors (TestInflateRefusesBadInput); output is cut by copyEntry's LimitReader at the declared size + 1; a fuzz target exists.
 - Covered now: archive/deflate64/inflate_test.go:TestInflateKnownStreams, TestInflateRefusesBadInput, FuzzInflate; archive/methods_test.go:TestDeflate64EntriesAreExtracted, TestADeflate64LargeEntryStreams.
 - Tests: must cover
-  - FuzzInflate is a seed-only run under `go test` (no corpus run for minutes in CI is visible: check .github workflows for -fuzz)
+  - Ordinary `go test` runs the seeds. Scheduled corpus runs are covered by S-FUZZ-CI.
   - A distance beyond the window, a length-code 285 variant, a dynamic block with 0 literal codes, stored block with a bad complement, or a stream that never ends within the declared size (time bound)
 
 ### E-ARCHIVE-7Z: 7z (bodgit/sevenzip) lists, blocks, LZMA etc.
@@ -1326,11 +1323,7 @@ Scripts, workflows, dependencies and the release pipeline.
 - Attackers: 9, 10
 - Entry: .github/workflows/ci.yml; a scheduled fuzz workflow.
 - Checks that must hold: CI runs go vet, staticcheck, govulncheck and the tests; a scheduled job runs each fuzz target for a few minutes and uploads a failing input; a job with CGO enabled runs `-race` for packages that start goroutines on hostile input.
-- Covered now: extension/test/release-contents.test.js: "fuzz-all.ps1 finds every Fuzz target in the engine", "fuzz.yml runs on a schedule with read rights, plain and with -race under cgo, and uploads a failing input".
-- Tests: must cover
-  - A scheduled workflow with `go test -run '^$' -fuzz=FuzzX -fuzztime=3m ./internal/<pkg>/` per target, the failing input uploaded as an artifact (S-CI `upload-artifact` is already pinned at ci.yml)
-  - A separate job with `CGO_ENABLED=1` and `-race` for the packages that start goroutines on hostile input
-  - Decide the budget so it stays within runner minutes
+- Covered now: `.github/workflows/fuzz.yml` runs weekly and on demand. The Windows jobs discover each Go target through `.github/scripts/fuzz-all.ps1`. The plain job defaults to three minutes per target. The race job uses CGO and runs one minute per target. Both upload any saved failing inputs. `extension/test/release-contents.test.js` checks discovery and the workflow configuration.
 
 ### S-GOMOD: engine/go.mod and engine/go.sum
 - Attackers: 10, 11
