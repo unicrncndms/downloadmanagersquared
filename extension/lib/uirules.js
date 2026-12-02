@@ -15,14 +15,17 @@ function shortName(name) {
 
 // shortNames is shortName for the whole strip, each one told apart: two that
 // would read the same keep their last word too ("VPN via Ethernet" VPN Eth,
-// "VPN via soak2" VPN soak2), and a one-word name its whole word.
+// "VPN via soak2" VPN soak2), and a one-word name its whole word; two still
+// the same that way show their whole names.
 function shortNames(names) {
+  const dup = (list, i) => list.filter((f) => f === list[i]).length > 1;
   const first = names.map(shortName);
-  return names.map((n, i) => {
-    if (first.filter((f) => f === first[i]).length < 2) return first[i];
+  const second = names.map((n, i) => {
+    if (!dup(first, i)) return first[i];
     const words = String(n).split(/\s+/);
     return words.length > 1 ? first[i] + " " + shortName(words[words.length - 1]) : String(n);
   });
+  return second.map((s, i) => (dup(second, i) ? String(names[i]) : s));
 }
 
 // stripSpeed is a speed in the chosen unit with no unit shown, short enough

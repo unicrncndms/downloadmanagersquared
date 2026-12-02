@@ -9,6 +9,8 @@ test("shortNames: two that would read the same are told apart by their last word
   assert.deepEqual(shortNames(["Ethernet", "Wi-Fi"]), ["Eth", "Wi-Fi"]);
   assert.deepEqual(shortNames(["VPN via Ethernet", "VPN via soak2", "Ethernet"]), ["VPN Eth", "VPN soak2", "Eth"]);
   assert.deepEqual(shortNames(["Ethernet", "Ethernet 2"]), ["Ethernet", "Eth 2"]);
+  // Still the same with the last word cut: the whole names.
+  assert.deepEqual(shortNames(["VPN via Ethernet", "VPN via EthernetBackup", "Wi-Fi"]), ["VPN via Ethernet", "VPN via EthernetBackup", "Wi-Fi"]);
 });
 
 test("shortName: first word, three letters when long", () => {
