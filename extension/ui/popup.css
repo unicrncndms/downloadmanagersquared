@@ -135,6 +135,8 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 .name, #detailTitle { unicode-bidi: plaintext; text-align: left; }
 /* A row's buttons always show, quietly; hover, focus and selection strengthen them. */
 .card > .end { grid-area: 3 / 3; margin-right: -5px; display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; opacity: .6; transition: opacity var(--t) var(--ease); }
+/* Above whatever shares its cell (the speed, in a wide list), so a click always lands on the button. */
+.card > .end { position: relative; z-index: 1; }
 .card:hover > .end, .card:focus-within > .end, .card.sel > .end, .card.detailed > .end, .card:has(.menu:not([hidden])) > .end { opacity: 1; }
 /* The connections by the name: a tile each, how many connections inside, and "busy" in words. */
 .card .mini { flex: none; display: flex; gap: var(--s1); align-items: center; font-size: 11px; white-space: nowrap; }
@@ -173,7 +175,7 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
   .card { --gw: calc(32 * var(--sq) + 62px - var(--tile-sm) - var(--s3)); --sq: round(down, clamp(3px, calc((100cqw - var(--rest) - 240px + 2px) / 32 - 2px), 14px), var(--px));
     grid-template-columns: var(--tile-sm) var(--gw) minmax(0, 1fr); }
   .card:not(.one) > .title, .card:not(.one) > .name { grid-area: 1 / 2; }
-  .card:not(.one) > .nums > b { grid-area: 1 / 3; text-align: left; padding-left: var(--s2); }
+  .card:not(.one) > .nums > b { grid-area: 1 / 3; justify-self: start; text-align: left; padding-left: var(--s2); }
   .card:not(.one) > .prog { grid-area: 2 / 1 / 3 / 3; }
   .card:not(.one) > .nums > small { grid-area: 2 / 3; align-self: start; padding-left: var(--s2); }
   .card:not(.one) > .end { grid-area: 1 / 3; justify-self: end; }
@@ -368,7 +370,7 @@ kbd { font: inherit; font-size: 11px; padding: 0 var(--s1); border: 1px solid va
 .group-files .card.one > .end { grid-area: 1 / 3; }
 @container (min-width: 680px) {
   .group-files .card:not(.one) { grid-template-columns: calc(32 * var(--sq) + 62px) minmax(0, 1fr); }
-  .group-files .card:not(.one) > .nums > b { grid-area: 1 / 2; }
+  .group-files .card:not(.one) > .nums > b { grid-area: 1 / 2; justify-self: start; }
   .group-files .card:not(.one) > .prog { grid-area: 2 / 1; }
   .group-files .card:not(.one) > .nums > small { grid-area: 2 / 2; }
   .group-files .card:not(.one) > .end { grid-area: 1 / 2; justify-self: end; }
