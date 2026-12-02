@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -105,7 +106,11 @@ func TestStoredUnapprovedShareDoesNotBlockFolderPicker(t *testing.T) {
 		return chosen, true
 	}
 
-	got, err := e.pickFrom(`\files.invalid\lab\old`, "Move the download")
+	old := `\\files.invalid\lab\old`
+	if _, err := e.cleanDestination(old); !errors.Is(err, errUnapprovedShare) {
+		t.Fatalf("destination %q: got %v, want an unapproved share", old, err)
+	}
+	got, err := e.pickFrom(old, "Move the download")
 	if err != nil || got != chosen {
 		t.Fatalf("picker returned %q, %v", got, err)
 	}
