@@ -65,6 +65,10 @@ function initAccess() {
       $(id).closest(".setting").hidden = !s.names.includes(name);
       $(id).checked = s.on.includes(name);
     }
+    // The learned sites only act while the per-connection switch is on.
+    const off = s.names.includes("perip") && !s.on.includes("perip");
+    $("recipesOff").hidden = !off;
+    $("recipes").classList.toggle("dimmed", off);
     // A group with nothing to offer in this browser goes.
     for (const g of document.querySelectorAll(".access-group")) g.hidden = !g.querySelector(".access-switches .setting:not([hidden])") && !!access;
   };

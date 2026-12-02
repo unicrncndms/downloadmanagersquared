@@ -193,3 +193,4 @@ h3 .note { margin-left: var(--s2); font-weight: 400; }
 .list-head { display: flex; align-items: center; gap: var(--s2); margin: var(--s4) 0 var(--s2); }
 .list-head h3 { margin: 0 auto 0 0; }
 
+.dimmed { opacity: .55; }
