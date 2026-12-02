@@ -167,10 +167,10 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 /* One square size for every row in the list, from the list's width: 32 squares and their gaps fill the row from
    edge to edge (--rest is the row's padding and border, and a group part's indent, so its squares are the same size).
    Every map is 32 columns; the pixels left over go to the gaps (.chunks space-between). */
-.card { --rest: 51px; --sq: clamp(3px, round(down, calc((100cqw - var(--rest) + 2px) / 32 - 2px), 1px), 14px); }
+.card { --rest: 51px; --sq: round(down, clamp(3px, calc((100cqw - var(--rest) + 2px) / 32 - 2px), 14px), var(--px)); }
 /* A wide list: the squares at their size, the numbers beside them, read left to right. */
 @container (min-width: 680px) {
-  .card { --gw: calc(32 * var(--sq) + 62px - var(--tile-sm) - var(--s3)); --sq: clamp(3px, round(down, calc((100cqw - var(--rest) - 240px + 2px) / 32 - 2px), 1px), 14px);
+  .card { --gw: calc(32 * var(--sq) + 62px - var(--tile-sm) - var(--s3)); --sq: round(down, clamp(3px, calc((100cqw - var(--rest) - 240px + 2px) / 32 - 2px), 14px), var(--px));
     grid-template-columns: var(--tile-sm) var(--gw) minmax(0, 1fr); }
   .card:not(.one) > .title, .card:not(.one) > .name { grid-area: 1 / 2; }
   .card:not(.one) > .nums > b { grid-area: 1 / 3; text-align: left; padding-left: var(--s2); }
@@ -290,7 +290,7 @@ details.files-fold > summary h3, #detail details.files-fold > summary h3 { displ
 .detail-head { display: flex; align-items: center; gap: var(--s2); }
 #detailTitle { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 /* The squares as wide as the pane allows, each a whole pixel size. */
-#detail .chunks { --sq: round(down, calc((100cqw - 62px) / 32), 1px); margin: var(--s2) 0; }
+#detail .chunks { --sq: round(down, calc((100cqw - 62px) / 32), var(--px)); margin: var(--s2) 0; }
 #detail .read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
 #detail .read b { font-size: 14px; font-weight: 600; }
 #detail .badge { white-space: normal; }

@@ -19,6 +19,9 @@
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
   /* Tiles: everything is built from the square. A status tile, a connection's tile, a button. */
   --tile: 30px; --tile-sm: 20px;
+  /* One screen pixel, in CSS pixels: a square sized in whole ones has the same width everywhere it is drawn.
+     Windows' display scaling makes a CSS pixel 1.25, 1.5 or 1.75 of them. */
+  --px: 1px;
   /* Motion: long enough to see what changed, short enough never to wait for. */
   --t: .18s; --ease: cubic-bezier(.2, .8, .2, 1);
   /* A connection's colour, by its place among the connections (card.js ifaceHue). */
@@ -236,6 +239,12 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .toast:has(button) { pointer-events: auto; }
 .toast button:not(.icon) { color: var(--text); }
 .badge[hidden] { display: none; }
+@media (resolution: 1.25dppx) { :root { --px: .8px; } }
+@media (resolution: 1.5dppx) { :root { --px: calc(2px / 3); } }
+@media (resolution: 1.75dppx) { :root { --px: calc(4px / 7); } }
+@media (resolution: 2dppx) { :root { --px: .5px; } }
+@media (resolution: 2.25dppx) { :root { --px: calc(4px / 9); } }
+@media (resolution: 2.5dppx) { :root { --px: .4px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
