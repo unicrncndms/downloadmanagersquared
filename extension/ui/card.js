@@ -343,7 +343,8 @@ function makeCard(id) {
   const mini = el("span", { class: "mini num" }); // the same in a narrow list: colours and counts by the name
   // A failed download's way on, in words where the reason is read; the play button would say Resume.
   const retry = el("button", { class: "small primary", hidden: true, onclick: () => act("resume", { id }) }, "Retry");
-  const line = el("div", { class: "what" }, status, retry, vpn, left, via, sub);
+  const busy = el("span", { class: "busyin" }); // "Server busy on Wi-Fi": the busy ring's meaning, without hover
+  const line = el("div", { class: "what" }, status, retry, vpn, left, busy, via, sub);
   const extract = extractBar();
 
   // Popups can't show confirm dialogs, so removing an unfinished download asks
@@ -564,6 +565,9 @@ function makeCard(id) {
     const nameOf = (ifc) => ifaceName(ifc, latest.state, latest.settings);
     // A connection held back (the server busy, backing off) says "busy" in words; why on hover and in Details.
     const held = (ifc) => (d.links[ifc].tone === "warn" ? d.links[ifc].label : "");
+    const heldNames = used.filter((ifc) => held(ifc)).map((ifc) => ifaceName(ifc, latest.state, latest.settings));
+    busy.textContent = heldNames.length ? "Server busy on " + heldNames.join(", ") : "";
+    busy.hidden = !heldNames.length;
     const viaSig = used.map((ifc) => [nameOf(ifc), count(ifc), held(ifc), ifaceHue(ifc, latest.state)]);
     const says = (ifc) => [`${nameOf(ifc)}: ${count(ifc)}`, held(ifc)].filter(Boolean).join(" · ");
     const entry = (ifc, text) => {

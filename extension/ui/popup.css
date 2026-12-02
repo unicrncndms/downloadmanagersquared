@@ -146,6 +146,7 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 .mini > span { display: inline-flex; align-items: center; gap: var(--s1); }
 .mini .held b, .via .held b { font-weight: 500; color: var(--warn); }
 .card > .what .via { display: none; }
+.busyin { color: var(--warn); font-size: 11px; }
 .card > .what:not(:has(> :not([hidden], .via))) { display: none; }
 .card > .prog { grid-area: 2 / 1 / 3 / -1; min-width: 0; }
 /* The speed ends the name's line; how far and how long starts the buttons' line. */
