@@ -127,7 +127,21 @@ input[type=checkbox].sw:checked { background: var(--accent); box-shadow: none; }
 input[type=checkbox].sw:checked::after { translate: 18px 0; box-shadow: none; background: var(--on-accent); }
 input[type=checkbox].sw:disabled { opacity: .5; cursor: default; }
 .state { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.state.on { color: var(--ok); }
+/* The word follows the switch beside it, with no script: Off/On, or the row's own words (data-off, data-on). */
+.state::before { content: "Off"; }
+.state[data-off]::before { content: attr(data-off); }
+:has(> input.sw:checked) > .state { color: var(--ok); }
+:has(> input.sw:checked) > .state::before { content: "On"; }
+:has(> input.sw:checked) > .state[data-on]::before { content: attr(data-on); }
+/* A list of settings or features: one box, a line between rows. A row: what it is and a line on it at the left,
+   its control at the right, every control ending at one edge. */
+.list { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s4); align-items: center; padding: var(--s3) var(--s4); min-height: 56px; }
+.item + .item { border-top: 1px solid var(--line); }
+.item > .ctl { grid-row: 1 / span 3; grid-column: 2; display: flex; align-items: center; gap: var(--s2); }
+.item .t { font-weight: 500; }
+.item .d, .item .asks { grid-column: 1; font-size: 12.5px; color: var(--muted); }
+.item .asks { font-size: 12px; }
 button.small { padding: 2px 8px; font-size: 12px; min-height: 24px; }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); }
 input[type=text], input[type=password], input[type=number], input[type=url], select, textarea {

@@ -9,15 +9,15 @@ const ACCESS_SWITCHES = { logins: "pLogins", perip: "pPerip", magnet: "pMagnet" 
 // What each switch gives, said first, and what it asks the browser for (lib/permissions.js has the permissions themselves).
 // The Settings page and the welcome page both say it this way.
 const ACCESS_TEXT = {
-  logins: { title: "Downloads from sites you're logged in to", gain: "Downloads behind a sign-in work.", asks: "Needs: all websites, cookies" },
-  perip: { title: "One link per connection", gain: "Sites that give each IP its own link open here. Includes the one above.", asks: "Needs: all websites, tabs, navigation, proxy" },
-  magnet: { title: "Magnet and ftp links in pages", gain: "Clicks on these links go to DMS².", asks: "Needs: all websites" },
+  logins: { title: "Sites you're logged in to", gain: "Downloads behind a sign-in work.", asks: "Asks for: all websites, cookies" },
+  perip: { title: "One link per connection", gain: "For sites that give each address its own link. Turns on the one above too.", asks: "Asks for: all websites, tabs, navigation, proxy" },
+  magnet: { title: "Magnet and ftp links in pages", gain: "A click on one goes to DMS².", asks: "Asks for: all websites" },
 };
 
 // A switch's label: what it gives, then what it asks for.
 function accessLabel(name) {
   const t = ACCESS_TEXT[name];
-  return [el("b", {}, t.title), el("span", { class: "gain" }, t.gain), el("span", { class: "asks muted" }, t.asks)];
+  return [el("span", { class: "t" }, t.title), el("span", { class: "d" }, t.gain), el("span", { class: "asks" }, t.asks)];
 }
 
 // Each switch's click: turning on asks the browser, which must start inside the click, so nothing is awaited before it.
@@ -38,13 +38,16 @@ function initWelcomeAccess(box) {
     box.hidden = !s.names.length;
     for (const [name, id] of Object.entries(ACCESS_SWITCHES)) {
       if (!$(id)) continue;
-      $(id).closest(".choice-row").hidden = !s.names.includes(name);
+      $(id).closest(".item").hidden = !s.names.includes(name);
       $(id).checked = s.on.includes(name);
     }
+    // Offered as a switch, magnet links are not something that works without it.
+    if ($("magnetNow")) $("magnetNow").hidden = s.names.includes("magnet") && !s.on.includes("magnet");
   };
   const refresh = () => access.state().then(draw, () => {});
   box.querySelector(".choices").replaceChildren(...Object.keys(ACCESS_SWITCHES).map((name) =>
-    el("label", { class: "choice-row", hidden: true }, el("input", { type: "checkbox", id: ACCESS_SWITCHES[name] }), el("span", { class: "choice-text" }, ...accessLabel(name)))));
+    el("label", { class: "item", hidden: true }, ...accessLabel(name),
+      el("span", { class: "ctl" }, el("span", { class: "state", "aria-hidden": "true" }), el("input", { type: "checkbox", class: "sw", role: "switch", id: ACCESS_SWITCHES[name] })))));
   refresh();
   access.watch(refresh);
   wireAccess(access, draw, refresh);
