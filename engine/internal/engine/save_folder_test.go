@@ -90,3 +90,23 @@ func TestPickSaveFolderSetsTheDownloadFolder(t *testing.T) {
 		t.Fatalf("a cancelled picker changed the folder to %q", e.settings.SaveDir)
 	}
 }
+
+func TestStoredUnapprovedShareDoesNotBlockFolderPicker(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	chosen := t.TempDir()
+	e.pickFolder = func(_ uintptr, start, _ string) (string, bool) {
+		if start != "" {
+			t.Errorf("picker started at %q, want the default location", start)
+		}
+		return chosen, true
+	}
+
+	got, err := e.pickFrom(`\files.invalid\lab\old`, "Move the download")
+	if err != nil || got != chosen {
+		t.Fatalf("picker returned %q, %v", got, err)
+	}
+}

@@ -936,8 +936,12 @@ func (e *Engine) RenameFile(id, name string) error {
 func (e *Engine) pickFrom(start, title string) (string, error) {
 	start, err := e.cleanDestination(start)
 	if err != nil {
-		return "", err
+		start = "" // Let Windows choose the starting folder.
 	}
+	return e.showFolderPicker(start, title)
+}
+
+func (e *Engine) showFolderPicker(start, title string) (string, error) {
 	e.mu.Lock()
 	owner, pick := e.pickerOwnerLocked(), e.pickFolder
 	e.mu.Unlock()
@@ -953,11 +957,16 @@ func (e *Engine) pickFrom(start, title string) (string, error) {
 // for the picker, so it serves the Downloads window; the toolbar popup closes
 // as soon as the picker opens.
 func (e *Engine) BrowseFolder(start string) (string, error) {
-	if start == "" {
-		e.mu.Lock()
-		start = e.settings.SaveDir
-		e.mu.Unlock()
+	if start != "" {
+		dir, err := e.cleanDestination(start)
+		if err != nil {
+			return "", err
+		}
+		return e.showFolderPicker(dir, "Choose the save folder")
 	}
+	e.mu.Lock()
+	start = e.settings.SaveDir
+	e.mu.Unlock()
 	return e.pickFrom(start, "Choose the save folder")
 }
 
