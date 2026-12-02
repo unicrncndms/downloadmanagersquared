@@ -157,7 +157,8 @@ function folderSwitch(getId, getPassId) {
       passWhy.textContent = v.password.wrong ? "Wrong password. Try another:" : "Password:";
       passWhy.classList.toggle("bad", v.password.wrong);
     }
-    row.hidden = !(v && v.toggle);
+    // Not an archive at all (the engine's "Only a .zip, .7z or .rar …"): an option that can never apply is not worth showing.
+    row.hidden = !(v && v.toggle) || (!v.toggle.on && /^Only a \./.test(v.toggle.reason));
     if (v && v.toggle) {
       on.checked = v.toggle.on;
       on.disabled = v.toggle.disabled;
