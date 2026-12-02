@@ -566,9 +566,10 @@ function makeCard(id) {
     const nameOf = (ifc) => ifaceName(ifc, latest.state, latest.settings);
     // A connection held back (the server busy, backing off) says "busy" in words; why on hover and in Details.
     const held = (ifc) => (d.links[ifc].tone === "warn" ? d.links[ifc].label : "");
-    const heldNames = used.filter((ifc) => held(ifc)).map((ifc) => ifaceName(ifc, latest.state, latest.settings));
-    busy.textContent = heldNames.length ? "Server busy on " + heldNames.join(", ") : "";
-    busy.hidden = !heldNames.length;
+    // Each held one with its own reason ("Wi-Fi: Server busy", "Ethernet: Retrying soon"), its first part only.
+    const heldText = used.filter((ifc) => held(ifc)).map((ifc) => nameOf(ifc) + ": " + held(ifc).split(" · ")[0]).join(", ");
+    busy.textContent = heldText;
+    busy.hidden = !heldText;
     const viaSig = used.map((ifc) => [nameOf(ifc), count(ifc), held(ifc), ifaceHue(ifc, latest.state)]);
     const says = (ifc) => [`${nameOf(ifc)}: ${count(ifc)}`, held(ifc)].filter(Boolean).join(" · ");
     const entry = (ifc, text) => {
