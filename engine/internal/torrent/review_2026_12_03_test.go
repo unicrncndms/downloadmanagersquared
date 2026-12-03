@@ -654,6 +654,10 @@ func TestPauseWhileTheStorageOpensDoesNotHang(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("pausing while the storage opens hung")
 	}
+	time.Sleep(200 * time.Millisecond) // the storage's open, cut short, returns to run
+	if st := tor.State(); st.Status != download.StatusPaused || st.Error != "" {
+		t.Errorf("paused as %s (%q)", st.Status, st.Error)
+	}
 	s.Close()
 }
 
