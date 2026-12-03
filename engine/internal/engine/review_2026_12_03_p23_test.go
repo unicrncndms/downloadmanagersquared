@@ -32,6 +32,29 @@ func TestReview13SettingsSaveFailureIsReported(t *testing.T) {
 	}
 }
 
+func TestReview69StepBackRetryAfterFailedSaveWrites(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	e, err := open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	path := filepath.Join(dir, "stepbacks.json")
+	rwBlock(t, path)
+	body := []byte(`{"stepBacks":{"site.test":2}}`)
+	if _, err := e.Call(nil, "stepBacks", body); err == nil {
+		t.Fatal("first call: want the write error")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.Call(nil, "stepBacks", body) // writes work again: the same map is sent again
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("retry with a writable folder left no stepbacks.json: %v", err)
+	}
+}
+
 func TestReview66ForgetInterfaceReportsTunnelRemovalFailure(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
