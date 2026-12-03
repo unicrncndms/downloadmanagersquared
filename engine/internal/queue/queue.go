@@ -369,6 +369,9 @@ func (q *Queue) byHand(id string) {
 }
 
 func (q *Queue) PauseAll() {
+	for _, e := range q.List() {
+		q.unwinPause(e.ID()) // paused by the user now: the window no longer resumes it
+	}
 	q.stopAll(func(Entry) bool { return true }, download.StatusPaused)
 }
 
