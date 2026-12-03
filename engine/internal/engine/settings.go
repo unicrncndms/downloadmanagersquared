@@ -328,7 +328,11 @@ func (s *Settings) normalize() {
 	if s.TorrentPort < 1024 || s.TorrentPort > 65535 {
 		s.TorrentPort = pickTorrentPort(func() int { return 20000 + mrand.IntN(40000) })
 	}
-	for _, is := range s.Interfaces {
+	for id, is := range s.Interfaces {
+		if is == nil {
+			delete(s.Interfaces, id)
+			continue
+		}
 		if is.Connections != 0 { // 0 = use DefaultConnections
 			is.Connections = min(max(is.Connections, 1), 32)
 		}
