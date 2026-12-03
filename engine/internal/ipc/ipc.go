@@ -201,6 +201,13 @@ func EncodeEvent(name string, data any) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
+// AfterReply is a result whose Then runs once its reply has been written (or
+// given up on), for a call that must not act before the caller has the answer.
+type AfterReply struct {
+	Result any
+	Then   func()
+}
+
 type Handler interface {
 	Connected(c *Conn)
 	Disconnected(c *Conn)
@@ -280,7 +287,14 @@ func serveConn(c *Conn, h Handler) {
 		go func() {
 			defer func() { <-inflight }()
 			resp := response{ID: req.ID}
-			defer func() { c.send(resp) }()
+			var after func()
+			defer func() {
+				c.send(resp)
+				if after != nil {
+					c.Sync(writeTimeout)
+					after()
+				}
+			}()
 			defer func() {
 				if p := recover(); p != nil {
 					log.Printf("ipc: %s panicked: %v\n%s", req.Method, p, debug.Stack())
@@ -292,6 +306,9 @@ func serveConn(c *Conn, h Handler) {
 			if d := time.Since(start); d > slowCall {
 				// The pages give up on a call after a minute ("engine did not answer"): this names it.
 				log.Printf("ipc: %s took %s", req.Method, d.Round(time.Second))
+			}
+			if a, ok := res.(AfterReply); ok {
+				res, after = a.Result, a.Then
 			}
 			resp.Result = res
 			if err != nil {

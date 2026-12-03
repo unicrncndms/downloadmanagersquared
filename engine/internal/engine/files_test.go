@@ -15,6 +15,7 @@ import (
 
 	"downloadmanagersquared/engine/internal/atomicfile"
 	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/ipc"
 )
 
 // balloons records the balloons shown while the test runs.
@@ -228,7 +229,9 @@ func TestQuitSavesStateBeforeThePipeCloses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pid := res.(map[string]int)["pid"]; pid != os.Getpid() {
+	after := res.(ipc.AfterReply)
+	after.Then()
+	if pid := after.Result.(map[string]int)["pid"]; pid != os.Getpid() {
 		t.Fatalf("quit answered pid %d, want %d", pid, os.Getpid())
 	}
 	select {
