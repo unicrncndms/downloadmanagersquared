@@ -58,6 +58,11 @@ type Engine struct {
 	tunnelSeenUp, vpnDown bool
 	tails                 map[string]string // the id of the part each set had start first last tick, for its end (syncSets)
 
+	// A settings save commits, propagates and broadcasts under settingsMu, so
+	// saves publish in commit order. afterCommit is a test seam, nil otherwise.
+	settingsMu  sync.Mutex
+	afterCommit func()
+
 	refreshMu sync.Mutex // one interface refresh at a time (listInterfaces)
 
 	// addTorrent's scan for an info hash and insert, one step. Held with no lock but the queue's inside.
