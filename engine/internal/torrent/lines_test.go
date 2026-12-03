@@ -339,6 +339,19 @@ func TestAssignPiecesSplitsAsTheRatesSayAndKeepsWhatIsStarted(t *testing.T) {
 	if out := assignPieces(in); out[7] != 0 {
 		t.Errorf("a started piece moved to line %d", out[7])
 	}
+	// A started piece whose line's peers no longer have it, while the other line's do,
+	// moves: kept, the torrent would stop one piece short (ticket 40).
+	in = mk()
+	in.owner[7], in.keep[7] = 0, true
+	in.avail[0][7] = false
+	if out := assignPieces(in); out[7] != 1 {
+		t.Errorf("a started piece only line 1's peers have stayed with line %d", out[7])
+	}
+	// The same piece stays when no line's peers have it: the next peer may.
+	in.avail[1][7] = false
+	if out := assignPieces(in); out[7] != 0 {
+		t.Errorf("a started piece no peer has moved to line %d", out[7])
+	}
 	// A dead line gets nothing it could leave to a living one; a piece only one line's peers have goes there.
 	in = mk()
 	in.alive[0] = false

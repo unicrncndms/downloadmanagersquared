@@ -546,8 +546,8 @@ type shareIn struct {
 // assignPieces gives every piece to do a line, so each line finishes its share about
 // when the others do, and moves as few as it can: a piece moved after its line
 // asked for it is fetched twice, the chunks already on their way. A piece stays
-// with its living owner unless only another line's peers have it. A piece
-// without a line goes to one whose peers have it, preferably alive, the one
+// with its living owner unless only another line's peers have it, a started
+// piece (keep) too. A piece without a line goes to one whose peers have it, preferably alive, the one
 // that would finish soonest. A living line with nothing left to fetch takes
 // pieces from the end of the share of the line that would finish last (that
 // line asks for those last), as many as even them out.
@@ -566,7 +566,9 @@ func assignPieces(in shareIn) []int {
 		for l := range k {
 			other = other || fetchable(l, i)
 		}
-		if in.keep[i] || in.alive[o] && (in.avail[o][i] || !other) {
+		// keep doesn't count here: a started piece kept where only other lines'
+		// peers have it would stop the torrent one piece short.
+		if in.alive[o] && (in.avail[o][i] || !other) {
 			out[i] = o
 			load[o]++
 		}
