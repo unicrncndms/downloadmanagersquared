@@ -3,7 +3,11 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/torrent"
 )
 
 // With a file of that name already in the folder, the onExists setting
@@ -70,5 +74,36 @@ func TestExistingFileFollowsTheSetting(t *testing.T) {
 	ask = add()["ask"]
 	if _, err := e.answerAsk(ask, "rename"); err != nil || listed() != 3 {
 		t.Fatalf("keep both: %v", err)
+	}
+}
+
+// A torrent's question about its file already there is one of the held ones,
+// with Check and use it; the answer goes to the torrent, which queues again.
+func TestTorrentAskIsAnsweredOnTheTorrent(t *testing.T) {
+	t.Parallel()
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	e.settings.MaxParallel = 0
+	id := queuedTorrent(t, e, 9)
+	j, _ := e.queue.Get(id)
+	tor := j.(*torrent.Torrent)
+	tor.Stop(download.StatusPaused)
+	for _, overwrite := range []bool{false, true} {
+		e.askTorrent(tor, `"t9" is already in x.`, overwrite)
+	}
+	e.mu.Lock()
+	asks := e.asksLocked()
+	e.mu.Unlock()
+	if len(asks) != 1 || asks[0].Existing != id || !slices.Contains(asks[0].Choices, AskChoice{"check", "Check and use it"}) {
+		t.Fatalf("asks = %+v, want one, the warning, with Check and use it", asks)
+	}
+	if _, err := e.answerAsk(asks[0].ID, "check"); err != nil {
+		t.Fatal(err)
+	}
+	if st := tor.State(); st.Exists != torrent.ExistsCheck || st.Status == download.StatusPaused {
+		t.Fatalf("after the answer: exists %q, status %s", st.Exists, st.Status)
 	}
 }

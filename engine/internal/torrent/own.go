@@ -82,9 +82,9 @@ func (t *Torrent) conflictsLocked(info *metainfo.Info, paths []string, skip []in
 
 // claimLocked settles, before the storage opens, which files on disk are the
 // torrent's. Files already there that are not its own follow Exists or the
-// setting (OnExists). ok false: the torrent stopped, failed or waits for the
+// setting (OnExists, read by the caller). ok false: the torrent stopped, failed or waits for the
 // answer to ask (with overwrite: the setting is to overwrite).
-func (t *Torrent) claimLocked(info *metainfo.Info) (ok bool, ask string, overwrite bool) {
+func (t *Torrent) claimLocked(info *metainfo.Info, setting string) (ok bool, ask string, overwrite bool) {
 	dir := t.st.Dir
 	paths := diskPaths(dir, t.rootLocked(info), info)
 	if t.st.legacy { // kept no record: what is there was its own, as before
@@ -104,7 +104,7 @@ func (t *Torrent) claimLocked(info *metainfo.Info) (ok bool, ask string, overwri
 			here += fmt.Sprintf(", and %d more of its files", n)
 		}
 		here += "."
-		how := cmp.Or(t.st.Exists, t.s.onExists())
+		how := cmp.Or(t.st.Exists, setting)
 		t.st.Exists = "" // an answer is for the files there now, not for later ones
 		files := info.UpvertedFiles()
 		switch how {
@@ -162,7 +162,8 @@ func (t *Torrent) claimLocked(info *metainfo.Info) (ok bool, ask string, overwri
 func (t *Torrent) claim(ctx context.Context, info *metainfo.Info) bool {
 	var ok, overwrite bool
 	var ask string
-	if !t.update(ctx, func() { ok, ask, overwrite = t.claimLocked(info) }) {
+	setting := t.s.onExists() // read outside t.mu: it asks the engine
+	if !t.update(ctx, func() { ok, ask, overwrite = t.claimLocked(info, setting) }) {
 		return false
 	}
 	if ask != "" {
