@@ -235,11 +235,17 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 	if IsFTP(w.link.URL) {
 		body, err = w.openFTP(ctx, rctx, start, end, ranged, size, ver, login)
 	} else if IsSFTP(w.link.URL) {
-		body, err = w.openSFTP(ctx, rctx, start, end, ranged, size, ver)
+		body, err = w.openSFTP(rctx, start, end, ranged, size, ver)
 	} else {
 		body, err = w.openHTTP(rctx, start, end, ranged, sweep, size, ver)
 	}
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if rctx.Err() != nil {
+			return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s"}
+		}
 		return err
 	}
 	defer body.Close()

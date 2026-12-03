@@ -196,6 +196,7 @@ func readKeyFile(file string) ([]byte, error) {
 }
 
 type sftpConn struct {
+	raw  net.Conn
 	ssh  *ssh.Client
 	cl   *sftp.Client
 	f    *sftp.File // the file, open for as long as the session is kept
@@ -204,6 +205,7 @@ type sftpConn struct {
 
 func (c *sftpConn) close() {
 	c.stop()
+	c.raw.Close()
 	c.cl.Close()
 	c.ssh.Close()
 }
@@ -249,7 +251,7 @@ func sftpDial(ctx context.Context, dial dialFunc, hostport, user string, keys *k
 		sc.Close()
 		return nil, err
 	}
-	return &sftpConn{ssh: sc, cl: cl, stop: stop}, nil
+	return &sftpConn{raw: raw, ssh: sc, cl: cl, stop: stop}, nil
 }
 
 // sftpFetchError sorts an SFTP failure for the download: busy (a session or
@@ -327,39 +329,47 @@ func probeSFTP(ctx context.Context, dial dialFunc, l Link) (probeResult, error) 
 
 // openSFTP is a chunk of an SFTP file. The worker keeps its session and the
 // open file from chunk to chunk; each chunk checks the file with one fstat, then
-// seeks and streams. A stale kept session is replaced once, silently. ctx is the
-// worker's (the session lives as long), rctx the chunk's.
-func (w *worker) openSFTP(ctx, rctx context.Context, start, end int64, ranged bool, size int64, ver Version) (io.ReadCloser, error) {
+// seeks and streams. A stale kept session is replaced once, silently, within
+// the same chunk deadline.
+func (w *worker) openSFTP(rctx context.Context, start, end int64, ranged bool, size int64, ver Version) (io.ReadCloser, error) {
 	hostport, user, name, err := sftpTarget(w.link.URL)
 	if err != nil {
 		return nil, &fetchError{kind: kindRange, msg: err.Error()}
 	}
 	for reused := w.sftp != nil; ; reused = false {
-		b, err := w.trySFTP(ctx, rctx, hostport, user, name, start, end, ranged, size, ver)
+		b, err := w.trySFTP(rctx, hostport, user, name, start, end, ranged, size, ver)
 		var fe *fetchError
-		if err != nil && reused && !(errors.As(err, &fe) && fe.kind == kindChanged) {
+		if err != nil && reused && rctx.Err() == nil && !(errors.As(err, &fe) && fe.kind == kindChanged) {
 			continue
 		}
 		return b, err
 	}
 }
 
-func (w *worker) trySFTP(ctx, rctx context.Context, hostport, user, name string, start, end int64, ranged bool, size int64, ver Version) (io.ReadCloser, error) {
+func (w *worker) trySFTP(rctx context.Context, hostport, user, name string, start, end int64, ranged bool, size int64, ver Version) (io.ReadCloser, error) {
 	c := w.sftp
+	var stop func() bool
 	if c == nil {
 		var err error
-		if c, err = sftpDial(ctx, w.dial, hostport, user, &w.d.keys); err != nil {
+		if c, err = sftpDial(rctx, w.dial, hostport, user, &w.d.keys); err != nil {
 			return nil, sftpFetchError(err)
 		}
-		if c.f, err = c.cl.Open(name); err != nil {
-			c.close()
-			return nil, sftpFetchError(err)
-		}
+		stop = c.stop
 		w.sftp = c
+	} else {
+		// Closing the transport unblocks both metadata requests and read-ahead.
+		stop = context.AfterFunc(rctx, func() { c.raw.Close() })
 	}
 	fail := func(err error) (io.ReadCloser, error) {
+		stop()
 		w.dropSFTP()
 		return nil, err
+	}
+	if c.f == nil {
+		var err error
+		if c.f, err = c.cl.Open(name); err != nil {
+			return fail(sftpFetchError(err))
+		}
 	}
 	fi, err := c.f.Stat()
 	if err != nil {
@@ -389,8 +399,7 @@ func (w *worker) trySFTP(ctx, rctx context.Context, hostport, user, name string,
 		}
 		pw.CloseWithError(err)
 	}()
-	// A stalled chunk closes the session; the worker ends on that error.
-	return &sftpBody{pr: pr, done: done, stop: context.AfterFunc(rctx, c.close)}, nil
+	return &sftpBody{pr: pr, done: done, stop: stop}, nil
 }
 
 func (w *worker) dropSFTP() {
