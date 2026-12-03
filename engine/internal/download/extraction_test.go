@@ -197,6 +197,50 @@ func TestAnExtractionAsksForThePassword(t *testing.T) {
 	}
 }
 
+// late-password.rar contains a 64 KiB stored clear.bin followed by secret.txt,
+// added with WinRAR's -psecret. Stop before the protected file first.
+func TestLateRarPasswordRefetchesFreedBytes(t *testing.T) {
+	oldLarge, oldStep := archive.LargeEntry, archive.FreeStep
+	archive.LargeEntry, archive.FreeStep = 1024, 4096
+	t.Cleanup(func() { archive.LargeEntry, archive.FreeStep = oldLarge, oldStep })
+	data, err := os.ReadFile(filepath.Join("..", "archive", "testdata", "late-password.rar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, parts, fs := fakeExtraction(t, data, 1)
+	e.name = "late-password.rar"
+	p := fs[0]
+	stepUntil(t, e, parts, "read the list", func() bool { return e.arc != nil })
+	if _, err := e.step(context.Background(), parts, []archive.Range{{Start: 48 << 10, End: int64(len(data))}}); err != nil {
+		t.Fatal(err)
+	}
+	freed := slices.Clone(p.f.Freed)
+	if len(freed) == 0 {
+		t.Fatal("no clear bytes were freed before the encrypted file")
+	}
+	stepUntil(t, e, parts, "prompt for the password", func() bool { return p.f.Ask == AskPassword })
+	p.f.Password, p.f.Ask = "secret", ""
+	stepUntil(t, e, parts, "request the freed bytes", func() bool { return len(p.refetched) != 0 })
+	if !slices.Equal(p.refetched, freed) {
+		t.Fatalf("refetched %v, want %v", p.refetched, freed)
+	}
+	f, err := os.OpenFile(p.path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, r := range p.refetched {
+		if _, err := f.WriteAt(data[r.Start:r.End], r.Start); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stepUntil(t, e, parts, "finish", func() bool { return e.finished })
+	got, err := os.ReadFile(filepath.Join(p.f.Out, "secret.txt"))
+	if err != nil || string(got) != "protected contents" {
+		t.Fatalf("protected file = %q, %v", got, err)
+	}
+}
+
 // An archive it can't extract as it downloads says so, before anything is
 // named or freed, for its owner to download it as it is.
 func TestAnExtractionOfAnUnsupportedArchiveSaysSo(t *testing.T) {
