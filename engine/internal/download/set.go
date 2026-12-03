@@ -896,8 +896,8 @@ func (d *Download) keepPart(part string) {
 	if holdOff || !exists(part) {
 		return
 	}
-	final := filepath.Join(dir, finalName(replace, dir, name))
-	if err := os.Rename(part, final); err != nil {
+	final, err := publish(part, dir, name, replace)
+	if err != nil {
 		log.Printf("download %s: naming the part: %v", d.ID(), err)
 		d.mu.Lock()
 		d.renameFails++

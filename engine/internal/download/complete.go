@@ -172,8 +172,8 @@ func (d *Download) complete(ctx context.Context) error {
 	d.mu.Lock()
 	replace := d.st.Replace
 	d.mu.Unlock()
-	final := filepath.Join(dir, finalName(replace, dir, name))
-	if err := os.Rename(part, final); err != nil { // replaces a file there when it is the one chosen
+	final, err := publish(part, dir, name, replace) // replaces a file only when it is the one chosen
+	if err != nil {
 		return fmt.Errorf("could not rename finished file: %w", err)
 	}
 	d.mu.Lock()
