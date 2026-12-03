@@ -87,7 +87,17 @@ func (d *Download) relocate(ctx context.Context) error {
 	d.mu.Lock()
 	f := d.st.Folder
 	if !d.folderOnLocked() {
+		// A regular download resumes in its original folder after an interrupted copy.
+		part := d.st.MovePart
 		d.mu.Unlock()
+		if part != "" {
+			if err := os.Remove(part); err == nil || errors.Is(err, fs.ErrNotExist) {
+				d.mu.Lock()
+				d.st.MovePart = ""
+				d.mu.Unlock()
+				d.changed()
+			}
+		}
 		return nil
 	}
 	target := f.Moving
@@ -109,7 +119,7 @@ func (d *Download) relocate(ctx context.Context) error {
 	}
 	m := &move{
 		target: target, oldOut: f.Out, oldPart: d.partPath(), partName: d.st.Filename, hasPart: d.st.Allocated,
-		moveOut: f.MoveOut, movePart: f.MovePart,
+		moveOut: f.MoveOut, movePart: d.st.MovePart,
 	}
 	copying := d.copyingLocked(target)
 	d.moving = copying
@@ -122,6 +132,7 @@ func (d *Download) relocate(ctx context.Context) error {
 
 	d.mu.Lock()
 	d.moving = false
+	d.st.MovePart = ""
 	if f = d.st.Folder; f == nil {
 		// Gone meanwhile (the mode can't go off once anything is freed, but
 		// a move of only the .part can happen before).
@@ -130,7 +141,7 @@ func (d *Download) relocate(ctx context.Context) error {
 	}
 	switch {
 	case err == nil:
-		f.Into, f.Moving, f.MoveError, f.MoveOut, f.MovePart = target, "", "", "", ""
+		f.Into, f.Moving, f.MoveError, f.MoveOut = target, "", "", ""
 		if m.newOut != "" {
 			f.Out, f.Made = m.newOut, true
 		}
@@ -141,9 +152,9 @@ func (d *Download) relocate(ctx context.Context) error {
 	case ctx.Err() != nil:
 		// Stopped partway: its copies are gone (undo), and it is tried
 		// again when the download next runs.
-		f.MoveOut, f.MovePart = "", ""
+		f.MoveOut = ""
 	default:
-		f.Moving, f.MoveError, f.MoveOut, f.MovePart = "", err.Error(), "", ""
+		f.Moving, f.MoveError, f.MoveOut = "", err.Error(), ""
 		log.Printf("download %s: %v", d.st.ID, err)
 	}
 	d.mu.Unlock()
@@ -183,6 +194,34 @@ func moveError(err error) error {
 	return fmt.Errorf("Couldn't move: %w", err) //lint:ignore ST1005 a sentence for the user
 }
 
+// movePartNoReplace moves a completed Set part on the same volume. The
+// destination must be free when Windows performs the move.
+func movePartNoReplace(src, dst string) error {
+	pathPtr := func(p string) (*uint16, error) {
+		// Like os.Rename, support extended-length paths on drives and shares.
+		if len(p) >= 248 && !strings.HasPrefix(p, `\\?\`) && !strings.HasPrefix(p, `\\.\`) {
+			full, err := windows.FullPath(p)
+			if err != nil {
+				return nil, err
+			}
+			p = `\\?\` + full
+			if share, ok := strings.CutPrefix(full, `\\`); ok {
+				p = `\\?\UNC\` + share
+			}
+		}
+		return windows.UTF16PtrFromString(p)
+	}
+	from, err := pathPtr(src)
+	if err != nil {
+		return err
+	}
+	to, err := pathPtr(dst)
+	if err != nil {
+		return err
+	}
+	return windows.MoveFileEx(from, to, 0)
+}
+
 func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.adopt() {
 		return nil
@@ -198,7 +237,7 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 		return moveError(err)
 	}
 	m.copiedOut = m.oldOut != "" && !sameDrive(m.oldOut, m.target)
-	m.copiedPart = m.hasPart && !sameDrive(m.oldPart, m.target)
+	copyingPart := m.hasPart && !sameDrive(m.oldPart, m.target)
 	if m.copiedOut {
 		// Copying would work around a file held open, but the old folder
 		// couldn't be deleted after: find out first, as a rename would.
@@ -213,7 +252,7 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.copiedOut {
 		need += treeSize(m.oldOut)
 	}
-	if m.copiedPart {
+	if copyingPart {
 		need += allocatedSize(m.oldPart)
 	}
 	if need > 0 {
@@ -227,15 +266,10 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.hasPart {
 		m.newPart = filepath.Join(m.target, uniqueName(m.target, m.partName, "", partSuffix)+partSuffix)
 	}
-	if m.copiedOut || m.copiedPart {
+	if m.copiedOut {
 		// Saved before copying, so a crash midway knows what to clear up.
 		d.mu.Lock()
-		if m.copiedOut {
-			d.st.Folder.MoveOut = m.newOut
-		}
-		if m.copiedPart {
-			d.st.Folder.MovePart = m.newPart
-		}
+		d.st.Folder.MoveOut = m.newOut
 		d.mu.Unlock()
 		d.changed()
 	}
@@ -244,8 +278,14 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	// a .part is simply put back.
 	if m.hasPart {
 		var err error
-		if m.copiedPart {
-			err = copySparse(ctx, m.oldPart, m.newPart)
+		if copyingPart {
+			err = copySparse(ctx, m.oldPart, m.newPart, func() {
+				d.mu.Lock()
+				d.st.MovePart = m.newPart
+				d.mu.Unlock()
+				d.changed()
+			})
+			m.copiedPart = err == nil
 		} else if err = os.Rename(m.oldPart, m.newPart); err == nil {
 			m.renamedPart = true
 		}
@@ -467,7 +507,7 @@ func copyFile(ctx context.Context, src, dst string, fi fs.FileInfo) error {
 
 // copySparse copies the sparse file src to dst, which mustn't exist: only
 // its allocated ranges are read and written, the rest stays a hole.
-func copySparse(ctx context.Context, src, dst string) error {
+func copySparse(ctx context.Context, src, dst string, created func()) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -484,6 +524,9 @@ func copySparse(ctx context.Context, src, dst string) error {
 	out, err := os.OpenFile(dst, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
+	}
+	if created != nil {
+		created()
 	}
 	err = func() error {
 		if err := winutil.SetSparse(out, true); err != nil {

@@ -54,13 +54,14 @@ type Set struct {
 	finished atomic.Bool              // all extracted: no part's .part is needed
 	cost     atomic.Int64             // RestartCost, as of the last step
 
+	// mu guards publication of the run and its lifecycle.
 	cancel context.CancelFunc
 	done   chan struct{}
+	run    *setRun
 
 	// A move of a part's folder needs the run's handles closed (Hold).
 	holds  atomic.Int32
 	stepMu sync.Mutex // held while the loop steps; guards run
-	run    *setRun    // the loop\'s
 	curMu  sync.Mutex
 	cur    context.CancelFunc                           // the step under way
 	stepFn func(context.Context, *setRun) (bool, error) // tests: stands in for step
@@ -69,9 +70,18 @@ type Set struct {
 
 // Start extracts in the background until Stop.
 func (s *Set) Start() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done != nil {
+		select {
+		case <-s.done:
+		default:
+			return
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel, s.done = cancel, make(chan struct{})
-	go s.loop(ctx)
+	s.run, s.cancel, s.done, s.stopped = &setRun{}, cancel, make(chan struct{}), false
+	go s.loop(ctx, s.run, s.done)
 }
 
 // Holds is whether d is one of the Set's parts.
@@ -88,9 +98,12 @@ func (s *Set) Holds(d *Download) bool {
 
 // Stop stops extracting and waits until it has.
 func (s *Set) Stop() {
-	if s.cancel != nil {
-		s.cancel()
-		<-s.done
+	s.mu.Lock()
+	cancel, done := s.cancel, s.done
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
 	}
 }
 
@@ -130,23 +143,20 @@ func (r *setRun) close() {
 	}
 }
 
-func (s *Set) loop(ctx context.Context) {
-	run := &setRun{}
-	s.run = run
+func (s *Set) loop(ctx context.Context, run *setRun, done chan struct{}) {
 	defer func() {
 		s.stepMu.Lock()
 		defer s.stepMu.Unlock()
-		if run.parts != nil {
-			run.close()
-		}
+		s.dropRun(run)
 		s.empty(run, true)
-		close(s.done)
+		close(done)
 	}()
 	t := time.NewTicker(stepEvery)
 	defer t.Stop()
 	logged := "" // the error last logged: one that stays is tried again, so not every time
 	fails := 0   // steps failed in a row: the wait before the next grows (renameDelay)
 	for {
+		s.stepMu.Lock()
 		more, err := s.runStep(ctx, run)
 		if err == nil {
 			logged, fails = "", 0
@@ -166,12 +176,10 @@ func (s *Set) loop(ctx context.Context) {
 			if run.parts != nil {
 				run.close()
 			}
-			s.stepMu.Lock()
 			*run = setRun{note: run.note, failing: failing}
-			s.stepMu.Unlock()
 		}
-		s.stepMu.Lock()
 		s.publish(run)
+		settled := run.settled
 		s.stepMu.Unlock()
 		if !more {
 			wait := t.C
@@ -182,7 +190,7 @@ func (s *Set) loop(ctx context.Context) {
 				wait = tm.C
 			}
 			var park chan struct{} // nil never fires
-			if fails == 0 && run.settled {
+			if fails == 0 && settled {
 				wait, park = nil, s.wake // nothing to do until a member changes
 			}
 			select {
@@ -195,11 +203,8 @@ func (s *Set) loop(ctx context.Context) {
 	}
 }
 
-// runStep is one step of the loop, not while a move has the run's handles
-// closed (Hold).
+// runStep performs one step with stepMu held, unless a move needs its handles closed.
 func (s *Set) runStep(ctx context.Context, run *setRun) (more bool, err error) {
-	s.stepMu.Lock()
-	defer s.stepMu.Unlock()
 	if s.holds.Load() > 0 {
 		s.dropRun(run)
 		return false, nil
@@ -209,6 +214,11 @@ func (s *Set) runStep(ctx context.Context, run *setRun) (more bool, err error) {
 	s.curMu.Lock()
 	s.cur = cancel
 	s.curMu.Unlock()
+	defer func() {
+		s.curMu.Lock()
+		s.cur = nil
+		s.curMu.Unlock()
+	}()
 	if s.holds.Load() > 0 {
 		cancel()
 	}
@@ -236,17 +246,21 @@ func (s *Set) dropRun(run *setRun) {
 // can't be moved while it has them open. The run is built again from the
 // parts' record after.
 func (s *Set) Hold() (release func()) {
-	if s.done == nil {
+	s.mu.Lock()
+	run := s.run
+	if run == nil {
+		s.mu.Unlock()
 		return func() {}
 	}
 	s.holds.Add(1)
+	s.mu.Unlock()
 	s.curMu.Lock()
 	if s.cur != nil {
 		s.cur()
 	}
 	s.curMu.Unlock()
 	s.stepMu.Lock() // the step under way has ended
-	s.dropRun(s.run)
+	s.dropRun(run)
 	s.stepMu.Unlock()
 	return func() {
 		s.holds.Add(-1)
@@ -284,7 +298,7 @@ func (s *Set) step(ctx context.Context, run *setRun) (more bool, err error) {
 	if ok && !p1.on && !p1.completed && strings.HasPrefix(p1.note, archive.ErrSplit.Error()) {
 		// A plain x.rar read as one archive before its x.r00 was there: it is the set's part 1.
 		p1.d.mu.Lock()
-		if f := p1.d.st.Folder; f != nil && !f.locked() {
+		if f := p1.d.st.Folder; f != nil && !f.locked() && !p1.d.needsMirrorCheckLocked() {
 			f.On, f.Note = true, ""
 			p1.on = true
 		}
@@ -667,12 +681,15 @@ func (s *Set) follow(p1 partInfo, members map[int]partInfo) {
 		if d.st.Folder == nil {
 			d.st.Folder = &Folder{}
 		}
-		if d.st.Folder.locked() {
+		if d.st.Folder.locked() || d.st.Allocated && d.needsMirrorCheckLocked() {
 			d.mu.Unlock()
 			continue // its bytes are freed: its choice can't change any more
 		}
 		// The Note goes too: one read alone before its set was known says it is a part of one.
 		d.st.Folder.On, d.st.Folder.Auto, d.st.Folder.Note = true, false, ""
+		if d.needsMirrorCheckLocked() {
+			d.pinMirrorLocked()
+		}
 		d.st.Folder.Keep, d.st.Folder.Keeping = keep, keeping
 		// Part 1 with no folder of its own doesn't undo one the user gave a part:
 		// SetFolder reaches part 1 just after (ApplyToMates), and a part whose

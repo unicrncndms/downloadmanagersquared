@@ -468,7 +468,7 @@ func TestDiscardDeletesTheFolderAndThePart(t *testing.T) {
 	os.WriteFile(filepath.Join(out, "sub", "a.txt"), []byte("a"), 0o644)
 	part := filepath.Join(dir, "big.zip"+partSuffix)
 	os.WriteFile(part, []byte("zip"), 0o644)
-	d := New(&testEnv{}, State{ID: "f8", Dir: dir, Filename: "big.zip", Status: StatusPaused,
+	d := New(&testEnv{}, State{ID: "f8", Dir: dir, Filename: "big.zip", Status: StatusPaused, Allocated: true,
 		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Freed: []Range{{0, 1}}}})
 	if d.Path() != out {
 		t.Fatalf("path %s, want the folder", d.Path())
@@ -488,7 +488,7 @@ func TestDiscardLeavesAFolderTheEngineDidNotMake(t *testing.T) {
 	os.WriteFile(filepath.Join(out, "a.txt"), []byte("a"), 0o644)
 	part := filepath.Join(dir, "big.zip"+partSuffix)
 	os.WriteFile(part, []byte("zip"), 0o644)
-	d := New(&testEnv{}, State{ID: "f8b", Dir: dir, Filename: "big.zip", Status: StatusPaused,
+	d := New(&testEnv{}, State{ID: "f8b", Dir: dir, Filename: "big.zip", Status: StatusPaused, Allocated: true,
 		Folder: &Folder{On: true, Into: dir, Out: out, Freed: []Range{{0, 1}}}})
 	d.Discard(true)
 	if got := names(t, dir); len(got) != 1 || got[0] != "mine" {

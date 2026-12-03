@@ -49,7 +49,7 @@ type Folder struct {
 	Moving    string `json:"moving,omitempty"`    // the folder it is moving to, until it has
 	MoveError string `json:"moveError,omitempty"` // why the last move didn't happen
 	MoveOut   string `json:"moveOut,omitempty"`   // where a move between drives copies the folder to, for a retry after a crash
-	MovePart  string `json:"movePart,omitempty"`  // and the .part
+	MovePart  string `json:"movePart,omitempty"`  // legacy location, migrated to State.MovePart
 
 	// The last run ended because the extraction failed, not the download:
 	// the card says "Extraction failed", and Resume tries it again.
@@ -222,6 +222,8 @@ func (d *Download) folderWhyNotLocked() string {
 		return notZipNote
 	case d.st.SHA256 != "" || d.st.MD5 != "":
 		return checksumNote
+	case d.st.Allocated && d.needsMirrorCheckLocked():
+		return errUnverifiedMirrors.Error()
 	case d.st.Probed && !d.st.RangeOK:
 		return noRangesNote
 	}
@@ -299,6 +301,9 @@ func (d *Download) setFolderLocked(on bool) error {
 		d.st.Folder = f
 	}
 	f.On, f.Auto, f.Note = on, false, ""
+	if on && d.needsMirrorCheckLocked() {
+		d.pinMirrorLocked()
+	}
 	if on && f.Into != "" && !d.st.Allocated {
 		d.st.Dir = f.Into
 	}
@@ -439,8 +444,8 @@ func (d *Download) SetFolderInto(dir string) error {
 			d.dropParked()
 			d.mu.Lock()
 		}
-		if !strings.EqualFold(d.st.Dir, dir) && os.MkdirAll(dir, 0o755) == nil &&
-			os.Rename(d.partPath(), filepath.Join(dir, d.st.Filename+partSuffix)) == nil {
+		if d.st.Allocated && !strings.EqualFold(d.st.Dir, dir) && os.MkdirAll(dir, 0o755) == nil &&
+			movePartNoReplace(d.partPath(), filepath.Join(dir, d.st.Filename+partSuffix)) == nil {
 			d.st.Dir = dir
 		}
 		d.mu.Unlock()
