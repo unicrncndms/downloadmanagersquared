@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -453,5 +454,36 @@ func TestLegacyStateOwnsNoSkippedFileThatWasThere(t *testing.T) {
 	tor.Discard(true)
 	if string(rvRead(mine)) != "mine" {
 		t.Fatal("deleting the torrent deleted a skipped file the user had")
+	}
+}
+
+// Check and use it on one file of several, the other missing: the piece they
+// share fails, so the file can't be used, and it is left as it is.
+func TestCheckAndUseWithASharedPieceLeavesTheFile(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	f0 := make([]byte, 300<<10) // pieces are 256 KiB: the second spans both files
+	rand.Read(f0)
+	os.WriteFile(filepath.Join(src, "pack", "f0.bin"), f0, 0o644)
+	os.WriteFile(filepath.Join(src, "pack", "f1.bin"), make([]byte, 300<<10), 0o644)
+	sw := newSwarmOf(t, 0, src, "pack", false)
+	s := rvSession(t, Config{OnExists: rvCheck})
+	dir := t.TempDir()
+	mine := filepath.Join(dir, "pack", "f0.bin")
+	os.MkdirAll(filepath.Dir(mine), 0o755)
+	os.WriteFile(mine, f0, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the check to refuse it", 10*time.Second, func() bool { return tor.Status() == download.StatusFailed })
+	if e := tor.State().Error; !strings.Contains(e, "could not be checked whole") {
+		t.Fatalf("error %q, want it to say the file could not be checked whole", e)
+	}
+	if !bytes.Equal(rvRead(mine), f0) || exists(mine+".part") {
+		t.Fatal("the file was moved or changed")
 	}
 }

@@ -224,20 +224,31 @@ func (t *Torrent) settleAdoptedLocked(info *metainfo.Info, complete []bool) {
 		return
 	}
 	files := info.UpvertedFiles()
-	var bad []string
+	var bad, shared []string // a failed piece of the file's own; one it shares with another file
 	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
 		if p == "" || !slices.Contains(t.st.Adopted, p) {
 			continue
 		}
+		rel, _ := filepath.Rel(t.st.Dir, p)
+		var own, other bool
 		for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(complete); k++ {
 			if !complete[k] {
-				rel, _ := filepath.Rel(t.st.Dir, p)
-				bad = append(bad, `"`+rel+`"`)
-				break
+				start, end := int64(k)*info.PieceLength, min(int64(k+1)*info.PieceLength, info.TotalLength())
+				if start >= files[i].TorrentOffset && end <= files[i].TorrentOffset+files[i].Length {
+					own = true
+				} else {
+					other = true
+				}
 			}
 		}
+		switch {
+		case own:
+			bad = append(bad, `"`+rel+`"`)
+		case other:
+			shared = append(shared, `"`+rel+`"`)
+		}
 	}
-	if len(bad) == 0 {
+	if len(bad) == 0 && len(shared) == 0 {
 		t.st.Adopted = nil
 		return
 	}
@@ -246,5 +257,14 @@ func (t *Torrent) settleAdoptedLocked(info *metainfo.Info, complete []bool) {
 	t.st.Adopted = nil
 	t.dropLocked()
 	t.st.Status = download.StatusFailed
-	t.st.Error = strings.Join(bad, ", ") + " differs from the torrent: some pieces failed the check. It was left as it is."
+	var why []string
+	if len(bad) > 0 {
+		why = append(why, strings.Join(bad, ", ")+" differs from the torrent: some of its pieces failed the check.")
+	}
+	if len(shared) > 0 {
+		// shortcut: a piece shared with a file not there (or not right) fails as a whole, and is
+		// never fetched into the adopted file; upgrade if users need such a torrent completed.
+		why = append(why, strings.Join(shared, ", ")+" could not be checked whole: a piece it shares with another file failed.")
+	}
+	t.st.Error = strings.Join(why, " ") + " It was left as it is."
 }
