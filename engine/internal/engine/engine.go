@@ -593,9 +593,16 @@ func (e *Engine) noticeVPN(up bool) {
 }
 
 func (e *Engine) saveSettingsLocked() {
-	if err := atomicfile.WriteJSON(filepath.Join(e.dir, "settings.json"), e.settings); err != nil {
-		log.Printf("saving settings: %v", err)
+	e.saveSettings(e.settings)
+}
+
+func (e *Engine) saveSettings(s Settings) error {
+	if err := atomicfile.WriteJSON(filepath.Join(e.dir, "settings.json"), s); err != nil {
+		err = fmt.Errorf("saving settings: %w", err)
+		log.Print(err)
+		return err
 	}
+	return nil
 }
 
 func (e *Engine) ETAWindow() time.Duration {

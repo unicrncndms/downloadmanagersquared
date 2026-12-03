@@ -13,10 +13,10 @@ func TestSpeedUnitSettingDefaultsToBytesAndRejectsOtherValues(t *testing.T) {
 		t.Fatalf("default speedUnit %q, want %q", got, SpeedBytes)
 	}
 	bits, junk := SpeedBits, "furlongs"
-	if s := e.setSettings(settingsPatch{SpeedUnit: &bits, DownloadLimit: new(int64)}); s.SpeedUnit != SpeedBits || e.SpeedUnit() != SpeedBits {
-		t.Fatalf("after setting %q: %q", SpeedBits, s.SpeedUnit)
+	if s, err := e.setSettings(settingsPatch{SpeedUnit: &bits, DownloadLimit: new(int64)}); err != nil || s.SpeedUnit != SpeedBits || e.SpeedUnit() != SpeedBits {
+		t.Fatalf("after setting %q: %q, err %v", SpeedBits, s.SpeedUnit, err)
 	}
-	if s := e.setSettings(settingsPatch{SpeedUnit: &junk}); s.SpeedUnit != SpeedBytes {
-		t.Fatalf("an unknown unit gave %q, want %q", s.SpeedUnit, SpeedBytes)
+	if s, err := e.setSettings(settingsPatch{SpeedUnit: &junk}); err != nil || s.SpeedUnit != SpeedBytes {
+		t.Fatalf("an unknown unit gave %q, want %q, err %v", s.SpeedUnit, SpeedBytes, err)
 	}
 }

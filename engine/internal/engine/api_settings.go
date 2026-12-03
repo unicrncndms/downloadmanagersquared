@@ -13,8 +13,8 @@ import (
 
 // setSettings changes the settings the patch names and applies what follows
 // from them.
-func (e *Engine) setSettings(p settingsPatch) Settings {
-	s := e.applySettings(func(s *Settings) {
+func (e *Engine) setSettings(p settingsPatch) (Settings, error) {
+	s, err := e.applySettings(func(s *Settings) {
 		if p.ForgetNetworkShare != "" {
 			root := shareRoot(p.ForgetNetworkShare)
 			s.NetworkShares = slices.DeleteFunc(s.NetworkShares, func(share string) bool { return share == root })
@@ -125,6 +125,9 @@ func (e *Engine) setSettings(p settingsPatch) Settings {
 			s.FoldedSections = *p.FoldedSections
 		}
 	})
+	if err != nil {
+		return Settings{}, err
+	}
 	if p.IPv6 != nil {
 		e.refreshInterfaces() // IPv6-only interfaces come or go, the others get new bindings
 	}
@@ -135,11 +138,11 @@ func (e *Engine) setSettings(p settingsPatch) Settings {
 	if p.VPNTorrent != nil {
 		e.setVPNAll(true, s.VPNTorrent)
 	}
-	return s
+	return s, nil
 }
 
 // restoreSettings puts the settings page's choices back to the defaults.
-func (e *Engine) restoreSettings() Settings {
+func (e *Engine) restoreSettings() (Settings, error) {
 	return e.applySettings(func(s *Settings) { *s = s.restored() })
 }
 
@@ -158,7 +161,7 @@ func (e *Engine) SpeedUnit() string {
 }
 
 // setInterface changes the settings of one interface.
-func (e *Engine) setInterface(p ifacePatch) Settings {
+func (e *Engine) setInterface(p ifacePatch) (Settings, error) {
 	return e.applySettings(func(s *Settings) {
 		is := s.Interfaces[p.ID]
 		if is == nil {
@@ -268,7 +271,7 @@ func cleanLabel(s string) string {
 // its settings, its tunnel and its place in the list.
 func (e *Engine) forgetInterface(id string) error {
 	var err error
-	e.applySettings(func(s *Settings) {
+	_, saveErr := e.applySettings(func(s *Settings) {
 		if ent := e.ifaces[id]; ent != nil {
 			if ent.present {
 				err = errors.New("that connection is in use now")
@@ -288,21 +291,26 @@ func (e *Engine) forgetInterface(id string) error {
 	if err == nil {
 		_ = e.vpn.Remove(id) // none configured is fine
 	}
-	return err
+	return errors.Join(err, saveErr)
 }
 
-func (e *Engine) applySettings(f func(*Settings)) Settings {
+func (e *Engine) applySettings(f func(*Settings)) (Settings, error) {
 	e.mu.Lock()
-	f(&e.settings)
-	e.settings.normalize()
+	next := e.settings.clone()
+	f(&next)
+	next.normalize()
+	if err := e.saveSettings(next); err != nil {
+		e.mu.Unlock()
+		return Settings{}, err
+	}
+	e.settings = next
 	logprivacy.Set(logprivacy.Parse(e.settings.LogPrivacy)) // the log writer can't take e.mu: it may run under it
 	e.keepingNow()
-	e.saveSettingsLocked()
 	e.applyLimitsLocked()
 	s := e.settings.clone()
 	e.mu.Unlock()
 	e.tickVPN(time.Now()) // a tunnel follows its interface being switched off or on
 	e.syncTorrentIfaces() // enabled interfaces, upload or the main one may have changed
 	e.broadcast("settings", s)
-	return s
+	return s, nil
 }

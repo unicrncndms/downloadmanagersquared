@@ -484,12 +484,12 @@ var methods = map[string]handler{
 				}
 			}
 		}
-		return e.setSettings(p), nil
+		return e.setSettings(p)
 	}),
-	"restoreSettings": bare(func(e *Engine) (any, error) { return e.restoreSettings(), nil }),
+	"restoreSettings": bare(func(e *Engine) (any, error) { return e.restoreSettings() }),
 	"openLog":         bare(func(e *Engine) (any, error) { return nil, openFile(filepath.Join(e.dir, "engine.log")) }),
 	"openDataFolder":  bare(func(e *Engine) (any, error) { return nil, openFile(e.dir) }),
-	"setInterface":    with(func(e *Engine, p ifacePatch) (any, error) { return e.setInterface(p), nil }),
+	"setInterface":    with(func(e *Engine, p ifacePatch) (any, error) { return e.setInterface(p) }),
 	"importTunnel": ack(func(e *Engine, p importParams) error {
 		if p.Iface == "" {
 			return errors.New("no connection to carry the tunnel")
@@ -498,7 +498,9 @@ var methods = map[string]handler{
 	}),
 	"setPia": ack(func(e *Engine, p piaParams) error {
 		if p.Region != nil {
-			e.applySettings(func(s *Settings) { s.PIARegion = *p.Region })
+			if _, err := e.applySettings(func(s *Settings) { s.PIARegion = *p.Region }); err != nil {
+				return err
+			}
 			e.vpn.SetPIARegion(*p.Region)
 		}
 		if p.User != "" {
