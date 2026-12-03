@@ -1114,7 +1114,7 @@ func (t *Torrent) DeleteFiles(del func(string) error) error {
 }
 
 // ownedLocked are the files the torrent created or adopted; for a state from
-// an older version not started since (legacy), its chosen files, as it had them.
+// an older version not started since (legacy), legacyOwned.
 func (t *Torrent) ownedLocked() []string {
 	if !t.st.legacy {
 		return t.st.Owned
@@ -1123,14 +1123,7 @@ func (t *Torrent) ownedLocked() []string {
 	if err != nil {
 		return nil
 	}
-	skipped := skipSet(t.st.Skip)
-	var out []string
-	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
-		if p != "" && !has(skipped, i) {
-			out = append(out, p)
-		}
-	}
-	return out
+	return legacyOwned(diskPaths(t.st.Dir, t.rootLocked(info), info), t.st.Skip, t.ranLocked(info))
 }
 
 // diskPaths are where the file storage keeps the torrent's files under dir,

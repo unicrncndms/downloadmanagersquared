@@ -457,6 +457,45 @@ func TestLegacyStateOwnsNoSkippedFileThatWasThere(t *testing.T) {
 	}
 }
 
+// A state from an older version that never ran (not finished, no piece kept)
+// does not own a file at a chosen path: the file follows the setting, and the
+// recovery check never moves it to .part.
+func TestLegacyStateThatNeverRanLeavesAFileThatWasThere(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	s := rvSession(t, Config{Completion: rvBolt(t), Unclean: true})
+	dir := t.TempDir()
+	mine := make([]byte, len(sw.data))
+	rand.Read(mine)
+	final := filepath.Join(dir, sw.info.Name)
+	os.WriteFile(final, mine, 0o644)
+	b, _ := json.Marshal(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	var raw map[string]any
+	json.Unmarshal(b, &raw)
+	delete(raw, "owned") // as an older version saved it
+	b, _ = json.Marshal(raw)
+	var st State
+	if err := json.Unmarshal(b, &st); err != nil || !st.legacy {
+		t.Fatalf("read as legacy %v (%v)", st.legacy, err)
+	}
+	tor, err := s.Add(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the check to end", 20*time.Second, func() bool { return tor.Status() == download.StatusRunning })
+	time.Sleep(300 * time.Millisecond)
+	if !bytes.Equal(rvRead(final), mine) || exists(final+".part") {
+		t.Fatal("the file that was there was moved or changed")
+	}
+	tor.Stop(download.StatusPaused)
+	tor.Discard(true)
+	if !bytes.Equal(rvRead(final), mine) {
+		t.Fatal("deleting the torrent deleted the file that was there")
+	}
+}
+
 // Check and use it on one file of several, the other missing: the piece they
 // share fails, so the file can't be used, and it is left as it is.
 func TestCheckAndUseWithASharedPieceLeavesTheFile(t *testing.T) {

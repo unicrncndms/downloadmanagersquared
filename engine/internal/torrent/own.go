@@ -87,17 +87,9 @@ func (t *Torrent) conflictsLocked(info *metainfo.Info, paths []string, skip []in
 func (t *Torrent) claimLocked(info *metainfo.Info, setting string) (ok bool, ask string, overwrite bool) {
 	dir := t.st.Dir
 	paths := diskPaths(dir, t.rootLocked(info), info)
-	if t.st.legacy { // kept no record: what is at its chosen paths was its own, as before
+	if t.st.legacy { // kept no record: its chosen files are its own if it ran; the rest follows the setting
 		t.st.legacy = false
-		skipped := skipSet(t.st.Skip)
-		t.st.Owned = []string{}
-		for i, p := range paths {
-			if p != "" && !has(skipped, i) && (exists(p) || exists(p+".part")) {
-				t.st.Owned = append(t.st.Owned, p)
-			}
-		}
-		t.sortPathsLocked(info, paths)
-		return true, "", false
+		t.st.Owned = legacyOwned(paths, t.st.Skip, t.ranLocked(info))
 	}
 	fail := func(msg string) (bool, string, bool) {
 		t.dropLocked()
@@ -211,6 +203,31 @@ func (t *Torrent) recordWrittenLocked() {
 	})
 }
 
+// ranLocked is whether a state from a version that kept no record of the
+// torrent's files shows it ran: it finished, or the kept completion knows its pieces.
+func (t *Torrent) ranLocked(info *metainfo.Info) bool {
+	if !t.st.Finished.IsZero() {
+		return true
+	}
+	var ih metainfo.Hash
+	pc := t.s.cfg.Completion
+	return pc != nil && ih.FromHexString(t.hash) == nil && !ih.IsZero() && keptAny(pc, ih, info.NumPieces())
+}
+
+// legacyOwned are the files a state that kept no record owns: if it ran, what
+// is at its chosen paths, as an older version had it; if not, only a chosen
+// file's .part with no file beside it, which only the torrent writes.
+func legacyOwned(paths []string, skip []int, ran bool) []string {
+	skipped := skipSet(skip)
+	out := []string{}
+	for i, p := range paths {
+		if p != "" && !has(skipped, i) && (ran && exists(p) || !exists(p) && exists(p+".part")) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // claim is claimLocked as run calls it: false if the torrent left the swarm.
 func (t *Torrent) claim(ctx context.Context, info *metainfo.Info) bool {
 	var ok, overwrite bool
@@ -249,8 +266,6 @@ func (t *Torrent) AnswerExists(how string) error {
 // (a skipped file the user had at its path) or are being adopted: the storage
 // must never write them, nor move the file aside on a failed hash (a whole
 // check hashes skipped files' pieces too). Called after claim.
-// shortcut: a legacy state skips claim's conflict check, so a user's skipped
-// file sharing a piece with a chosen one stalls that piece; upgrade if seen.
 func (t *Torrent) protectedPiecesLocked(info *metainfo.Info) []bool {
 	out := make([]bool, info.NumPieces())
 	files := info.UpvertedFiles()
