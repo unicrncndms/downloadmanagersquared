@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"errors"
 	"log"
 	"maps"
 	"os"
@@ -118,11 +119,16 @@ func (q *Queue) saveWinPaused() {
 	q.mu.Lock()
 	ids := slices.Sorted(maps.Keys(q.winPaused))
 	q.mu.Unlock()
+	var err error
 	if len(ids) == 0 {
-		os.Remove(q.windowPath())
-		return
+		if err = os.Remove(q.windowPath()); errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+	} else {
+		err = winWrite(q.windowPath(), ids)
 	}
-	if err := winWrite(q.windowPath(), ids); err != nil {
+	q.winDirty.Store(err != nil) // Save tries again
+	if err != nil {
 		log.Printf("saving the entries the window paused: %v", err)
 	}
 }

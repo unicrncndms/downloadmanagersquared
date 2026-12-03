@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"testing"
+	"time"
 )
 
 // Ticket 74: a state file that can't be deleted keeps the row and its files,
@@ -35,5 +36,57 @@ func TestRemoveKeepsTheRowWhenItsStateCannotBeDeleted(t *testing.T) {
 	}
 	if _, err := os.Stat(q.statePath("downloads", a.id)); err == nil {
 		t.Fatal("state file left")
+	}
+}
+
+// A second Remove of a row whose removal waits is told so, not that it is gone.
+func TestASecondRemoveOfARowInRemovalIsRefused(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows refuses to delete an open file")
+	}
+	a := queued(false)
+	q := newQueue(t, a)
+	q.Save()
+	f, err := os.Open(q.statePath("downloads", a.id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	q.saveMu.Lock() // the first removal waits here
+	done := make(chan struct{})
+	go func() { q.RemoveMany([]string{a.id}, true); close(done) }()
+	for {
+		q.mu.Lock()
+		in := q.inRemoval(a.id)
+		q.mu.Unlock()
+		if in {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := q.Remove(a.id, true); err == nil {
+		t.Fatal("the second Remove reported success")
+	}
+	q.saveMu.Unlock()
+	<-done
+	if _, err := q.Get(a.id); err != nil {
+		t.Fatal("the row did not come back after its removal failed")
+	}
+}
+
+// Once a removal has deleted the state, no checkpoint is told it saved.
+func TestACheckpointAfterTheStateWasDeletedIsNotSaved(t *testing.T) {
+	a := queued(false)
+	q := newQueue(t, a)
+	q.mu.Lock()
+	q.removing = map[string]bool{a.id: true}
+	q.mu.Unlock()
+	if err := q.SaveNow(a.id); err == nil {
+		t.Fatal("SaveNow reported success")
+	}
+	q.MarkDirty(a.id)
+	q.Save()
+	if _, err := os.Stat(q.statePath("downloads", a.id)); err == nil {
+		t.Fatal("the state was written back")
 	}
 }
