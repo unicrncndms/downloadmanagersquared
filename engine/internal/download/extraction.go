@@ -205,8 +205,8 @@ func (e *Extraction) step(ctx context.Context, parts []archivePart, missing []ar
 	}
 	e.streaming.Store(e.x.Streaming())
 	e.passed = e.x.Passed()
-	if errors.Is(xerr, archive.ErrWrongPassword) {
-		return e.askPassword(parts[0], true)
+	if errors.Is(xerr, archive.ErrPassword) || errors.Is(xerr, archive.ErrWrongPassword) {
+		return e.askPassword(parts[0], errors.Is(xerr, archive.ErrWrongPassword))
 	}
 	if xerr != nil && (!exists(e.out) || goneInside(xerr, e.out)) {
 		xerr = errFolderRemoved
@@ -423,8 +423,7 @@ func (e *Extraction) refetchList(parts []archivePart, total int64) bool {
 }
 
 // askPassword has the extraction wait for the archive's password, the first
-// one or after a wrong one. Part 1 holds it, as it holds the switch; the
-// downloads go on, as nothing is freed until the archive opens.
+// one or after a wrong one. Part 1 holds it, as it holds the switch.
 func (e *Extraction) askPassword(p1 archivePart, wrong bool) (bool, error) {
 	e.close()
 	e.arc, e.asking = nil, true

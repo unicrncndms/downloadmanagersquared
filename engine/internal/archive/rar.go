@@ -153,7 +153,7 @@ func readRar(r io.ReaderAt, size int64, ver int, password string, set bool) (*Ar
 	e := Entry{Name: "the archive", Stored: "the archive", Method: methodRar, CompressedSize: size, Size: size, Start: 0, End: size}
 	// Total is a guess: the files' sizes are only known as they come.
 	return &Archive{Entries: []Entry{e}, DirStart: size, Total: size, LargestCompressed: margin, rar: true,
-		encrypted: encrypted || err == nil && h.Encrypted}, nil
+		password: password, encrypted: encrypted || err == nil && h.Encrypted}, nil
 }
 
 func rarOptions(password string) []rardecode.Option {

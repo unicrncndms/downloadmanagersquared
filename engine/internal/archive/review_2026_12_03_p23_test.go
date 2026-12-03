@@ -1,6 +1,10 @@
 package archive
 
 import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,5 +40,65 @@ func TestReview06ZipFolderTimeCase(t *testing.T) {
 	}
 	if !fi.ModTime().Equal(dirWhen) {
 		t.Fatalf("Photos modified %v, want %v", fi.ModTime().UTC(), dirWhen)
+	}
+}
+
+// rwEncRar is a RAR5 whose first file is clear and whose second is encrypted
+// (a file encryption record, no password check), with clear headers.
+func rwEncRar() []byte {
+	file := func(name string, data []byte, enc bool) []byte {
+		var extra []byte
+		if enc {
+			rec := append(rarV(1), 0, 0, 0) // type, version 0, flags 0, kdf count 0
+			rec = append(rec, make([]byte, 32)...)
+			extra = append(rarV(uint64(len(rec))), rec...)
+		}
+		hflags := uint64(0x02)
+		if enc {
+			hflags |= 0x01
+		}
+		b := append(rarV(2), rarV(hflags)...)
+		if enc {
+			b = append(b, rarV(uint64(len(extra)))...)
+		}
+		b = append(b, rarV(uint64(len(data)))...)
+		b = append(b, rarV(0x04)...)
+		b = append(b, rarV(uint64(len(data)))...)
+		b = append(b, rarV(0)...)
+		b = binary.LittleEndian.AppendUint32(b, crc32.ChecksumIEEE(data))
+		b = append(b, rarV(0)...)
+		b = append(b, rarV(1)...)
+		b = append(b, rarV(uint64(len(name)))...)
+		b = append(b, name...)
+		b = append(b, extra...)
+		return append(rarBlock(b), data...)
+	}
+	out := []byte("Rar!\x1a\x07\x01\x00")
+	out = append(out, rarBlock([]byte{1, 0, 0})...)
+	out = append(out, file("a.txt", []byte("clear"), false)...)
+	out = append(out, file("b.txt", make([]byte, 16), true)...)
+	return append(out, rarBlock([]byte{5, 0, 0})...)
+}
+
+// Review 50: a password given up front is kept for a later encrypted file.
+func TestReview50RarLaterFilePassword(t *testing.T) {
+	t.Parallel()
+	data := rwEncRar()
+	d := newDownload(t, data)
+	d.arrive(0, int64(len(data)))
+	a, err := ReadWith(d.f, int64(len(data)), "secret")
+	if err != nil {
+		t.Fatalf("ReadWith: %v", err)
+	}
+	x := extractor(t, a, d.f, t.TempDir())
+	defer x.Close()
+	for {
+		r, err := x.Extract(context.Background(), d.missing)
+		if errors.Is(err, ErrPassword) {
+			t.Fatalf("the password given to ReadWith was dropped: %v", err)
+		}
+		if err != nil || !r.More {
+			return
+		}
 	}
 }
