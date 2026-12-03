@@ -439,7 +439,13 @@ func (t *Torrent) run(ctx context.Context) {
 		t.shared.wrote = make([]atomic.Bool, at.Info().NumPieces())
 	}
 	t.mu.Unlock()
-	t.openStorage(ctx)
+	if err := t.openStorage(ctx); err != nil {
+		t.update(ctx, func() {
+			t.dropLocked()
+			t.st.Status, t.st.Error = download.StatusFailed, "Its files can't be opened: "+err.Error()
+		})
+		return
+	}
 	t.syncLines(ctx) // the other lines get the info from here
 	// The check queues one piece at a time, so between two pieces nothing is
 	// "checking": it is over only when VerifyDataContext returns. Only a whole

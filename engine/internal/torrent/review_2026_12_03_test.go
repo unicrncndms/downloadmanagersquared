@@ -607,3 +607,26 @@ func TestAWholeCheckDoesNotPromoteAPartThatIsNotTheTorrents(t *testing.T) {
 		t.Fatal("the skipped file's .part was promoted or changed")
 	}
 }
+
+// A storage that can't open fails the torrent, which leaves the swarm and its
+// queue slot, rather than waiting on a line with nowhere to write.
+func TestAStorageThatCantOpenFailsTheTorrent(t *testing.T) {
+	t.Parallel()
+	sw := newMultiSwarm(t, 0, 256<<10, 256<<10)
+	s := rvSession(t, Config{})
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "pack"), []byte("mine"), 0o644) // a file where its folder goes
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the torrent to fail", 10*time.Second, func() bool { return tor.Status() == download.StatusFailed })
+	if tor.Active() || tor.State().Error == "" {
+		t.Fatalf("failed in the swarm %v, with error %q", tor.Active(), tor.State().Error)
+	}
+	if string(rvRead(filepath.Join(dir, "pack"))) != "mine" {
+		t.Fatal("the file in the way changed")
+	}
+}

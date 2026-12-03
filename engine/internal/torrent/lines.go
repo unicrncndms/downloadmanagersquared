@@ -1,6 +1,7 @@
 package torrent
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"slices"
@@ -168,15 +169,25 @@ func (t *Torrent) retire(lt *lineTor) {
 }
 
 // openStorage opens the storage of the lines carrying the torrent, once claim
-// settled its files; a line joining later opens its own (addLine).
-func (t *Torrent) openStorage(ctx context.Context) {
+// settled its files; a line joining later opens its own (addLine). The error
+// is the first line's, when none of the lines that tried could open it.
+func (t *Torrent) openStorage(ctx context.Context) error {
+	var first error
+	opened := false
 	for _, lt := range t.lineTors() {
 		if lt.at.Info() != nil {
 			if err := lt.at.OpenStorage(ctx, nil); err != nil {
 				log.Printf("torrent %s on %s: %v", t.hash, lt.is.ID, err)
+				first = cmp.Or(first, err)
+			} else {
+				opened = true
 			}
 		}
 	}
+	if opened {
+		return nil
+	}
+	return first
 }
 
 // addLine puts the torrent in is's client. main: it is the main line, which
