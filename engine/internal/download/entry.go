@@ -34,11 +34,18 @@ func (d *Download) Discard(deleteFile bool) {
 	movePart := d.st.MovePart
 	if d.st.Allocated {
 		part = d.partPath()
+		// Gone from its old path and at the planned one: the rename that was cut short went through. Else the plan owns nothing.
+		if rp := d.st.RenamePart; rp != "" && !exists(part) && exists(rp) {
+			part = rp
+		}
 	}
 	if f := d.st.Folder; f != nil {
 		if f.Made { // a folder the engine did not make may be the user's own
 			out, moveOut = f.Out, f.MoveOut
 			written = slices.Clone(f.Written)
+			if f.RenameOut != "" && !exists(out) && exists(f.RenameOut) {
+				out = f.RenameOut
+			}
 		}
 	}
 	d.mu.Unlock()

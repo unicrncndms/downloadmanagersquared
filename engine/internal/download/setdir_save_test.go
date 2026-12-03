@@ -60,7 +60,7 @@ func TestARunAdoptsAPartialRenamedBeforeItsStateWasSaved(t *testing.T) {
 	os.MkdirAll(to, 0o755)
 	moved := filepath.Join(to, filepath.Base(part))
 	d.mu.Lock()
-	d.st.MovePart = moved // what the saved intent says
+	d.st.RenamePart = moved // what the saved intent says
 	d.mu.Unlock()
 	if err := os.Rename(part, moved); err != nil {
 		t.Fatal(err)
@@ -68,7 +68,76 @@ func TestARunAdoptsAPartialRenamedBeforeItsStateWasSaved(t *testing.T) {
 	if err := d.relocate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if st := d.State(); st.Dir != to || st.MovePart != "" || !exists(d.partPath()) {
-		t.Fatalf("dir %q, move part %q", st.Dir, st.MovePart)
+	if st := d.State(); st.Dir != to || st.RenamePart != "" || !exists(d.partPath()) {
+		t.Fatalf("dir %q, rename plan %q", st.Dir, st.RenamePart)
+	}
+}
+
+// A plan that owns nothing (the old path is still there) leaves whatever is at
+// its path alone, at recovery and when the download is removed with its files.
+func TestAMovePlanDoesNotOwnItsDestination(t *testing.T) {
+	for _, discard := range []bool{false, true} {
+		root := t.TempDir()
+		from, to := filepath.Join(root, "a"), filepath.Join(root, "b")
+		d, part := pausedWithPart(t, &testEnv{}, from)
+		os.MkdirAll(to, 0o755)
+		other := filepath.Join(to, filepath.Base(part))
+		os.WriteFile(other, []byte("other"), 0o644)
+		d.mu.Lock()
+		d.st.RenamePart = other
+		d.mu.Unlock()
+		if discard {
+			d.Discard(true)
+		} else if err := d.relocate(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if mustRead(t, other) != "other" {
+			t.Fatalf("discard=%v: the other file was touched", discard)
+		}
+		if discard == exists(part) {
+			t.Fatalf("discard=%v: the partial at its old path exists: %v", discard, exists(part))
+		}
+	}
+}
+
+// A file that takes the planned name after the plan was saved is not replaced.
+func TestSetDirAndRenameNeverReplaceAFileThatAppearedMeanwhile(t *testing.T) {
+	root := t.TempDir()
+	from, to := filepath.Join(root, "a"), filepath.Join(root, "b")
+	d, _ := pausedWithPart(t, &testEnv{}, from)
+	os.MkdirAll(to, 0o755)
+	raceOnce(t, to, "a.bin"+partSuffix, "other")
+	if err := d.SetDir(to); err != nil {
+		t.Fatal(err)
+	}
+	if mustRead(t, filepath.Join(to, "a.bin"+partSuffix)) != "other" || mustRead(t, d.partPath()) != "data" || d.State().Filename == "a.bin" {
+		t.Fatalf("moved to %q", d.partPath())
+	}
+	raceOnce(t, to, "c.bin"+partSuffix, "other2")
+	if err := d.Rename("c.bin"); err != nil {
+		t.Fatal(err)
+	}
+	if mustRead(t, filepath.Join(to, "c.bin"+partSuffix)) != "other2" || mustRead(t, d.partPath()) != "data" || d.State().Filename == "c.bin" {
+		t.Fatalf("renamed to %q", d.partPath())
+	}
+}
+
+// A retry after a restart cut a move short keeps the partial it finds at the
+// new place, though the state still can't be saved.
+func TestARetriedSetDirKeepsTheAdoptedPartialWhenSavingFails(t *testing.T) {
+	root := t.TempDir()
+	from, to := filepath.Join(root, "a"), filepath.Join(root, "b")
+	env := &failSaveEnv{}
+	env.n.Store(1)
+	d, part := pausedWithPart(t, env, from)
+	os.MkdirAll(to, 0o755)
+	moved := filepath.Join(to, filepath.Base(part))
+	os.Rename(part, moved)
+	d.mu.Lock()
+	d.st.RenamePart = moved
+	d.mu.Unlock()
+	d.SetDir(to)
+	if mustRead(t, moved) != "data" {
+		t.Fatal("the partial was lost")
 	}
 }

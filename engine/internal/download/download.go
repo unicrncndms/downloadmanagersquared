@@ -87,7 +87,8 @@ type State struct {
 	WaitVPN     bool             `json:"waitVpn,omitempty"`   // paused because no tunnel is up under VPN only
 	WaitDrive   string           `json:"waitDrive,omitempty"` // paused because this drive (its root) is gone; resumes once it is back
 	Allocated   bool             `json:"allocated"`
-	MovePart    string           `json:"movePart,omitempty"` // owned target copy of the .part during a move
+	MovePart    string           `json:"movePart,omitempty"`   // owned target copy of the .part during a move
+	RenamePart  string           `json:"renamePart,omitempty"` // where a same-volume rename is about to put the .part: owns nothing until the old path is gone
 	SHA256      string           `json:"sha256,omitempty"`
 	MD5         string           `json:"md5,omitempty"`
 	HashResult  string           `json:"hashResult,omitempty"` // "match", or why the checksums don't match the finished file

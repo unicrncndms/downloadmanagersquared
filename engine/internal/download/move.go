@@ -89,9 +89,7 @@ func (d *Download) relocate(ctx context.Context) error {
 	if !d.folderOnLocked() {
 		// A regular download resumes in its original folder after an interrupted copy.
 		part := d.st.MovePart
-		if part != "" && d.st.Allocated && !exists(d.partPath()) && exists(part) {
-			// The move got as far as its rename (SetDir): the partial is at its new place.
-			d.st.Dir, d.st.Filename, d.st.MovePart = filepath.Dir(part), strings.TrimSuffix(filepath.Base(part), partSuffix), ""
+		if d.reconcileRenameLocked() {
 			d.mu.Unlock()
 			d.changed()
 			return nil
@@ -126,7 +124,7 @@ func (d *Download) relocate(ctx context.Context) error {
 	}
 	m := &move{
 		target: target, oldOut: f.Out, oldPart: d.partPath(), partName: d.st.Filename, hasPart: d.st.Allocated,
-		moveOut: f.MoveOut, movePart: d.st.MovePart,
+		moveOut: f.MoveOut, movePart: d.st.MovePart, renameOut: f.RenameOut, renamePart: d.st.RenamePart,
 	}
 	copying := d.copyingLocked(target)
 	d.moving = copying
@@ -148,7 +146,7 @@ func (d *Download) relocate(ctx context.Context) error {
 	}
 	switch {
 	case err == nil:
-		f.Into, f.Moving, f.MoveError, f.MoveOut = target, "", "", ""
+		f.Into, f.Moving, f.MoveError, f.MoveOut, f.RenameOut, d.st.RenamePart = target, "", "", "", "", ""
 		if m.newOut != "" {
 			f.Out, f.Made = m.newOut, true
 		}
@@ -159,9 +157,9 @@ func (d *Download) relocate(ctx context.Context) error {
 	case ctx.Err() != nil:
 		// Stopped partway: its copies are gone (undo), and it is tried
 		// again when the download next runs.
-		f.MoveOut = ""
+		f.MoveOut, f.RenameOut, d.st.RenamePart = "", "", ""
 	default:
-		f.Moving, f.MoveError, f.MoveOut = "", err.Error(), ""
+		f.Moving, f.MoveError, f.MoveOut, f.RenameOut, d.st.RenamePart = "", err.Error(), "", "", ""
 		log.Printf("download %s: %v", d.st.ID, err)
 	}
 	d.mu.Unlock()
@@ -186,6 +184,8 @@ type move struct {
 	hasPart         bool
 	moveOut         string // where an earlier try copied to, from the saved state
 	movePart        string
+	renameOut       string // where an earlier try was to rename to: ours only once the old path is gone
+	renamePart      string
 	newOut, newPart string
 	copiedOut       bool
 	copiedPart      bool
@@ -237,11 +237,12 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.moveOut != "" {
 		os.RemoveAll(m.moveOut)
 	}
-	// An earlier try renamed the .part (nothing is left at the old path): it is there already.
-	partThere := m.hasPart && m.movePart != "" && !exists(m.oldPart) && exists(m.movePart)
-	if m.movePart != "" && !partThere {
+	if m.movePart != "" {
 		os.Remove(m.movePart)
 	}
+	// An earlier try renamed them (nothing is left at the old path): they are there already.
+	partThere := m.hasPart && m.renamePart != "" && !exists(m.oldPart) && exists(m.renamePart)
+	outThere := m.oldOut != "" && m.renameOut != "" && !exists(m.oldOut) && exists(m.renameOut)
 	if err := os.MkdirAll(m.target, 0o755); err != nil {
 		return moveError(err)
 	}
@@ -276,30 +277,27 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 		m.newPart = filepath.Join(m.target, uniqueName(m.target, m.partName, "", partSuffix)+partSuffix)
 	}
 	if partThere {
-		m.newPart, m.renamedPart = m.movePart, true
+		m.newPart, m.renamedPart = m.renamePart, true
+	}
+	if outThere {
+		m.newOut, m.renamedOut = m.renameOut, true
 	}
 	if m.copiedOut {
-		// Saved before copying, so a crash midway knows what to clear up.
+		// Made here and saved before copying, so a crash midway knows what to clear up, and only what this made is cleared.
+		for range claimTries {
+			err := os.Mkdir(m.newOut, 0o755)
+			if !errors.Is(err, fs.ErrExist) {
+				if err != nil {
+					return moveError(err)
+				}
+				break
+			}
+			m.newOut = filepath.Join(m.target, uniqueName(m.target, filepath.Base(m.oldOut), ""))
+		}
 		d.mu.Lock()
 		d.st.Folder.MoveOut = m.newOut
 		d.mu.Unlock()
 		d.changed()
-	}
-
-	renamePart, renameOut := m.hasPart && !copyingPart && !partThere, m.oldOut != "" && !m.copiedOut
-	if renamePart || renameOut {
-		// A rename takes the old path at once: saved first, a crash or a save that fails after it still finds the move (adopt, relocate).
-		d.mu.Lock()
-		if renamePart {
-			d.st.MovePart = m.newPart
-		}
-		if renameOut && d.st.Folder != nil {
-			d.st.Folder.MoveOut = m.newOut
-		}
-		d.mu.Unlock()
-		if err := d.save(); err != nil {
-			return moveError(err)
-		}
 	}
 
 	// The .part first: a folder held open is what usually stops a move, and
@@ -314,20 +312,39 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 				d.changed()
 			})
 			m.copiedPart = err == nil
-		} else if err = os.Rename(m.oldPart, m.newPart); err == nil {
-			m.renamedPart = true
+		} else {
+			// The intent is saved before the rename takes the old path, but owns nothing: a file may be at the name.
+			var path string
+			path, err = renameFree(m.oldPart, m.target, m.partName, partSuffix, func(path string) error {
+				d.mu.Lock()
+				d.st.RenamePart = path
+				d.mu.Unlock()
+				return d.save()
+			})
+			if err == nil {
+				m.newPart, m.renamedPart = path, true
+			}
 		}
 		if err != nil {
 			m.undo()
 			return moveError(err)
 		}
 	}
-	if m.oldOut != "" {
+	if m.oldOut != "" && !outThere {
 		var err error
 		if m.copiedOut {
 			err = copyTree(ctx, m.oldOut, m.newOut)
-		} else if err = os.Rename(m.oldOut, m.newOut); err == nil {
-			m.renamedOut = true
+		} else {
+			var path string
+			path, err = renameFree(m.oldOut, m.target, filepath.Base(m.oldOut), "", func(path string) error {
+				d.mu.Lock()
+				d.st.Folder.RenameOut = path
+				d.mu.Unlock()
+				return d.save()
+			})
+			if err == nil {
+				m.newOut, m.renamedOut = path, true
+			}
 		}
 		if err != nil {
 			m.undo()
@@ -365,20 +382,39 @@ func (m *move) adopt() bool {
 	return true
 }
 
-// undo puts back what a failed move did.
-func (m *move) undo() {
+// undo puts back what a failed move did. It reports a rename that could not be put back.
+func (m *move) undo() error {
+	var err error
 	switch {
 	case m.renamedOut:
-		os.Rename(m.newOut, m.oldOut)
+		err = movePartNoReplace(m.newOut, m.oldOut)
 	case m.copiedOut && m.newOut != "":
 		os.RemoveAll(m.newOut)
 	}
 	switch {
 	case m.renamedPart:
-		os.Rename(m.newPart, m.oldPart)
+		err = errors.Join(err, movePartNoReplace(m.newPart, m.oldPart))
 	case m.copiedPart && m.newPart != "":
 		os.Remove(m.newPart)
 	}
+	return err
+}
+
+// reconcileRenameLocked settles a same-volume rename a restart cut short, for
+// a download that is not a folder: if the .part is gone from its old path and
+// is at the planned one, it is there now. Otherwise the plan owned nothing and
+// is dropped, whatever is at its path staying. It reports an adoption.
+func (d *Download) reconcileRenameLocked() bool {
+	rp := d.st.RenamePart
+	if rp == "" {
+		return false
+	}
+	d.st.RenamePart = ""
+	if d.st.Allocated && !exists(d.partPath()) && exists(rp) {
+		d.st.Dir, d.st.Filename = filepath.Dir(rp), strings.TrimSuffix(filepath.Base(rp), partSuffix)
+		return true
+	}
+	return false
 }
 
 // removeOld deletes what was copied once the move is saved. The old folder

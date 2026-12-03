@@ -40,6 +40,12 @@ func (d *Download) SetDir(dir string) error {
 		d.dropParked() // its .part can't move while open
 		d.mu.Lock()
 	}
+	d.reconcileRenameLocked() // a cut-short rename of an earlier move
+	if strings.EqualFold(dir, d.st.Dir) {
+		d.mu.Unlock()
+		d.changed()
+		return nil
+	}
 	oldDir, oldName := d.st.Dir, d.st.Filename
 	m := &move{target: dir, oldPart: d.partPath(), partName: d.st.Filename, hasPart: d.st.Allocated, movePart: d.st.MovePart}
 	d.mu.Unlock()
@@ -47,10 +53,12 @@ func (d *Download) SetDir(dir string) error {
 	d.mu.Lock()
 	d.st.MovePart = ""
 	if err != nil {
+		d.st.RenamePart = ""
 		d.mu.Unlock()
 		d.changed()
 		return err
 	}
+	d.st.RenamePart = ""
 	d.st.Dir = dir
 	if m.newPart != "" {
 		d.st.Dir = filepath.Dir(m.newPart)
@@ -59,9 +67,13 @@ func (d *Download) SetDir(dir string) error {
 	d.mu.Unlock()
 	d.changed()
 	if err := d.save(); err != nil {
-		m.undo() // the old copy is back, so the state still on disk is right
+		// Put back, the state still on disk is right. If it can't be, the partial and its plan stay as they are.
 		d.mu.Lock()
-		d.st.Dir, d.st.Filename = oldDir, oldName
+		if m.undo() == nil {
+			d.st.Dir, d.st.Filename = oldDir, oldName
+		} else {
+			d.st.RenamePart = m.newPart
+		}
 		d.mu.Unlock()
 		d.changed()
 		return err

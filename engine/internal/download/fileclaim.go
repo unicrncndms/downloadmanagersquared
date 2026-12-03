@@ -52,3 +52,26 @@ func publish(src, dir, name, replace string) (string, error) {
 	}
 	return "", err
 }
+
+// renameFree moves src to dir/name+suffix without replacing anything there;
+// when the name is taken it goes to the next free one. before runs ahead of
+// each try with the path about to be taken (nil for none): the move's intent.
+func renameFree(src, dir, name, suffix string, before func(path string) error) (string, error) {
+	var err error
+	for range claimTries {
+		path := filepath.Join(dir, name+suffix)
+		if before != nil {
+			if err = before(path); err != nil {
+				return "", err
+			}
+		}
+		if claimRace != nil {
+			claimRace(path)
+		}
+		if err = movePartNoReplace(src, path); !errors.Is(err, fs.ErrExist) {
+			return path, err
+		}
+		name = uniqueName(dir, name, "", suffix)
+	}
+	return "", err
+}

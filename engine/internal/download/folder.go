@@ -51,6 +51,7 @@ type Folder struct {
 	Moving    string `json:"moving,omitempty"`    // the folder it is moving to, until it has
 	MoveError string `json:"moveError,omitempty"` // why the last move didn't happen
 	MoveOut   string `json:"moveOut,omitempty"`   // where a move between drives copies the folder to, for a retry after a crash
+	RenameOut string `json:"renameOut,omitempty"` // where a same-volume rename is about to put the folder: owns nothing until Out is gone
 	MovePart  string `json:"movePart,omitempty"`  // legacy location, migrated to State.MovePart
 
 	// The last run ended because the extraction failed, not the download:

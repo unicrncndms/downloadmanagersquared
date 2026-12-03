@@ -77,8 +77,19 @@ func (d *Download) Rename(name string) error {
 		name = uniqueName(dir, name, "", partSuffix)
 	}
 	if allocated {
-		if err := os.Rename(filepath.Join(dir, old+partSuffix), filepath.Join(dir, name+partSuffix)); err != nil {
-			return fmt.Errorf("couldn't rename: %w", err)
+		src := filepath.Join(dir, old+partSuffix)
+		if strings.EqualFold(name, old) {
+			// only the case changes: it is the same file, which a no-replace move would refuse
+			if err := os.Rename(src, filepath.Join(dir, name+partSuffix)); err != nil {
+				return fmt.Errorf("couldn't rename: %w", err)
+			}
+		} else {
+			// a file that appeared at the name meanwhile is not replaced: the next free name is taken
+			path, err := renameFree(src, dir, name, partSuffix, nil)
+			if err != nil {
+				return fmt.Errorf("couldn't rename: %w", err)
+			}
+			name = strings.TrimSuffix(filepath.Base(path), partSuffix)
 		}
 	}
 	d.mu.Lock()
