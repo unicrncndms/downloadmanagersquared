@@ -90,3 +90,15 @@ func TestACheckpointAfterTheStateWasDeletedIsNotSaved(t *testing.T) {
 		t.Fatal("the state was written back")
 	}
 }
+
+// A checkpoint for a row that has left the queue (its Discard not yet done) is not told it saved.
+func TestACheckpointForARowOutOfTheQueueIsNotSaved(t *testing.T) {
+	a := queued(false)
+	q := newQueue(t, a)
+	q.mu.Lock()
+	delete(q.byID, a.id)
+	q.mu.Unlock()
+	if err := q.SaveNow(a.id); err == nil {
+		t.Fatal("SaveNow reported success")
+	}
+}

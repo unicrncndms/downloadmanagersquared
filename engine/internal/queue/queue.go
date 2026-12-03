@@ -627,7 +627,7 @@ func (q *Queue) SaveSoon() {
 }
 
 // SaveNow writes the state of the entry id at once, for a caller that must
-// have it on disk before going on. An entry removed has nothing to save.
+// have it on disk before going on. An entry removed, or in removal, reports an error: nothing was saved.
 func (q *Queue) SaveNow(id string) error {
 	q.saveMu.Lock()
 	defer q.saveMu.Unlock()
@@ -635,7 +635,7 @@ func (q *Queue) SaveNow(id string) error {
 	e, gone := q.byID[id], q.removing[id]
 	q.mu.Unlock()
 	if e == nil {
-		return nil
+		return fmt.Errorf("%q is not in the queue: nothing was saved", id) // a caller must not count on it (an extraction frees bytes after it)
 	}
 	if gone {
 		return errors.New("its removal has deleted the state") // not saved: a caller must not count on it
