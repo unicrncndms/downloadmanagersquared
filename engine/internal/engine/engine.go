@@ -809,13 +809,18 @@ func (e *Engine) moveTorrent(t *torrent.Torrent, m paths.Mode) error {
 	if st.VPN == m {
 		return nil
 	}
-	if t.Active() {
+	active := t.Active()
+	if active || st.WaitVPN {
 		as := download.StatusQueued // back in line, keeping its place
 		if !st.Finished.IsZero() {
 			as = torrent.StatusSeeding
 		}
-		t.Stop(as)
-		st = t.State()
+		if active {
+			t.Stop(as)
+			st = t.State()
+		} else {
+			st.Status, st.Error = as, ""
+		}
 	}
 	st.VPN, st.WaitVPN = m, false
 	nt, err := e.session(m).Add(st)
