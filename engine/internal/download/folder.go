@@ -444,8 +444,8 @@ func (d *Download) SetFolderInto(dir string) error {
 			d.dropParked()
 			d.mu.Lock()
 		}
-		if !strings.EqualFold(d.st.Dir, dir) && os.MkdirAll(dir, 0o755) == nil &&
-			os.Rename(d.partPath(), filepath.Join(dir, d.st.Filename+partSuffix)) == nil {
+		if d.st.Allocated && !strings.EqualFold(d.st.Dir, dir) && os.MkdirAll(dir, 0o755) == nil &&
+			movePartNoReplace(d.partPath(), filepath.Join(dir, d.st.Filename+partSuffix)) == nil {
 			d.st.Dir = dir
 		}
 		d.mu.Unlock()

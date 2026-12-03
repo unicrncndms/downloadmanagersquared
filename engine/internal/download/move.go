@@ -194,6 +194,34 @@ func moveError(err error) error {
 	return fmt.Errorf("Couldn't move: %w", err) //lint:ignore ST1005 a sentence for the user
 }
 
+// movePartNoReplace moves a completed Set part on the same volume. The
+// destination must be free when Windows performs the move.
+func movePartNoReplace(src, dst string) error {
+	pathPtr := func(p string) (*uint16, error) {
+		// Like os.Rename, support extended-length paths on drives and shares.
+		if len(p) >= 248 && !strings.HasPrefix(p, `\\?\`) && !strings.HasPrefix(p, `\\.\`) {
+			full, err := windows.FullPath(p)
+			if err != nil {
+				return nil, err
+			}
+			p = `\\?\` + full
+			if share, ok := strings.CutPrefix(full, `\\`); ok {
+				p = `\\?\UNC\` + share
+			}
+		}
+		return windows.UTF16PtrFromString(p)
+	}
+	from, err := pathPtr(src)
+	if err != nil {
+		return err
+	}
+	to, err := pathPtr(dst)
+	if err != nil {
+		return err
+	}
+	return windows.MoveFileEx(from, to, 0)
+}
+
 func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.adopt() {
 		return nil

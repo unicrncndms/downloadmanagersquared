@@ -137,3 +137,26 @@ func TestReview19MirrorsWithoutChecksumDontMix(t *testing.T) {
 		t.Fatal("marked complete with bytes of both versions")
 	}
 }
+
+// Ticket 22: moving a fetched part's folder must not replace a partial file
+// already in the new folder.
+func TestReview22SetFolderIntoKeepsOccupiedPart(t *testing.T) {
+	_, srv := serveParts(t, "split-solid.7z")
+	into, moved := t.TempDir(), t.TempDir()
+	env := &setEnv{testEnv: testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth"}}
+	p3 := part(env, srv, 3, into)
+	p3.Start()
+	waitUntil(t, "part 3 completed", completed(p3))
+	name := p3.State().Filename
+	occupied := filepath.Join(moved, name+partSuffix)
+	if err := os.WriteFile(occupied, []byte("another download's bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := p3.SetFolderInto(moved); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(occupied)
+	if err != nil || string(got) != "another download's bytes" {
+		t.Fatalf("the other partial file was replaced: %d bytes, %v", len(got), err)
+	}
+}
