@@ -24,9 +24,10 @@ type sharedStorage struct {
 	mu   sync.Mutex
 	open map[metainfo.Hash]*sharedTorrent
 	read func(piece int) // tests: called as a piece is read whole, for its hash
-	// protect are the pieces of files the torrent adopts (ExistsCheck): never
-	// written, and a failed hash only marks them incomplete, through pc, where
-	// the storage would rename the file to its .part and write into it.
+	// protect are the pieces of files not the torrent's, or that it adopts
+	// (ExistsCheck): never written, and a failed hash only marks them
+	// incomplete, through pc, where the storage would rename the file to its
+	// .part and write into it.
 	protect []bool
 	pc      storage.PieceCompletion
 }

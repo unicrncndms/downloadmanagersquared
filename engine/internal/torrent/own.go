@@ -198,16 +198,18 @@ func (t *Torrent) AnswerExists(how string) error {
 	return nil
 }
 
-// adoptedPiecesLocked are the pieces of the files being adopted, which the
-// storage must never write, nor move aside on a failed hash.
-func (t *Torrent) adoptedPiecesLocked(info *metainfo.Info) []bool {
-	if len(t.st.Adopted) == 0 {
-		return nil
-	}
+// protectedPiecesLocked are the pieces of files that are not the torrent's
+// (a skipped file the user had at its path) or are being adopted: the storage
+// must never write them, nor move the file aside on a failed hash (a whole
+// check hashes skipped files' pieces too). Called after claim, when every path
+// not in Owned holds something.
+// shortcut: a legacy state skips claim's conflict check, so a user's skipped
+// file sharing a piece with a chosen one stalls that piece; upgrade if seen.
+func (t *Torrent) protectedPiecesLocked(info *metainfo.Info) []bool {
 	out := make([]bool, info.NumPieces())
 	files := info.UpvertedFiles()
 	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
-		if p != "" && slices.Contains(t.st.Adopted, p) {
+		if p != "" && (!slices.Contains(t.st.Owned, p) || slices.Contains(t.st.Adopted, p)) {
 			for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(out); k++ {
 				out[k] = true
 			}

@@ -434,7 +434,7 @@ func (t *Torrent) run(ctx context.Context) {
 	t.mu.Lock()
 	t.opened = true
 	if t.shared != nil {
-		t.shared.protect = t.adoptedPiecesLocked(at.Info())
+		t.shared.protect = t.protectedPiecesLocked(at.Info())
 	}
 	t.mu.Unlock()
 	t.openStorage(ctx)
