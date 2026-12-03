@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/paths"
 )
 
@@ -60,4 +61,43 @@ func TestReview20RemovedGroupFinish(t *testing.T) {
 		}
 	}()
 	e.Finished(d)
+}
+
+// Ticket 63: a Replace answer authorizes replacing the file the question showed, not one in a folder chosen since.
+func TestReview63ReplaceStaysWithShownFolder(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	e.settings.MaxParallel = 0
+	e.settings.OnExists = OnExistsAsk
+	shown, other := t.TempDir(), t.TempDir()
+	for _, d := range []string{shown, other} {
+		os.WriteFile(filepath.Join(d, "a.iso"), []byte("old"), 0o600)
+	}
+	e.settings.SaveDir = shown
+	r, err := e.addAsking(AddRequest{URL: "https://example.com/a.iso"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := r.(map[string]string)["ask"]
+	if ask == "" {
+		t.Fatalf("not held: %v", r)
+	}
+	e.mu.Lock()
+	e.settings.SaveDir = other
+	e.mu.Unlock()
+	res, err := e.answerAsk(ask, "replace")
+	if err != nil {
+		return // refused: fine
+	}
+	if m, _ := res.(map[string]string); m["ask"] != "" {
+		return // asked again: fine
+	}
+	for _, j := range e.queue.List() {
+		if d, ok := j.(*download.Download); ok && d.Summary().Dir == other && d.State().Replace != "" {
+			t.Fatalf("replace authorized for %s, but the question showed %s", d.State().Replace, filepath.Join(shown, "a.iso"))
+		}
+	}
 }

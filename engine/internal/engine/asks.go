@@ -64,12 +64,12 @@ func (e *Engine) addAsking(r AddRequest) (any, error) {
 	if r.Dir, err = e.cleanDestination(r.Dir); err != nil {
 		return nil, err
 	}
-	if r.CheckDup && r.Ask && r.File == "" && r.FilePath == "" && r.Answered != "again" {
+	if r.CheckDup && r.Ask && r.File == "" && r.FilePath == "" && r.answered != "again" {
 		if id := e.findDup(r); id != "" {
 			return e.hold(r, e.dupText(id), id, []AskChoice{{"again", "Add anyway"}, {"show", "Open it"}, {"cancel", "Cancel"}}), nil
 		}
 	}
-	if plainLink(r) && r.Answered != "rename" && r.Answered != "replace" {
+	if plainLink(r) && r.answered != "rename" && r.answered != "replace" {
 		e.mu.Lock()
 		name := nameOf(r)
 		dir := cmp.Or(r.Dir, e.settings.ruleDir(r.URL, r.PageURL, name), e.settings.SaveDir)
@@ -79,8 +79,10 @@ func (e *Engine) addAsking(r AddRequest) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := os.Lstat(filepath.Join(dir, name)); name != "" && err == nil {
+		target := filepath.Join(dir, name)
+		if _, err := os.Lstat(target); name != "" && err == nil {
 			here := `"` + name + `" is already in ` + dir + "."
+			r.replacePath = target
 			switch onExists {
 			case OnExistsSkip:
 				return map[string]string{"skipped": "Not added: " + here}, nil
@@ -151,7 +153,7 @@ func (e *Engine) answerAsk(id, choice string) (any, error) {
 	e.mu.Unlock()
 	switch choice {
 	case "rename", "replace", "again":
-		h.req.Answered = choice
+		h.req.answered = choice
 		return e.addAsking(h.req)
 	}
 	return nil, nil
