@@ -1,12 +1,16 @@
 package archive
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/Microsoft/go-winio"
@@ -27,6 +31,18 @@ func outputError(root *os.Root, err error) error {
 		return &os.LinkError{Op: e.Op, Old: filepath.Join(root.Name(), e.Old), New: filepath.Join(root.Name(), e.New), Err: e.Err}
 	}
 	return err
+}
+
+// tempPath keeps the usual name if it fits a Windows path component. The
+// hash keeps long names distinct and gives restart cleanup the same path.
+func tempPath(path string) string {
+	const maxComponent = 255 // UTF-16 code units on NTFS
+	dir, base := filepath.Split(path)
+	if len(base)+len(PartSuffix) <= maxComponent || len(utf16.Encode([]rune(base)))+len(PartSuffix) <= maxComponent {
+		return path + PartSuffix
+	}
+	digest := sha256.Sum256([]byte(strings.ToLower(base)))
+	return dir + hex.EncodeToString(digest[:]) + PartSuffix
 }
 
 func outputInfo(root *os.Root, path string) (os.FileInfo, error) {
@@ -130,7 +146,7 @@ func (x *Extractor) create(path string) (*os.File, error) {
 	if err := x.out.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, outputError(x.out, err)
 	}
-	tmp := path + PartSuffix
+	tmp := tempPath(path)
 	if err := x.removeTemp(tmp); err != nil {
 		return nil, err
 	}
@@ -140,13 +156,13 @@ func (x *Extractor) create(path string) (*os.File, error) {
 
 func (x *Extractor) discard(path string, out *os.File) {
 	out.Close()
-	x.out.Remove(path + PartSuffix)
+	x.out.Remove(tempPath(path))
 }
 
 // finish marks and timestamps the opened temporary file and publishes it
 // through the extraction root. A failed publish removes the temporary file.
 func (x *Extractor) finish(e Entry, out *os.File, path string) (err error) {
-	tmp := path + PartSuffix
+	tmp := tempPath(path)
 	defer func() {
 		if err != nil {
 			x.out.Remove(tmp)

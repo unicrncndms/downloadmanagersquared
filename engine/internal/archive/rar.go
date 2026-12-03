@@ -330,6 +330,9 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 			return "", unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", name)
 		}
 		path := filepath.FromSlash(rel)
+		if err := names.reserve(filepath.ToSlash(tempPath(path)), false); err != nil {
+			return "", err
+		}
 		out, err := x.create(path)
 		if err != nil {
 			return "", err

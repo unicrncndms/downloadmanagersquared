@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -118,5 +119,22 @@ func TestReview52SplitZipCommentPartCount(t *testing.T) {
 	tail := append([]byte("some central directory bytes"), end(2, end(9, nil))...)
 	if n, err := ZipParts(tail); err != nil || n != 3 {
 		t.Fatalf("ZipParts = %d, %v; want 3 parts", n, err)
+	}
+}
+
+// Review 53: a 250-character name fits NTFS; extraction must not fail on the
+// temporary name.
+func TestReview53ArchiveTempNameLength(t *testing.T) {
+	t.Parallel()
+	name := strings.Repeat("a", 246) + ".txt"
+	data := goZip(t, "", goFile{name: "Root/"}, goFile{name: "Root/" + name, data: []byte("hi")})
+	d := newDownload(t, data)
+	a := d.tail()
+	d.arrive(0, a.DirStart)
+	x := extractor(t, a, d.f, t.TempDir())
+	defer x.Close()
+	r, err := x.Extract(context.Background(), d.missing)
+	if err != nil || len(r.Failed) > 0 || len(r.Done) != len(a.Entries) {
+		t.Fatalf("done %d of %d, failed %v, err %v", len(r.Done), len(a.Entries), r.Failed, err)
 	}
 }

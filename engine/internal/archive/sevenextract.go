@@ -171,8 +171,12 @@ func newSevenExtractor(x *Extractor, done []int64) (*Extractor, error) {
 		}
 	}
 	for i, f := range a.z.files {
-		if !f.Dir && names[strings.ToLower(s.rel[i]+PartSuffix)] {
-			return nil, unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", f.Name+PartSuffix)
+		if f.Dir {
+			continue
+		}
+		tmp := filepath.ToSlash(tempPath(s.path(i)))
+		if names[strings.ToLower(tmp)] {
+			return nil, unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", tmp)
 		}
 	}
 	x.z = s

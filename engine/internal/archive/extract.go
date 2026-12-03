@@ -160,7 +160,7 @@ func NewExtractorFrom(a *Archive, f File, dir string, done []int64) (*Extractor,
 	if a.z == nil && !a.rar {
 		for i, e := range a.Entries {
 			if !e.Dir && !x.done[i] && large(e) {
-				path := x.path(i) + PartSuffix
+				path := tempPath(x.path(i))
 				if err = x.checkOutput(path); err == nil {
 					err = x.removeTemp(path)
 				}
@@ -203,8 +203,12 @@ func (x *Extractor) initZip(done []int64) error {
 		}
 	}
 	for i, e := range a.Entries {
-		if !e.Dir && names[strings.ToLower(x.rel[i]+PartSuffix)] {
-			return unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", e.Name+PartSuffix)
+		if e.Dir {
+			continue
+		}
+		tmp := filepath.ToSlash(tempPath(filepath.FromSlash(x.rel[i])))
+		if names[strings.ToLower(tmp)] {
+			return unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", tmp)
 		}
 	}
 	x.skipDone()
