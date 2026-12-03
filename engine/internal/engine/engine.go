@@ -59,6 +59,10 @@ type Engine struct {
 	tails                 map[string]string // the id of the part each set had start first last tick, for its end (syncSets)
 
 	refreshMu sync.Mutex // one interface refresh at a time (listInterfaces)
+
+	// addTorrent's scan for an info hash and insert, one step. Held with no lock but the queue's inside.
+	torrentAdd sync.Mutex
+
 	mu        sync.Mutex
 	settings  Settings
 	ifaces    map[string]*ifaceEntry
