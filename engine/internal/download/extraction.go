@@ -59,6 +59,7 @@ type Extraction struct {
 	head    int64          // how much of its front reading the list of files needs
 	volumes bool           // a RAR in volumes: its list is read from its front (ReadVolumes)
 	mark    func(*os.File)
+	later   func(func()) // when set, a pause is handed to it: pausing a part waits for its run, which may wait for the step
 
 	need     int64 // bytes of the tail the list of files needs; 0 until guessed from the last part
 	arc      *archive.Archive
@@ -566,7 +567,11 @@ func (e *Extraction) record(parts []archivePart, res archive.Result) {
 		idx, _ := e.parts.Cut(fl.Range)
 		for _, i := range idx {
 			if p := parts[i]; p != nil {
-				p.pause(msg)
+				if e.later != nil {
+					e.later(func() { p.pause(msg) })
+				} else {
+					p.pause(msg)
+				}
 			}
 		}
 	}
