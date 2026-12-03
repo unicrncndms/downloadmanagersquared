@@ -58,7 +58,7 @@ type Extractor struct {
 	first     int          // Entries before this are all done
 	unordered int          // top: 0 not checked, 1 Entries in order of their bytes, 2 not
 
-	folders map[string]int // folder Entry path -> its index
+	folders map[string]int // folded folder Entry path -> its index
 
 	s *stream // the large Entry being extracted as its bytes arrive, if any
 
@@ -194,7 +194,7 @@ func (x *Extractor) initZip(done []int64) error {
 		}
 		x.done[i] = was[e.Start]
 		if e.Dir {
-			x.folders[rel] = i
+			x.folders[strings.ToLower(rel)] = i
 			continue
 		}
 		x.files++
@@ -736,7 +736,7 @@ func fileError(err error) bool {
 // back, as writing into a folder changes its time.
 func (x *Extractor) restoreFolderTimes(touched map[string]bool) {
 	for p := range touched {
-		if i, ok := x.folders[p]; ok && x.done[i] {
+		if i, ok := x.folders[strings.ToLower(p)]; ok && x.done[i] {
 			t := x.a.Entries[i].Modified
 			x.setFolderTime(x.path(i), t)
 		}
