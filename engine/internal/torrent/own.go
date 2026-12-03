@@ -171,7 +171,7 @@ func (t *Torrent) claimLocked(info *metainfo.Info, setting string) (ok bool, ask
 // (recordWrittenLocked), not before: a file put there meanwhile is not its own.
 func (t *Torrent) sortPathsLocked(info *metainfo.Info, paths []string) {
 	files := info.UpvertedFiles()
-	t.theirs, t.unowned = nil, nil
+	t.theirs, t.unowned, t.claimed = nil, nil, paths
 	for i, p := range paths {
 		switch {
 		case p == "" || slices.Contains(t.st.Owned, p):
@@ -195,11 +195,11 @@ func (t *Torrent) recordWrittenLocked() {
 	if err != nil {
 		return
 	}
-	files, paths, wrote := info.UpvertedFiles(), diskPaths(t.st.Dir, t.rootLocked(info), info), t.shared.wrote
+	files, wrote := info.UpvertedFiles(), t.shared.wrote
 	t.unowned = slices.DeleteFunc(t.unowned, func(i int) bool {
 		for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(wrote); k++ {
 			if wrote[k].Load() {
-				t.st.Owned = append(t.st.Owned, paths[i])
+				t.st.Owned = append(t.st.Owned, t.claimed[i])
 				return true
 			}
 		}

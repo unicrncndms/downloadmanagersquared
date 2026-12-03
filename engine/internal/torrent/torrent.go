@@ -113,6 +113,7 @@ type Torrent struct {
 	opened   bool       // claim settled its files: its lines open their storage
 	theirs   []string   // as claim found them: paths holding something that is not the torrent's
 	unowned  []int      // as claim found them: files at paths nothing held, the torrent's once written
+	claimed  []string   // as claim settled them: its files' paths (diskPaths), for unowned
 	slot     bool       // checking or downloading after the queue started it: holds a queue slot
 	upBase   int64      // st.Uploaded when this run joined the swarm
 	upDone   int64      // what lines that left since then uploaded
