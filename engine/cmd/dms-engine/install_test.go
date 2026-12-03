@@ -15,10 +15,7 @@ type fakeInstall struct {
 	dir                             string
 	removeErr                       error
 	unregistered, removed, restored bool
-	wiped                           string
 }
-
-func (f *fakeInstall) WipeLater(data string) error { f.wiped = data; return nil }
 
 func (f *fakeInstall) Engine() string         { return filepath.Join(f.dir, "dms-engine.exe") }
 func (f *fakeInstall) Unregister() error      { f.unregistered = true; return nil }
@@ -69,21 +66,5 @@ func TestCancelledElevationKeepsData(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(data, "settings.json")); err != nil {
 		t.Errorf("data folder wiped although DMS² stays installed: %v", err)
-	}
-}
-
-// The program files go only once this process has exited, and may not go at
-// all (an exe held open): the data waits for them.
-func TestWipeWaitsForTheProgramFiles(t *testing.T) {
-	data := dataFolder(t)
-	l := &fakeInstall{dir: t.TempDir()}
-	if err := removeInstall(l, data, true, func() (bool, bool) { return true, true }); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(data, "settings.json")); err != nil {
-		t.Errorf("data folder wiped before the program files are gone: %v", err)
-	}
-	if l.wiped != data {
-		t.Errorf("WipeLater got %q, want %q", l.wiped, data)
 	}
 }
