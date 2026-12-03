@@ -539,8 +539,9 @@ func (e *Extraction) record(parts []archivePart, res archive.Result) {
 		changed := len(res.Done) > 0 || len(res.Failed) > 0 || f.Files != files || f.Of != of
 		for _, en := range res.Done {
 			f.Done = append(f.Done, en.Start)
-			f.Written = append(f.Written, en.Name)
 		}
+		f.Written = append(f.Written, res.Wrote...) // the paths as published: the Root is cut off, a solid block is many files
+		changed = changed || len(res.Wrote) > 0
 		f.Files, f.Of = files, of
 		for _, fl := range res.Failed {
 			if i := slices.Index(f.Failed, fl.Range.Start); i >= 0 {

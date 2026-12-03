@@ -115,6 +115,7 @@ func extract(t *testing.T, x *Extractor, missing []Range) Result {
 		all.Done = append(all.Done, r.Done...)
 		all.Freed = append(all.Freed, r.Freed...)
 		all.Failed = append(all.Failed, r.Failed...)
+		all.Wrote = append(all.Wrote, r.Wrote...)
 		if !r.More {
 			return all
 		}
@@ -462,6 +463,12 @@ func TestTheRootFolderIsTheOutputFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(out, "Game")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the root folder was nested: %v", err)
+	}
+	// Wrote says where the files are under the output folder, not what the archive calls them.
+	for _, name := range []string{"bin/game.exe", "readme.txt"} {
+		if !slices.Contains(r.Wrote, name) {
+			t.Fatalf("wrote %v, want %s in it", r.Wrote, name)
+		}
 	}
 }
 

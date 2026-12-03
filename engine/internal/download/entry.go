@@ -2,14 +2,11 @@ package download
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
-	"downloadmanagersquared/engine/internal/archive"
 	"downloadmanagersquared/engine/internal/paths"
 )
 
@@ -84,9 +81,9 @@ func (d *Download) DeleteFiles(del func(string) error) error {
 	return removeOutputs(out, made, written, del)
 }
 
-// removeOutputs deletes with del the files an extraction wrote into out, the
-// unfinished temporary files of it, and the folders that are then empty (out
-// itself only when the engine made it). Whatever else is in out stays.
+// removeOutputs deletes with del the files an extraction wrote into out and the
+// folders that are then empty (out itself only when the engine made it).
+// Whatever else is in out stays, a half-extracted temporary file too.
 func removeOutputs(out string, made bool, written []string, del func(string) error) error {
 	var first error
 	var dirs []string
@@ -110,12 +107,6 @@ func removeOutputs(out string, made bool, written []string, del func(string) err
 			dirs = append(dirs, d)
 		}
 	}
-	filepath.WalkDir(out, func(p string, e fs.DirEntry, err error) error {
-		if err == nil && !e.IsDir() && strings.HasSuffix(p, archive.PartSuffix) {
-			os.Remove(p) // an Entry cut short by the stop
-		}
-		return nil
-	})
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) }) // inner folders first
 	for _, d := range dirs {
 		os.Remove(d) // fails while anything is in it
