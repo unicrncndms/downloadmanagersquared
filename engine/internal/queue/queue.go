@@ -163,6 +163,8 @@ func (q *Queue) List() []Entry {
 
 // Replace swaps old for e in its place, unless old was replaced or removed meanwhile.
 func (q *Queue) Replace(old, e Entry) error {
+	q.startMu.Lock() // ordered against Schedule's starts and Remove, like them
+	defer q.startMu.Unlock()
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.byID[old.ID()] != old {
@@ -304,16 +306,16 @@ func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
 	var entries []Entry
 	goneSet := map[string]bool{}
 	for _, id := range ids {
-		e, err := q.Get(id)
-		if err != nil {
-			continue
-		}
 		q.startMu.Lock()
 		q.mu.Lock()
+		e := q.byID[id] // the instance taken out is the one discarded: Replace may have put another under id
 		delete(q.byID, id)
 		delete(q.now, id)
 		q.mu.Unlock()
 		q.startMu.Unlock()
+		if e == nil {
+			continue
+		}
 		e.Discard(deleteFiles)
 		gone, entries, goneSet[id] = append(gone, id), append(entries, e), true
 	}
