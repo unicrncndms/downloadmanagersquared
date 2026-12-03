@@ -118,5 +118,3 @@ require (
 )
 
 replace github.com/anacrolix/envpprof => ./third_party/envpprof
-
-replace github.com/bodgit/sevenzip => ./third_party/sevenzip
