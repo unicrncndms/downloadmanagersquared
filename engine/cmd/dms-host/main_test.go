@@ -5,8 +5,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"io"
+	"net"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"downloadmanagersquared/engine/internal/ipc"
 )
@@ -169,5 +172,58 @@ func TestPickFolderLetsTheEngineComeToTheFront(t *testing.T) {
 	// Once, and before the request reached the engine.
 	if len(allowed) != 1 || allowed[0] != "{\"id\":1,\"method\":\"list\"}\n" {
 		t.Fatalf("allowed %q", allowed)
+	}
+}
+
+type timeoutErr struct{}
+
+func (timeoutErr) Error() string   { return "timed out waiting for pipe" }
+func (timeoutErr) Timeout() bool   { return true }
+func (timeoutErr) Temporary() bool { return false }
+
+// Not parallel: it swaps the package-level seams.
+func TestConnectWaitsForABusyPipeAndStartsNoSecondEngine(t *testing.T) {
+	oldDial, oldSpawn := dialEngine, spawnEngine
+	t.Cleanup(func() { dialEngine, spawnEngine = oldDial, oldSpawn })
+	dials, starts := 0, 0
+	dialEngine = func(time.Duration) (net.Conn, error) {
+		dials++
+		if dials <= 2 {
+			return nil, timeoutErr{}
+		}
+		c, _ := net.Pipe()
+		return c, nil
+	}
+	spawnEngine = func() error { starts++; return nil }
+	c, err := connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if starts != 0 || dials != 3 {
+		t.Fatalf("starts=%d dials=%d, want 0 and 3", starts, dials)
+	}
+}
+
+func TestConnectStartsTheEngineWhenThePipeIsMissing(t *testing.T) {
+	oldDial, oldSpawn := dialEngine, spawnEngine
+	t.Cleanup(func() { dialEngine, spawnEngine = oldDial, oldSpawn })
+	started := false
+	dialEngine = func(time.Duration) (net.Conn, error) {
+		if !started {
+			return nil, os.ErrNotExist
+		}
+		c, _ := net.Pipe()
+		return c, nil
+	}
+	starts := 0
+	spawnEngine = func() error { starts++; started = true; return nil }
+	c, err := connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if starts != 1 {
+		t.Fatalf("starts=%d, want 1", starts)
 	}
 }

@@ -199,27 +199,48 @@ func withBrowser(msg []byte, exe string) []byte {
 	return b
 }
 
+// Seams for tests.
+var (
+	dialEngine  = ipc.Dial
+	spawnEngine = startEngine
+)
+
+// busyWait bounds how long the host waits for an engine that owns the pipe but is not accepting yet.
+const busyWait = 10 * time.Second
+
 func connect() (net.Conn, error) {
-	if c, err := ipc.Dial(time.Second); err == nil {
-		return c, nil
+	// A timeout means the pipe exists: a starting engine owns it. Wait for it, never start a second one.
+	// Any other error (missing pipe, wrong owner) means no usable engine.
+	for deadline := time.Now().Add(busyWait); ; time.Sleep(50 * time.Millisecond) {
+		c, err := dialEngine(time.Second)
+		if err == nil {
+			return c, nil
+		}
+		var ne net.Error
+		if !errors.As(err, &ne) || !ne.Timeout() {
+			break
+		}
+		if time.Now().After(deadline) {
+			return nil, err
+		}
 	}
 	// An update or uninstall quit the engine: starting the old exe now would
 	// lock it against the copy or the removal. An update starts the new
 	// engine itself; after an uninstall there is none to start.
 	if winutil.WaitUpdate(updateWait) {
-		if c, err := ipc.Dial(time.Second); err == nil {
+		if c, err := dialEngine(time.Second); err == nil {
 			return c, nil
 		}
 		return nil, errors.New("DMS² was being updated or removed: reconnect to the new engine")
 	}
-	if err := startEngine(); err != nil {
+	if err := spawnEngine(); err != nil {
 		return nil, err
 	}
 	var lastErr error
 	// 50 ms steps, 200 tries: the same 10 s budget as the old 250 ms x 40.
 	for range 200 {
 		time.Sleep(50 * time.Millisecond)
-		c, err := ipc.Dial(time.Second)
+		c, err := dialEngine(time.Second)
 		if err == nil {
 			return c, nil
 		}
