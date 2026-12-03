@@ -3,6 +3,7 @@ package archive
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -326,6 +327,11 @@ func (x *Extractor) blockStep(i int, missing []Range, r *Result) (bad string, fi
 	case end := <-run.end:
 		x.z.run = nil
 		x.z.gate.close()
+		var unsupported *Unsupported
+		if run.freed > e.Start && errors.As(end.err, &unsupported) {
+			// A plain download cannot resume from the archive with these holes.
+			return "", false, fmt.Errorf("extracting after freeing archive bytes: %s", unsupported.Reason)
+		}
 		return end.bad, end.bad == "" && end.err == nil, end.err
 	default:
 	}

@@ -2,10 +2,12 @@ package archive
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -71,4 +73,50 @@ func TestReview55ResumeFollowsJunction(t *testing.T) {
 	if got, _ := os.ReadFile(victim); !bytes.Equal(got, []byte("precious")) {
 		t.Fatalf("file outside the output folder is now %q", got)
 	}
+}
+
+// Bytes freed before a RAR entry DMS² can't extract make a plain-file
+// fallback unsafe (download.folderFallback assumes nothing was freed), so an
+// Unsupported error must not follow freed bytes.
+func TestReview56RarLateUnsupportedAfterFree(t *testing.T) {
+	lowerLarge(t, 1<<10, 16<<10)
+	big := bytes.Repeat([]byte("0123456789abcdef"), 16<<10) // 256 KiB
+	late := "late" + PartSuffix
+	b := rar5Bytes(rarFile{name: "big.bin", data: big}, rarFile{name: late, data: []byte("x")})
+	d := newDownload(t, b)
+	size := int64(len(b))
+	d.arrive(0, HeadLen)
+	a, err := Read(d.f, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := extractor(t, a, d.f, t.TempDir())
+	defer x.Close()
+	var freed []Range
+	for off := int64(HeadLen); off <= size+(16<<10); off += 8 << 10 {
+		if off < size {
+			d.arrive(off, min(off+8<<10, size))
+		}
+		for {
+			r, err := x.Extract(context.Background(), d.missing)
+			freed = append(freed, r.Freed...)
+			var u *Unsupported
+			if errors.As(err, &u) {
+				if n := sumRanges(merge(freed)); n > 0 {
+					t.Fatalf("Unsupported (%v) returned after %d bytes were freed", u, n)
+				}
+				return
+			}
+			if err != nil {
+				if len(freed) > 0 && strings.Contains(err.Error(), late) {
+					return
+				}
+				t.Fatalf("unexpected extraction error: %v", err)
+			}
+			if !r.More {
+				break
+			}
+		}
+	}
+	t.Fatal("never reached the late output-name error")
 }
