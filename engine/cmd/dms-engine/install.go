@@ -43,7 +43,7 @@ func installFrom(l install.Layout, src string, first *install.Options) error {
 		return winutil.ErrShown // later: nothing is touched
 	}
 	defer winutil.HoldUpdate()() // no dms-host restarts the old engine before the copy
-	if !quitEngine() && len(winutil.ProcessesOf(l.Engine())) > 0 {
+	if answered, _ := quitEngine(); !answered && len(winutil.ProcessesOf(l.Engine())) > 0 {
 		// An engine from before the quit method and the per-user pipe.
 		winutil.Dialog(title, "An older DMS² engine is running. Quit it from its tray icon (right-click → Quit), then press OK to update.",
 			windows.MB_OK|windows.MB_ICONINFORMATION)
@@ -81,28 +81,50 @@ func uninstall(l install.Layout) {
 		},
 		Remove: func(wipe bool) error {
 			defer winutil.HoldUpdate()() // no dms-host restarts the engine being removed
-			if !quitEngine() {
-				for _, pid := range winutil.ProcessesOf(l.Engine()) {
-					winutil.Dialog(title, "Quit DMS² from its tray icon (right-click → Quit), then press OK.", windows.MB_OK|windows.MB_ICONINFORMATION)
-					winutil.WaitExit(pid, 30*time.Second)
-				}
-			}
-			errs := []error{l.Unregister()}
-			// Started now, so Windows asks before the window says it is done; the
-			// files go once this process, which runs from the folder, has exited.
-			if err := l.RemoveLater(); err != nil {
-				if errors.Is(err, winutil.ErrElevationDeclined) {
-					// The files stay, so the extension and Windows' uninstall must still find them.
-					err = errors.Join(err, l.Restore(engine.Version))
-				}
-				errs = append(errs, fmt.Errorf("could not remove %s: %w", l.Dir, err))
-			}
-			if wipe && data != "" {
-				errs = append(errs, os.RemoveAll(data))
-			}
-			return errors.Join(errs...)
+			return removeInstall(l, data, wipe, quitEngine)
 		},
 	}, setup.UninstallInfo{DataDir: data, Unfinished: unfinishedFolders(data)})
+}
+
+// remover is what removeInstall needs of an install.Layout: a seam for its tests.
+type remover interface {
+	Engine() string
+	Unregister() error
+	RemoveLater() error
+	Restore(version string) error
+}
+
+// removeInstall is uninstall's Remove step: it stops the engine with quit
+// (quitEngine), removes the install l, then the data folder if wipe.
+func removeInstall(l remover, data string, wipe bool, quit func() (answered, exited bool)) error {
+	answered, exited := quit()
+	if !answered {
+		exited = true
+		for _, pid := range winutil.ProcessesOf(l.Engine()) {
+			winutil.Dialog(title, "Quit DMS² from its tray icon (right-click → Quit), then press OK.", windows.MB_OK|windows.MB_ICONINFORMATION)
+			exited = winutil.WaitExit(pid, 30*time.Second) && exited
+		}
+	}
+	if !exited {
+		// It may still be saving the queue: nothing is removed, the data least of all.
+		return fmt.Errorf("DMS² is still running: nothing is removed, and %w. Quit it from its tray icon (right-click → Quit), then uninstall again", setup.ErrKept)
+	}
+	errs := []error{l.Unregister()}
+	// Started now, so Windows asks before the window says it is done; the
+	// files go once this process, which runs from the folder, has exited.
+	if err := l.RemoveLater(); err != nil {
+		if errors.Is(err, winutil.ErrElevationDeclined) {
+			// The files stay, so the extension and Windows' uninstall must still find them.
+			err = errors.Join(err, l.Restore(engine.Version))
+		}
+		// DMS² stays on disk, so its data stays too.
+		errs = append(errs, fmt.Errorf("DMS² stays installed, and %w: could not remove %s: %w", setup.ErrKept, filepath.Dir(l.Engine()), err))
+		return errors.Join(errs...)
+	}
+	if wipe && data != "" {
+		errs = append(errs, os.RemoveAll(data))
+	}
+	return errors.Join(errs...)
 }
 
 // unfinishedFolders are the folders that hold an unfinished download's
@@ -145,11 +167,12 @@ func updateNow() bool {
 }
 
 // quitEngine asks this user's running engine to quit and waits until it has
-// exited, so its files can be replaced. False if none answered.
-func quitEngine() bool {
+// exited, so its files can be replaced. answered: one did; exited: it is
+// gone (an engine too old to say its pid counts as gone).
+func quitEngine() (answered, exited bool) {
 	res, err := ipc.Call("quit")
 	if err != nil {
-		return false
+		return false, false
 	}
 	var r struct {
 		PID uint32 `json:"pid"`
@@ -157,6 +180,7 @@ func quitEngine() bool {
 	json.Unmarshal(res, &r)
 	if r.PID != 0 && !winutil.WaitExit(r.PID, 60*time.Second) {
 		log.Printf("the engine didn't exit in time")
+		return true, false
 	}
-	return true
+	return true, true
 }

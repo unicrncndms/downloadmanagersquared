@@ -35,9 +35,13 @@ type Steps struct {
 	Version      string                   // shown in the footer
 	Connected    func() []string          // exes of the browsers whose extension has said hello to the installed engine; slow, runs off the window's thread
 	OpenFile     func()                   // opens the extension's AMO page, for a browser the window doesn't list
-	Remove       func(wipe bool) error    // uninstalling: removes the install (and the data, if wipe); off the window's thread
+	Remove       func(wipe bool) error    // uninstalling: removes the install (and the data, if wipe); off the window's thread; wraps ErrKept if it stopped
 	OpenAddons   func(winutil.Browser)    // uninstalling: opens the browser's add-ons page
 }
+
+// ErrKept is wrapped by the error of a Remove that stopped before uninstalling, so
+// the window says DMS² is not uninstalled.
+var ErrKept = errors.New("your settings and downloads are kept")
 
 // UninstallInfo is what the uninstall window tells the user.
 type UninstallInfo struct {
@@ -385,12 +389,15 @@ func removedPage(err error) {
 	clearPage()
 	w.done = true
 	w.browsers = shownBrowsers()
-	sub := "Downloaded files are kept."
-	if err != nil {
+	head, sub := "DMS² is uninstalled", "Downloaded files are kept."
+	kept := errors.Is(err, ErrKept)
+	if kept {
+		head, sub = "DMS² is not uninstalled", err.Error()+"."
+	} else if err != nil {
 		sub = "Not everything could be removed: " + err.Error()
 	}
-	header("DMS² is uninstalled", sub)
-	if len(w.browsers) > 0 {
+	header(head, sub)
+	if len(w.browsers) > 0 && !kept {
 		names := make([]string, len(w.browsers))
 		for i, b := range w.browsers {
 			names[i] = b.Name
