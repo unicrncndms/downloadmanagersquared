@@ -341,6 +341,57 @@ func TestCheckAndUseLeavesADamagedFileAsItIs(t *testing.T) {
 	}
 }
 
+// Check and use it: no piece of the file goes to a peer before the whole
+// check passed, here never, as its last piece fails.
+func TestCheckAndUseUploadsNothingBeforeTheCheckPasses(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	leech := sw.leecher(t, "192.0.2.50:6881") // before the magnet, so it names the leecher
+	var peers atomic.Int32
+	s := rvSession(t, Config{OnExists: rvCheck, Ratio: rvForever})
+	s.SetIfaces([]Iface{sw.iface("eth", &peers)})
+	dir := t.TempDir()
+	final := filepath.Join(dir, sw.info.Name)
+	bad := bytes.Clone(sw.data)
+	bad[len(bad)-1] ^= 0xff // damage in the last piece
+	os.WriteFile(final, bad, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := sw.info.NumPieces() - 1
+	tor.hashHook = func(i int) {
+		if i == last {
+			time.Sleep(3 * time.Second) // the earlier pieces passed: time for the leecher to ask for them
+		}
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the check to refuse it", 20*time.Second, func() bool { return tor.Status() == download.StatusFailed })
+	if n := leech.BytesCompleted(); n != 0 { // without the hold, it got the pieces checked before the last
+		t.Fatalf("the leecher got %d bytes of a file whose check failed", n)
+	}
+}
+
+// Check and use it: once the whole check passed, the file goes to peers.
+func TestCheckAndUseUploadsOnceTheCheckPassed(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	leech := sw.leecher(t, "192.0.2.50:6881")
+	var peers atomic.Int32
+	s := rvSession(t, Config{OnExists: rvCheck, Ratio: rvForever})
+	s.SetIfaces([]Iface{sw.iface("eth", &peers)})
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the leecher to get the file", 30*time.Second, func() bool { return leech.BytesCompleted() == int64(len(sw.data)) })
+}
+
 // Keep both: the torrent downloads under a numbered name, the file there stays.
 func TestKeepBothDownloadsUnderANumberedName(t *testing.T) {
 	t.Parallel()

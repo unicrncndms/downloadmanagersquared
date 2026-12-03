@@ -438,7 +438,13 @@ func (t *Torrent) run(ctx context.Context) {
 		t.shared.root = t.rootLocked(at.Info())
 		t.shared.wrote = make([]atomic.Bool, at.Info().NumPieces())
 	}
+	adopting := len(t.st.Adopted) > 0
 	t.mu.Unlock()
+	if adopting { // a file already there goes to no peer before its whole check passed
+		for _, lt := range t.lineTors() {
+			lt.at.DisallowDataUpload()
+		}
+	}
 	if err := t.openStorage(ctx); err != nil {
 		t.update(ctx, func() {
 			t.dropLocked()
@@ -484,6 +490,11 @@ func (t *Torrent) run(ctx context.Context) {
 		}
 	}) || t.Status() == download.StatusFailed {
 		return
+	}
+	if adopting { // the check passed: lines joining from now on upload as they join (syncLines)
+		for _, lt := range t.lineTors() {
+			lt.allowUploads(t.s.maxPeers())
+		}
 	}
 	complete := func() bool { // reads the choice afresh: SetFiles may change it while this runs
 		t.mu.Lock()
