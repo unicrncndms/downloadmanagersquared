@@ -89,6 +89,13 @@ func (d *Download) relocate(ctx context.Context) error {
 	if !d.folderOnLocked() {
 		// A regular download resumes in its original folder after an interrupted copy.
 		part := d.st.MovePart
+		if part != "" && d.st.Allocated && !exists(d.partPath()) && exists(part) {
+			// The move got as far as its rename (SetDir): the partial is at its new place.
+			d.st.Dir, d.st.Filename, d.st.MovePart = filepath.Dir(part), strings.TrimSuffix(filepath.Base(part), partSuffix), ""
+			d.mu.Unlock()
+			d.changed()
+			return nil
+		}
 		d.mu.Unlock()
 		if part != "" {
 			if err := os.Remove(part); err == nil || errors.Is(err, fs.ErrNotExist) {
@@ -230,7 +237,9 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.moveOut != "" {
 		os.RemoveAll(m.moveOut)
 	}
-	if m.movePart != "" {
+	// An earlier try renamed the .part (nothing is left at the old path): it is there already.
+	partThere := m.hasPart && m.movePart != "" && !exists(m.oldPart) && exists(m.movePart)
+	if m.movePart != "" && !partThere {
 		os.Remove(m.movePart)
 	}
 	if err := os.MkdirAll(m.target, 0o755); err != nil {
@@ -266,6 +275,9 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.hasPart {
 		m.newPart = filepath.Join(m.target, uniqueName(m.target, m.partName, "", partSuffix)+partSuffix)
 	}
+	if partThere {
+		m.newPart, m.renamedPart = m.movePart, true
+	}
 	if m.copiedOut {
 		// Saved before copying, so a crash midway knows what to clear up.
 		d.mu.Lock()
@@ -274,9 +286,25 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 		d.changed()
 	}
 
+	renamePart, renameOut := m.hasPart && !copyingPart && !partThere, m.oldOut != "" && !m.copiedOut
+	if renamePart || renameOut {
+		// A rename takes the old path at once: saved first, a crash or a save that fails after it still finds the move (adopt, relocate).
+		d.mu.Lock()
+		if renamePart {
+			d.st.MovePart = m.newPart
+		}
+		if renameOut && d.st.Folder != nil {
+			d.st.Folder.MoveOut = m.newOut
+		}
+		d.mu.Unlock()
+		if err := d.save(); err != nil {
+			return moveError(err)
+		}
+	}
+
 	// The .part first: a folder held open is what usually stops a move, and
 	// a .part is simply put back.
-	if m.hasPart {
+	if m.hasPart && !partThere {
 		var err error
 		if copyingPart {
 			err = copySparse(ctx, m.oldPart, m.newPart, func() {

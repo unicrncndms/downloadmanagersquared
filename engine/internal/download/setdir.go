@@ -40,6 +40,7 @@ func (d *Download) SetDir(dir string) error {
 		d.dropParked() // its .part can't move while open
 		d.mu.Lock()
 	}
+	oldDir, oldName := d.st.Dir, d.st.Filename
 	m := &move{target: dir, oldPart: d.partPath(), partName: d.st.Filename, hasPart: d.st.Allocated, movePart: d.st.MovePart}
 	d.mu.Unlock()
 	err := d.doMove(context.Background(), m)
@@ -58,7 +59,12 @@ func (d *Download) SetDir(dir string) error {
 	d.mu.Unlock()
 	d.changed()
 	if err := d.save(); err != nil {
-		return err // the old copy stays, as in relocate
+		m.undo() // the old copy is back, so the state still on disk is right
+		d.mu.Lock()
+		d.st.Dir, d.st.Filename = oldDir, oldName
+		d.mu.Unlock()
+		d.changed()
+		return err
 	}
 	m.removeOld()
 	return nil
