@@ -89,7 +89,7 @@ $before = Get-Snapshot
 Stop-Engine # state is written on quit; an update does the same
 
 # 3. the update, then 4. the checks
-$ways = if ($Via -eq 'Both') { 'Zip', 'UpdateNow' } else { , $Via }
+$ways = @(if ($Via -eq 'Both') { 'Zip', 'UpdateNow' } else { $Via })
 foreach ($way in $ways) {
     if ($way -eq 'Zip') { Install-Zip $NewZip; Start-Engine }
     else {
