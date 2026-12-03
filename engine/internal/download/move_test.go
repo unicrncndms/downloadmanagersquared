@@ -220,7 +220,7 @@ func TestCopySparseCopiesOnlyAllocatedRanges(t *testing.T) {
 	f.WriteAt(bytes.Repeat([]byte{2}, 2<<20), 40<<20)
 	f.Close()
 	dst := filepath.Join(dir, "b")
-	if err := copySparse(t.Context(), src, dst); err != nil {
+	if err := copySparse(t.Context(), src, dst, nil); err != nil {
 		t.Fatal(err)
 	}
 	if a, b := allocatedBytes(t, src), allocatedBytes(t, dst); b != a || b > 4<<20 {

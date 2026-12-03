@@ -78,3 +78,34 @@ func TestReview16NonRangeLongerBodyNotTruncated(t *testing.T) {
 		t.Fatalf("marked complete with %d bytes, the server serves %d", len(got), len(long))
 	}
 }
+
+// Ticket 17: SetDir of a paused regular download across drives must not panic.
+func TestReview17SetDirAcrossDrivesRegularDownload(t *testing.T) {
+	otherDrive(t)
+	data := randomData(24 << 20)
+	srv := fileServer(t, data, nil)
+	dir, target := t.TempDir(), t.TempDir()
+	env := &testEnv{ifaces: []Iface{iface("any", 3, 3*time.Millisecond)}, main: "any", finished: make(chan struct{})}
+	d := New(env, State{ID: "r17", URL: srv.URL + "/file/any", Dir: dir, Size: -1})
+	d.Start()
+	for d.Summary().Done < 2<<20 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	d.Stop(StatusPaused)
+	if !d.State().Allocated {
+		t.Fatal("no partial file")
+	}
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("SetDir panicked: %v", r)
+			}
+		}()
+		if err := d.SetDir(target); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	if _, err := os.Stat(filepath.Join(target, d.State().Filename+partSuffix)); err != nil {
+		t.Fatalf("partial file not in the new folder: %v", err)
+	}
+}

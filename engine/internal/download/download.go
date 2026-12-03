@@ -87,6 +87,7 @@ type State struct {
 	WaitVPN     bool             `json:"waitVpn,omitempty"`   // paused because no tunnel is up under VPN only
 	WaitDrive   string           `json:"waitDrive,omitempty"` // paused because this drive (its root) is gone; resumes once it is back
 	Allocated   bool             `json:"allocated"`
+	MovePart    string           `json:"movePart,omitempty"` // owned target copy of the .part during a move
 	SHA256      string           `json:"sha256,omitempty"`
 	MD5         string           `json:"md5,omitempty"`
 	HashResult  string           `json:"hashResult,omitempty"` // "match", or why the checksums don't match the finished file
@@ -223,6 +224,14 @@ type Download struct {
 }
 
 func New(env Env, st State) *Download {
+	if f := st.Folder; f != nil && f.MovePart != "" {
+		folder := *f
+		if st.MovePart == "" {
+			st.MovePart = folder.MovePart
+		}
+		folder.MovePart = ""
+		st.Folder = &folder
+	}
 	if st.Links == nil {
 		st.Links = map[string]*Link{}
 	}
