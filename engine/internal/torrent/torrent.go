@@ -399,15 +399,35 @@ func (t *Torrent) run(ctx context.Context) {
 	// The file storage trusts a full-size file and distrusts a .part one without
 	// reading either, so hash whatever is on disk unless the pieces kept as
 	// complete can be trusted.
-	if main := t.waitMain(ctx); main != nil && t.hasData(main) && t.mustVerify(main) {
-		t.verified.Store(true)
-		go main.VerifyDataContext(ctx)
-		select { // let it queue the first pieces
-		case <-time.After(50 * time.Millisecond):
-		case <-ctx.Done():
+	// The check queues one piece at a time, so between two pieces nothing is
+	// "checking": it is over only when VerifyDataContext returns. Only a whole
+	// check counts as verified; a paused one runs again at the next start.
+	main := t.waitMain(ctx)
+	pending := main != nil && t.hasData(main) && t.mustVerify(main)
+	var check chan error
+	if !t.poll(ctx, pollEvery, false, func() bool {
+		if pending && check == nil { // first, or again on the main line after the last one left
+			at := t.main()
+			if at == nil {
+				return false
+			}
+			check = make(chan error, 1)
+			go func() { check <- at.VerifyDataContext(ctx) }()
+			return false
 		}
-	}
-	if !t.poll(ctx, pollEvery, false, func() bool { return !t.checking() }) {
+		if check != nil {
+			select {
+			case err := <-check:
+				check = nil
+				if err == nil && ctx.Err() == nil {
+					pending = false
+					t.verified.Store(true)
+				}
+			default:
+			}
+		}
+		return !pending && !t.checking()
+	}) {
 		return
 	}
 	complete := func() bool { // reads the choice afresh: SetFiles may change it while this runs

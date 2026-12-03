@@ -1,8 +1,11 @@
 package torrent
 
 import (
+	"bytes"
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/anacrolix/torrent/storage"
 
@@ -59,4 +62,40 @@ func TestReview32MagnetWithoutHashRefused(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Add accepted a magnet with no info hash (hash %q)", tor.InfoHash())
 	}
+}
+
+// Pausing during the recovery check must not make the next run trust the
+// pieces the cancelled check never reached.
+func TestReview43PausedRecoveryCheckRestarts(t *testing.T) {
+	sw := newSwarm(t, 0, 64<<20)
+	s := rvSession(t, Config{Completion: rvBolt(t), Unclean: true, Ratio: rvForever})
+	dir := t.TempDir()
+	bad := bytes.Clone(sw.data)
+	bad[len(bad)-1] ^= 0xff // damage in the last piece
+	os.WriteFile(filepath.Join(dir, sw.info.Name), bad, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) { // the check is quick: look often
+		if at := tor.main(); at != nil && at.Info() != nil && checking(at) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for the check to start; status", tor.Status())
+		}
+	}
+	if tor.verified.Load() {
+		t.Fatal("verified before the check ended")
+	}
+	tor.Stop(download.StatusPaused)
+	tor.Resume()
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	last := sw.info.NumPieces() - 1
+	waitFor(t, "the damaged last piece to be found", 20*time.Second, func() bool {
+		at := tor.main()
+		return at != nil && at.Info() != nil && !at.Piece(last).State().Complete
+	})
 }
