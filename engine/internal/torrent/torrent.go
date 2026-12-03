@@ -658,6 +658,18 @@ func (t *Torrent) wantedSizeLocked() int64 {
 	if t.wantKnown || t.wantSize > 0 {
 		return t.wantSize
 	}
+	if len(t.st.Skip) > 0 { // not polled yet (a restored row): from the files and the choice
+		if info, err := t.infoLocked(); err == nil {
+			var size int64
+			skipped := skipSet(t.st.Skip)
+			for i, f := range info.UpvertedFiles() {
+				if !has(skipped, i) {
+					size += f.Length
+				}
+			}
+			return size
+		}
+	}
 	return t.st.Size
 }
 

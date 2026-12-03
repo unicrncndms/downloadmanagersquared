@@ -1,6 +1,8 @@
 package torrent
 
 import (
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -63,4 +65,32 @@ func TestWebSeedsMoveWithTheMainLine(t *testing.T) {
 		}
 		return true
 	})
+}
+
+// A restored completed row whose choice was only empty files still shows size 0.
+func TestRestoredEmptySelectionKeepsZeroSize(t *testing.T) {
+	src := t.TempDir()
+	os.Mkdir(filepath.Join(src, "pack"), 0o755)
+	os.WriteFile(filepath.Join(src, "pack", "a_empty.bin"), nil, 0o644)
+	os.WriteFile(filepath.Join(src, "pack", "b_full.bin"), make([]byte, 512<<10), 0o644)
+	sw := newSwarmOf(t, 0, src, "pack", false)
+	s, err := NewSession(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var skip []int
+	for i, f := range sw.info.UpvertedFiles() {
+		if f.Length != 0 {
+			skip = append(skip, i)
+		}
+	}
+	tor, err := s.Add(State{ID: "e", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: t.TempDir(),
+		Skip: skip, Status: download.StatusCompleted, Finished: time.Now(), Size: 512 << 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := tor.Summary(); sum.Size != 0 || sum.Done != 0 {
+		t.Fatalf("size %d done %d, want 0 and 0", sum.Size, sum.Done)
+	}
 }
