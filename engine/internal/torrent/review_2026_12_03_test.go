@@ -583,6 +583,37 @@ func TestLegacyStateThatNeverRanLeavesAFileThatWasThere(t *testing.T) {
 	}
 }
 
+// Check and use it on one file that shares its last piece with the torrent's
+// own complete .part: the piece passes, and the .part becomes the file.
+func TestCheckAndUsePromotesTheTorrentsPartInASharedPiece(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	f0, f1 := make([]byte, 300<<10), make([]byte, 100<<10) // f1 lies in piece 1 only, beside f0's end
+	rand.Read(f0)
+	rand.Read(f1)
+	os.WriteFile(filepath.Join(src, "pack", "f0.bin"), f0, 0o644)
+	os.WriteFile(filepath.Join(src, "pack", "f1.bin"), f1, 0o644)
+	sw := newSwarmOf(t, 0, src, "pack", false)
+	s := rvSession(t, Config{OnExists: rvCheck, Ratio: rvForever})
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "pack", "f0.bin"), filepath.Join(dir, "pack", "f1.bin")
+	os.MkdirAll(filepath.Dir(a), 0o755)
+	os.WriteFile(a, f0, 0o644)         // the user's: checked and used
+	os.WriteFile(b+".part", f1, 0o644) // the torrent's, from an earlier run
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Owned: []string{b}, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the torrent to seed", 10*time.Second, func() bool { return tor.Status() == StatusSeeding })
+	waitFor(t, "its .part to become the file", 10*time.Second, func() bool { return bytes.Equal(rvRead(b), f1) })
+	if !bytes.Equal(rvRead(a), f0) {
+		t.Fatal("the checked file changed")
+	}
+}
+
 // A state from an older version that never ran does not own a lone .part at
 // a chosen path either: another program's .part follows the setting too.
 func TestLegacyStateThatNeverRanLeavesALonePart(t *testing.T) {

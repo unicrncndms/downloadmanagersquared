@@ -264,18 +264,23 @@ func (t *Torrent) AnswerExists(how string) error {
 // protectedPiecesLocked are the pieces of files that are not the torrent's
 // (a skipped file the user had at its path) or are being adopted: the storage
 // must never write them, nor move the file aside on a failed hash (a whole
-// check hashes skipped files' pieces too). Called after claim.
-func (t *Torrent) protectedPiecesLocked(info *metainfo.Info) []bool {
-	out := make([]bool, info.NumPieces())
+// check hashes skipped files' pieces too). Called after claim. foreign are
+// those of files not the torrent's alone: a passed hash must not promote their
+// .part. An adopted file has none, so its pieces promote the torrent's own
+// .part beside it as usual.
+func (t *Torrent) protectedPiecesLocked(info *metainfo.Info) (protect, foreign []bool) {
+	protect, foreign = make([]bool, info.NumPieces()), make([]bool, info.NumPieces())
 	files := info.UpvertedFiles()
 	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
-		if p != "" && (slices.Contains(t.theirs, p) || slices.Contains(t.st.Adopted, p)) {
-			for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(out); k++ {
-				out[k] = true
+		theirs := p != "" && slices.Contains(t.theirs, p)
+		if theirs || p != "" && slices.Contains(t.st.Adopted, p) {
+			for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(protect); k++ {
+				protect[k] = true
+				foreign[k] = foreign[k] || theirs
 			}
 		}
 	}
-	return out
+	return protect, foreign
 }
 
 // settleAdoptedLocked ends the adoption once the whole check is over: a file

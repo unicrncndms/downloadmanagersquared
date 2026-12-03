@@ -32,10 +32,13 @@ type sharedStorage struct {
 	// torrent's lock, which a pause holds while it waits for mu (settle).
 	root string
 	// protect are the pieces of files not the torrent's, or that it adopts
-	// (ExistsCheck): never written, and a hash only marks them complete or
-	// not, through pc, where the storage would rename the file to its .part
-	// and write into it, or promote its .part.
-	protect []bool
+	// (ExistsCheck): never written, and a failed hash only marks them
+	// incomplete, through pc, where the storage would rename the file to its
+	// .part and write into it. foreign are those of files not the torrent's: a
+	// passed hash only marks them complete, where the storage would promote
+	// such a file's .part. An adopted file has no .part, so a passed piece of
+	// it goes through the storage, which promotes the torrent's .part beside it.
+	protect, foreign []bool
 	// wrote are the files the storage wrote into since it opened: the
 	// torrent's from then on (Torrent.recordWrittenLocked).
 	wrote *writes
@@ -83,6 +86,7 @@ type sharedTorrent struct {
 	ih    metainfo.Hash
 	pc    storage.PieceCompletion
 	prot  []bool
+	frgn  []bool
 	wrote *writes
 }
 
@@ -101,7 +105,7 @@ func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih
 		if err != nil {
 			return impl, err
 		}
-		st = &sharedTorrent{impl: impl, read: s.read, ih: ih, pc: s.pc, prot: s.protect, wrote: s.wrote}
+		st = &sharedTorrent{impl: impl, read: s.read, ih: ih, pc: s.pc, prot: s.protect, frgn: s.foreign, wrote: s.wrote}
 		if piece := impl.Piece; piece != nil {
 			st.impl.Piece = func(p metainfo.Piece) storage.PieceImpl { return st.lock(piece(p), p) }
 		}
@@ -191,7 +195,7 @@ func (l lockedPiece) MarkComplete() error {
 	l.st.mu.Lock()
 	defer l.st.mu.Unlock()
 	var err error
-	if l.st.protected(l.index) { // the storage would promote a .part that is not the torrent's
+	if l.index < len(l.st.frgn) && l.st.frgn[l.index] { // the storage would promote a .part that is not the torrent's
 		err = l.st.pc.Set(metainfo.PieceKey{InfoHash: l.st.ih, Index: l.index}, g.Some(true))
 	} else {
 		err = l.p.MarkComplete()

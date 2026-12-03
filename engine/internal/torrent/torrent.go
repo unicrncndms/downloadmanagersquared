@@ -440,7 +440,7 @@ func (t *Torrent) run(ctx context.Context) {
 	t.mu.Lock()
 	t.opened = true
 	if t.shared != nil { // read as the storage opens: by this goroutine, or by addLine after it reads opened
-		t.shared.protect = t.protectedPiecesLocked(at.Info())
+		t.shared.protect, t.shared.foreign = t.protectedPiecesLocked(at.Info())
 		t.shared.root = t.rootLocked(at.Info())
 		t.shared.wrote = newWrites(at.Info())
 	}
