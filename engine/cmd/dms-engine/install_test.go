@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"downloadmanagersquared/engine/internal/setup"
+	"downloadmanagersquared/engine/internal/winutil"
 )
 
 // fakeInstall stands in for install.Layout: it only records what was asked.
@@ -48,5 +49,22 @@ func TestUninstallKeepsDataWhileEngineRuns(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(data, "settings.json")); err != nil {
 		t.Errorf("data folder wiped while the engine runs: %v", err)
+	}
+}
+
+func TestCancelledElevationKeepsData(t *testing.T) {
+	data := dataFolder(t)
+	l := &fakeInstall{dir: t.TempDir(), removeErr: winutil.ErrElevationDeclined}
+	err := removeInstall(l, data, true, func() (bool, bool) { return true, true })
+	if err == nil {
+		t.Error("no error, want the declined prompt")
+	} else if !errors.Is(err, setup.ErrKept) {
+		t.Errorf("%v: want setup.ErrKept, so the window says DMS² is not uninstalled", err)
+	}
+	if !l.restored {
+		t.Error("registrations not restored")
+	}
+	if _, err := os.Stat(filepath.Join(data, "settings.json")); err != nil {
+		t.Errorf("data folder wiped although DMS² stays installed: %v", err)
 	}
 }

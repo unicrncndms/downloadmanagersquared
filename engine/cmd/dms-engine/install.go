@@ -117,7 +117,9 @@ func removeInstall(l remover, data string, wipe bool, quit func() (answered, exi
 			// The files stay, so the extension and Windows' uninstall must still find them.
 			err = errors.Join(err, l.Restore(engine.Version))
 		}
-		errs = append(errs, fmt.Errorf("could not remove %s: %w", filepath.Dir(l.Engine()), err))
+		// DMS² stays on disk, so its data stays too.
+		errs = append(errs, fmt.Errorf("DMS² stays installed, and %w: could not remove %s: %w", setup.ErrKept, filepath.Dir(l.Engine()), err))
+		return errors.Join(errs...)
 	}
 	if wipe && data != "" {
 		errs = append(errs, os.RemoveAll(data))
