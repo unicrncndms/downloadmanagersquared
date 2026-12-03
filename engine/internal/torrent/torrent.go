@@ -123,6 +123,7 @@ type Torrent struct {
 	upSpeed  rate.EWMA
 	info     *metainfo.Info // st.Info parsed, once needed
 	hash     string
+	noName   string    // a one-file torrent's name on disk when it has none: its info hash, as the file storage names it
 	upSaved  time.Time // when a changed upload count last marked the entry dirty
 
 	verified atomic.Bool // its data was hashed since the engine started
@@ -183,7 +184,11 @@ func (s *Session) Add(st State) (*Torrent, error) {
 	if st.Size == 0 {
 		st.Size = -1 // unknown until the metadata arrives
 	}
-	return &Torrent{s: s, st: st, hash: spec.InfoHash.HexString(), wake: make(chan struct{}, 1)}, nil
+	short := spec.InfoHash // the hash the file storage names a nameless file by: v1, or v2 cut short
+	if short.IsZero() {
+		short = *spec.InfoHashV2.Value.ToShort()
+	}
+	return &Torrent{s: s, st: st, hash: spec.InfoHash.HexString(), noName: short.HexString(), wake: make(chan struct{}, 1)}, nil
 }
 
 // Path is the torrent's file, or its folder when it has several; "" while its

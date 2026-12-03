@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anacrolix/torrent/bencode"
+	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 
 	"downloadmanagersquared/engine/internal/download"
@@ -390,6 +392,40 @@ func TestCheckAndUseUploadsOnceTheCheckPassed(t *testing.T) {
 	tor.Start()
 	defer tor.Stop(download.StatusPaused)
 	waitFor(t, "the leecher to get the file", 30*time.Second, func() bool { return leech.BytesCompleted() == int64(len(sw.data)) })
+}
+
+// A one-file torrent with no name is stored under its info hash: a file
+// already at that path is not the torrent's, as at any other path.
+func TestANamelessTorrentsFileFollowsTheSetting(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	info := sw.info
+	info.Name = metainfo.NoName
+	ib, err := bencode.Marshal(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ih := metainfo.HashBytes(ib)
+	s := rvSession(t, Config{Completion: rvBolt(t), Unclean: true, Ratio: rvForever})
+	dir := t.TempDir()
+	mine := make([]byte, len(sw.data))
+	rand.Read(mine)
+	at := filepath.Join(dir, ih.HexString())
+	os.WriteFile(at, mine, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: download.Secret(metainfo.Magnet{InfoHash: ih}.String()), Info: ib, Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "a line to carry it", 10*time.Second, func() bool { return rvComplete(tor) >= 0 })
+	time.Sleep(2 * time.Second)
+	if n := rvComplete(tor); n != 0 {
+		t.Fatalf("%d pieces of the file already there count as the torrent's (status %s)", n, tor.Status())
+	}
+	if !bytes.Equal(rvRead(at), mine) || exists(at+".part") {
+		t.Fatal("the file already there was moved or changed")
+	}
 }
 
 // Keep both: the torrent downloads under a numbered name, the file there stays.

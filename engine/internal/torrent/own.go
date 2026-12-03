@@ -38,9 +38,13 @@ func (s *Session) onExists() string {
 }
 
 // rootLocked is the torrent's name on disk: its own, unless it was renamed to
-// keep a file already there.
+// keep a file already there. A one-file torrent with no name is stored under
+// its info hash, so that is the path its conflicts and ownership are about.
 func (t *Torrent) rootLocked(info *metainfo.Info) string {
-	return cmp.Or(t.st.Root, diskName(info))
+	if root := cmp.Or(t.st.Root, diskName(info)); root != "" || info.IsDir() {
+		return root
+	}
+	return t.noName
 }
 
 func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
