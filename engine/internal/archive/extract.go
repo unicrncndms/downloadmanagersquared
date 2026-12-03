@@ -49,7 +49,11 @@ type Extractor struct {
 	a         *Archive
 	f         File
 	dir       string
-	rel       []string // per Entry: its path under dir, '/'-separated; "" is dir itself
+	out       *os.Root // valid while an output operation holds a reference
+	outMu     sync.Mutex
+	outRefs   int
+	outID     os.FileInfo // original folder, including while its handle is closed
+	rel       []string    // per Entry: its path under dir, '/'-separated; "" is dir itself
 	done      []bool
 	files     int          // Entries that are files
 	extracted atomic.Int64 // of those, done; read by Progress from other goroutines
@@ -57,7 +61,7 @@ type Extractor struct {
 	first     int          // Entries before this are all done
 	unordered int          // top: 0 not checked, 1 Entries in order of their bytes, 2 not
 
-	folders map[string]int // folder Entry path -> its index
+	folders map[string]int // folded folder Entry path -> its index
 
 	s *stream // the large Entry being extracted as its bytes arrive, if any
 
@@ -67,7 +71,7 @@ type Extractor struct {
 
 	// Mark, if set, is called on each file before it takes its final name.
 	// It may be called from several goroutines at once.
-	Mark func(path string)
+	Mark func(file *os.File)
 
 	// Keep, while set, frees nothing: an Entry is done once extracted and its
 	// files flushed, and a large one's bytes stay behind its decompressor. The
@@ -140,12 +144,40 @@ func (s sparseFile) Free(off, n int64) error { return winutil.FreeRange(s.File, 
 func NewExtractorFrom(a *Archive, f File, dir string, done []int64) (*Extractor, error) {
 	x := &Extractor{a: a, f: f, dir: dir, done: make([]bool, len(a.Entries)), folders: map[string]int{}}
 	x.fl.init()
+	var err error
 	if a.z != nil {
-		return newSevenExtractor(x, done)
+		x, err = newSevenExtractor(x, done)
+	} else if a.rar {
+		x, err = newRarExtractor(x, done)
+	} else {
+		err = x.initZip(done)
 	}
-	if a.rar {
-		return newRarExtractor(x, done)
+	if err != nil {
+		return nil, err
 	}
+	if err := x.holdOutput(); err != nil {
+		return nil, err
+	}
+	defer x.releaseOutput()
+	// A large ZIP Entry left unfinished starts over.
+	if a.z == nil && !a.rar {
+		for i, e := range a.Entries {
+			if !e.Dir && !x.done[i] && large(e) {
+				path := tempPath(x.path(i))
+				if err = x.checkOutput(path); err == nil {
+					err = x.removeTemp(path)
+				}
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return x, nil
+}
+
+func (x *Extractor) initZip(done []int64) error {
+	a := x.a
 	was := map[int64]bool{}
 	for _, s := range done {
 		was[s] = true
@@ -164,7 +196,7 @@ func NewExtractorFrom(a *Archive, f File, dir string, done []int64) (*Extractor,
 		}
 		x.done[i] = was[e.Start]
 		if e.Dir {
-			x.folders[rel] = i
+			x.folders[strings.ToLower(rel)] = i
 			continue
 		}
 		x.files++
@@ -173,18 +205,16 @@ func NewExtractorFrom(a *Archive, f File, dir string, done []int64) (*Extractor,
 		}
 	}
 	for i, e := range a.Entries {
-		if !e.Dir && names[strings.ToLower(x.rel[i]+PartSuffix)] {
-			return nil, unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", e.Name+PartSuffix)
+		if e.Dir {
+			continue
 		}
-	}
-	// A large Entry left unfinished starts over: what was written of it goes now.
-	for i, e := range a.Entries {
-		if !e.Dir && !x.done[i] && large(e) {
-			os.Remove(x.path(i) + PartSuffix)
+		tmp := filepath.ToSlash(tempPath(filepath.FromSlash(x.rel[i])))
+		if names[strings.ToLower(tmp)] {
+			return unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", tmp)
 		}
 	}
 	x.skipDone()
-	return x, nil
+	return nil
 }
 
 // parent is the folder p is in, "" for the top.
@@ -255,6 +285,10 @@ func (x *Extractor) Finished() bool { return x.first == len(x.done) && (x.z == n
 // has it. It stops at the first error that isn't the Entry's own fault (the
 // disk, the output folder, ctx), returning what it did up to then.
 func (x *Extractor) Extract(ctx context.Context, missing []Range) (r Result, err error) {
+	if err := x.holdOutput(); err != nil {
+		return r, err
+	}
+	defer x.releaseOutput()
 	missing = merge(missing)
 	if x.z != nil && x.z.rar != nil {
 		return x.extractRar(ctx, missing)
@@ -284,9 +318,8 @@ func (x *Extractor) Extract(ctx context.Context, missing []Range) (r Result, err
 		if err := ctx.Err(); err != nil {
 			return r, err
 		}
-		path := x.path(i)
 		if e.Dir {
-			if err := os.MkdirAll(path, 0o755); err != nil {
+			if err := x.mkdir(x.path(i)); err != nil {
 				return r, err
 			}
 			touched[x.rel[i]] = true
@@ -297,7 +330,7 @@ func (x *Extractor) Extract(ctx context.Context, missing []Range) (r Result, err
 			if isLarge {
 				bad, finished, err = x.streamStep(ctx, i, missing, &r)
 			} else {
-				bad, err = x.extractFile(ctx, i, e, path)
+				bad, err = x.extractFile(ctx, i, e)
 			}
 			if err != nil {
 				return r, err
@@ -401,7 +434,7 @@ func onDiskTo(missing []Range, at int64) int64 {
 }
 
 func (x *Extractor) path(i int) string {
-	return filepath.Join(x.dir, filepath.FromSlash(x.rel[i]))
+	return filepath.Clean(filepath.FromSlash(x.rel[i]))
 }
 
 // reach is the bytes freeing Entry i frees: its own, and up to freeReach into
@@ -464,7 +497,8 @@ func (f *flusher) init() {
 // finish flushes Entry i's checked file out and then puts it in place (see
 // finish) on a goroutine of its own. It waits only while flushers files are
 // being flushed already.
-func (f *flusher) finish(i int, e Entry, out *os.File, path string, mark func(string)) {
+func (x *Extractor) flush(i int, e Entry, out *os.File, path string) {
+	f := &x.fl
 	f.mu.Lock()
 	f.busy[i]++
 	f.mu.Unlock()
@@ -472,9 +506,9 @@ func (f *flusher) finish(i int, e Entry, out *os.File, path string, mark func(st
 	go func() {
 		err := syncFile(out)
 		if err != nil {
-			discard(out)
+			x.discard(path, out)
 		} else {
-			err = finish(e, out, path, mark)
+			err = x.finish(e, out, path)
 		}
 		<-f.slot
 		f.mu.Lock()
@@ -517,23 +551,24 @@ func (f *flusher) drain() {
 	clear(f.errs)
 }
 
-// extractFile writes the Entry to path. bad is why its bytes are wrong; err is
+// extractFile writes the Entry. bad is why its bytes are wrong; err is
 // any other failure.
-func (x *Extractor) extractFile(ctx context.Context, i int, e Entry, path string) (bad string, err error) {
+func (x *Extractor) extractFile(ctx context.Context, i int, e Entry) (bad string, err error) {
 	data, bad, err := x.header(e)
 	if bad != "" || err != nil {
 		return bad, err
 	}
-	out, err := create(path)
+	path := x.path(i)
+	out, err := x.create(path)
 	if err != nil {
 		return "", err
 	}
 	bad, err = copyEntry(ctx, e, io.NewSectionReader(x.f, data, e.CompressedSize), out)
 	if bad != "" || err != nil {
-		discard(out)
+		x.discard(path, out)
 		return bad, err
 	}
-	x.fl.finish(i, e, out, path, x.Mark)
+	x.flush(i, e, out, path)
 	return "", nil
 }
 
@@ -552,20 +587,6 @@ func (x *Extractor) header(e Entry) (data int64, bad string, err error) {
 		return 0, "its header is wrong", nil
 	}
 	return data, "", nil
-}
-
-// create makes the unfinished file for path, and the folders it goes in.
-func create(path string) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	return os.Create(path + PartSuffix)
-}
-
-// discard closes and deletes an unfinished file.
-func discard(out *os.File) {
-	out.Close()
-	os.Remove(out.Name())
 }
 
 // zstdMaxWindow is the biggest Zstandard window DMS² decodes with: the
@@ -711,34 +732,6 @@ func copyEntry(ctx context.Context, e Entry, src io.Reader, out *os.File) (bad s
 	return "", nil
 }
 
-// finish puts a checked Entry's file in place, with its time and read-only
-// flag, after mark (if set) has seen it. The unfinished file is gone either way.
-func finish(e Entry, out *os.File, path string, mark func(string)) error {
-	tmp := out.Name()
-	err := out.Close()
-	if err == nil {
-		err = os.Chtimes(tmp, e.Modified, e.Modified)
-	}
-	if err == nil && mark != nil {
-		mark(tmp)
-	}
-	if err == nil {
-		// A file left from an attempt whose end wasn't saved may be read-only.
-		if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o200 == 0 {
-			os.Chmod(path, 0o666)
-		}
-		err = os.Rename(tmp, path)
-	}
-	if err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if e.ReadOnly {
-		return os.Chmod(path, 0o444)
-	}
-	return nil
-}
-
 // fileError: err came from reading the archive file, not from its bytes being
 // wrong. The decompressors pass those on as they are.
 func fileError(err error) bool {
@@ -753,9 +746,9 @@ func fileError(err error) bool {
 // back, as writing into a folder changes its time.
 func (x *Extractor) restoreFolderTimes(touched map[string]bool) {
 	for p := range touched {
-		if i, ok := x.folders[p]; ok && x.done[i] {
+		if i, ok := x.folders[strings.ToLower(p)]; ok && x.done[i] {
 			t := x.a.Entries[i].Modified
-			os.Chtimes(x.path(i), t, t)
+			x.setFolderTime(x.path(i), t)
 		}
 	}
 }

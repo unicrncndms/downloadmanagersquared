@@ -61,7 +61,7 @@ func (d *Download) startFolderLocked() {
 		return
 	}
 	ex := &Extraction{name: d.st.Filename, who: "download " + d.st.ID, file: archive.Sparse(d.file),
-		parts: archive.NewParts([]int64{d.st.Size}), head: archive.HeadLen, mark: d.markLocked(),
+		parts: archive.NewParts([]int64{d.st.Size}), head: archive.HeadLen, mark: d.markExtractedLocked(),
 		need: min(archive.TailGuess, d.st.Size), tail: -1}
 	fr := &folderRun{ex: ex, cancel: cancel, done: make(chan struct{})}
 	d.fold = fr
@@ -219,10 +219,14 @@ func (d *Download) folderStep(ctx context.Context, fr *folderRun) (more bool, er
 
 var errFolderRemoved = &pauseError{msg: "Paused: the folder was removed"}
 
-// folderFallback turns the mode off for an archive it can't handle: nothing
-// has been freed, so the download goes on as a normal one.
+// folderFallback turns the mode off for an archive it can't handle if the
+// download still has every byte it fetched.
 func (d *Download) folderFallback(u *archive.Unsupported) (bool, error) {
 	d.mu.Lock()
+	if d.st.Folder.locked() {
+		d.mu.Unlock()
+		return true, fmt.Errorf("extracting after freeing archive bytes: %s", u.Reason)
+	}
 	d.folderOffLocked()
 	d.st.Folder.On, d.st.Folder.Note = false, u.Reason+", so it is downloaded as a "+strings.ToLower(filepath.Ext(d.st.Filename))
 	d.mu.Unlock()

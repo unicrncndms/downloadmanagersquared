@@ -58,7 +58,7 @@ type Extraction struct {
 	parts   *archive.Parts // where each part sits in file
 	head    int64          // how much of its front reading the list of files needs
 	volumes bool           // a RAR in volumes: its list is read from its front (ReadVolumes)
-	mark    func(path string)
+	mark    func(*os.File)
 
 	need     int64 // bytes of the tail the list of files needs; 0 until guessed from the last part
 	arc      *archive.Archive
@@ -205,8 +205,8 @@ func (e *Extraction) step(ctx context.Context, parts []archivePart, missing []ar
 	}
 	e.streaming.Store(e.x.Streaming())
 	e.passed = e.x.Passed()
-	if errors.Is(xerr, archive.ErrWrongPassword) {
-		return e.askPassword(parts[0], true)
+	if errors.Is(xerr, archive.ErrPassword) || errors.Is(xerr, archive.ErrWrongPassword) {
+		return e.askPassword(parts[0], errors.Is(xerr, archive.ErrWrongPassword))
 	}
 	if xerr != nil && (!exists(e.out) || goneInside(xerr, e.out)) {
 		xerr = errFolderRemoved
@@ -423,8 +423,7 @@ func (e *Extraction) refetchList(parts []archivePart, total int64) bool {
 }
 
 // askPassword has the extraction wait for the archive's password, the first
-// one or after a wrong one. Part 1 holds it, as it holds the switch; the
-// downloads go on, as nothing is freed until the archive opens.
+// one or after a wrong one. Part 1 holds it, as it holds the switch.
 func (e *Extraction) askPassword(p1 archivePart, wrong bool) (bool, error) {
 	e.close()
 	e.arc, e.asking = nil, true

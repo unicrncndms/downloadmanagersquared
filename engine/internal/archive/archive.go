@@ -181,8 +181,15 @@ func ReadWith(r io.ReaderAt, size int64, password string) (*Archive, error) {
 func readZip(r io.ReaderAt, size int64) (*Archive, error) {
 	// Start from the shortest possible end record and widen to what the
 	// end records say, so nothing before the central directory is read.
+	have := int64(endLen)
+	if p, ok := r.(*Parts); ok && p.Len() > 0 {
+		// Split ZIP layout has already looked for the end record in this tail.
+		// Use the same window so a signature inside its comment cannot win.
+		last := p.Span(p.Len() - 1)
+		have = min(endSearch, last.End-last.Start)
+	}
 	var t tail
-	for have := int64(endLen); ; {
+	for {
 		var err error
 		if t, err = findTail(r, size, have); err != nil {
 			return nil, err
@@ -258,6 +265,22 @@ type tail struct {
 	lastDisk uint32 // the disk the end record is on, from 0: a split ZIP's parts less one
 }
 
+// zipEnd finds an end record whose comment fits in the tail. A signature
+// within an earlier record's complete comment belongs to that comment.
+func zipEnd(buf []byte) int {
+	at := -1
+	for i := len(buf) - endLen; i >= max(0, len(buf)-endSearch); i-- {
+		if binary.LittleEndian.Uint32(buf[i:]) != sigEnd {
+			continue
+		}
+		end := i + endLen + int(binary.LittleEndian.Uint16(buf[i+20:]))
+		if end <= len(buf) && (at < 0 || i+endLen <= at && end >= at+endLen) {
+			at = i
+		}
+	}
+	return at
+}
+
 // findTail finds the end records and the central directory, reading only the
 // last have bytes.
 func findTail(r io.ReaderAt, size, have int64) (tail, error) {
@@ -269,16 +292,7 @@ func findTail(r io.ReaderAt, size, have int64) (tail, error) {
 	if _, err := r.ReadAt(buf, size-window); err != nil && err != io.EOF {
 		return tail{}, err
 	}
-	at := -1
-	for i := len(buf) - endLen; i >= 0; i-- {
-		if binary.LittleEndian.Uint32(buf[i:]) == sigEnd {
-			// The comment must end within the file.
-			if n := int(binary.LittleEndian.Uint16(buf[i+20:])); i+endLen+n <= len(buf) {
-				at = i
-				break
-			}
-		}
-	}
+	at := zipEnd(buf)
 	if at < 0 {
 		if window < min(size, endSearch) {
 			// A comment hides the end record: widen the search.
@@ -571,11 +585,45 @@ const maxTotal = 1 << 60
 
 var errNoName = &Unsupported{Reason: "A file in it has no name"}
 
+// outputNames records files and both explicit and implicit folders.
+type outputNames map[string]bool // folded name -> is folder
+
+// A generated 8.3 alias can select an existing output under another name.
+func resemblesShortName(part string) bool {
+	stem, ext, _ := strings.Cut(part, ".")
+	i := strings.LastIndexByte(stem, '~')
+	return i >= 0 && i < len(stem)-1 && utf8.RuneCountInString(stem) <= 8 &&
+		utf8.RuneCountInString(ext) <= 3 && !strings.Contains(ext, ".") &&
+		strings.Trim(stem[i+1:], "0123456789") == ""
+}
+
+func (names outputNames) reserve(name string, dir bool) error {
+	for part := range strings.SplitSeq(name, "/") {
+		if resemblesShortName(part) {
+			return unsupported("A file in it has a name that could be a Windows short name (%s)", name)
+		}
+	}
+	key := strings.ToLower(name)
+	if wasDir, exists := names[key]; exists && !(wasDir && dir) {
+		return unsupported("Two files in it have the same name (%s)", name)
+	}
+	names[key] = dir
+	for p := parent(key); p != ""; p = parent(p) {
+		if wasDir, exists := names[p]; exists {
+			if !wasDir {
+				return unsupported("Two files in it have the same name (%s)", p)
+			}
+			break
+		}
+		names[p] = true
+	}
+	return nil
+}
+
 // check cleans the names and finds the root, turning down archives whose
 // names can't be made safe.
 func (a *Archive) check() error {
-	files := map[string]string{} // folded cleaned name -> cleaned name
-	dirs := map[string]bool{}
+	names := outputNames{}
 	for i := range a.Entries {
 		e := &a.Entries[i]
 		if e.Dir && e.Stored == "" {
@@ -591,24 +639,12 @@ func (a *Archive) check() error {
 			}
 			return errNoName
 		}
-		key := strings.ToLower(name)
-		if e.Dir {
-			e.Name = name + "/"
-			dirs[key] = true
-		} else {
-			e.Name = name
-			if _, dup := files[key]; dup {
-				return unsupported("Two files in it have the same name (%s)", name)
-			}
-			files[key] = name
+		if err := names.reserve(name, e.Dir); err != nil {
+			return err
 		}
-		for p := key; ; {
-			j := strings.LastIndexByte(p, '/')
-			if j < 0 {
-				break
-			}
-			p = p[:j]
-			dirs[p] = true
+		e.Name = name
+		if e.Dir {
+			e.Name += "/"
 		}
 		if changed {
 			a.Renamed = append(a.Renamed, Rename{From: e.Stored, To: e.Name})
@@ -619,11 +655,6 @@ func (a *Archive) check() error {
 		}
 		a.Total += e.Size
 		a.LargestCompressed = max(a.LargestCompressed, e.CompressedSize)
-	}
-	for key, name := range files {
-		if dirs[key] {
-			return unsupported("Two files in it have the same name (%s)", name)
-		}
 	}
 	a.Root = root(a.Entries)
 	return nil

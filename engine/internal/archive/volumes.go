@@ -34,9 +34,6 @@ func ReadVolumes(p *Parts, password string) (*Archive, error) {
 	// Always streamed: its end is open, so it is never "all on disk".
 	e.End, e.CompressedSize, e.Size = OpenEnd, OpenEnd, known
 	a.DirStart, a.Total, a.LargestCompressed, a.volumes = OpenEnd, known, 2*FreeStep, p
-	if a.encrypted {
-		a.password = password
-	}
 	return a, nil
 }
 

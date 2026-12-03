@@ -37,10 +37,8 @@ func SplitSizes(front []byte, partSize int64) ([]int64, error) {
 // ZipParts is how many parts a split ZIP (.z01, .z02, …, .zip) has, from the
 // tail of its .zip: its end record says which disk it is on.
 func ZipParts(tail []byte) (int, error) {
-	for i := len(tail) - endLen; i >= 0; i-- {
-		if binary.LittleEndian.Uint32(tail[i:]) == sigEnd {
-			return int(binary.LittleEndian.Uint16(tail[i+4:])) + 1, nil
-		}
+	if i := zipEnd(tail); i >= 0 {
+		return int(binary.LittleEndian.Uint16(tail[i+4:])) + 1, nil
 	}
 	return 0, errNotZip
 }
