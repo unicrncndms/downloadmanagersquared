@@ -687,6 +687,45 @@ func TestDeleteFilesKeepsAFileTheTorrentNeverWrote(t *testing.T) {
 	}
 }
 
+// A block written into the chosen file's part of a piece it shares with a
+// skipped file makes only the chosen file the torrent's: the skipped one got
+// no byte, so a file put at its path is not deleted with the torrent's files.
+func TestABlockWrittenToOneFileOfASharedPieceOwnsOnlyThatFile(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	os.WriteFile(filepath.Join(src, "pack", "f0.bin"), make([]byte, 272<<10), 0o644) // piece 1 is 16 KiB of f0, then f1
+	os.WriteFile(filepath.Join(src, "pack", "f1.bin"), make([]byte, 240<<10), 0o644)
+	sw := newSwarmOf(t, 0, src, "pack", false)
+	s := rvSession(t, Config{})
+	dir := t.TempDir()
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Skip: []int{1}, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the download to start", 10*time.Second, func() bool { return tor.Status() == download.StatusRunning })
+	tor.mu.Lock()
+	st := tor.shared.open[sw.hash]
+	tor.mu.Unlock()
+	if _, err := st.impl.Piece(sw.info.Piece(1)).WriteAt(make([]byte, 16<<10), 0); err != nil { // the block in f0 only, as a peer's would be
+		t.Fatal(err)
+	}
+	tor.Stop(download.StatusPaused)
+	mine := filepath.Join(dir, "pack", "f1.bin")
+	os.WriteFile(mine, []byte("mine"), 0o644)
+	if err := tor.DeleteFiles(os.Remove); err != nil {
+		t.Fatal(err)
+	}
+	if string(rvRead(mine)) != "mine" {
+		t.Fatal("deleting the torrent's files deleted a file it wrote no byte of")
+	}
+	if exists(filepath.Join(dir, "pack", "f0.bin.part")) {
+		t.Fatal("the file it wrote was kept")
+	}
+}
+
 // A chosen file not written yet is not the torrent's either: one put at its
 // path while the torrent was paused is not deleted with the torrent.
 func TestAFileAtAPathNotWrittenYetIsNotTheTorrents(t *testing.T) {

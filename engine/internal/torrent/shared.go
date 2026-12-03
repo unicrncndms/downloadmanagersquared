@@ -3,6 +3,7 @@ package torrent
 import (
 	"context"
 	"io"
+	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -35,10 +36,42 @@ type sharedStorage struct {
 	// not, through pc, where the storage would rename the file to its .part
 	// and write into it, or promote its .part.
 	protect []bool
-	// wrote are the pieces the storage wrote since it opened: the files they
-	// touch are the torrent's from then on (Torrent.recordWrittenLocked).
-	wrote []atomic.Bool
+	// wrote are the files the storage wrote into since it opened: the
+	// torrent's from then on (Torrent.recordWrittenLocked).
+	wrote *writes
 	pc    storage.PieceCompletion
+}
+
+// writes are the files the storage wrote a byte of. By byte, not by piece: a
+// block written into one file of a piece two files share leaves the other as it was.
+type writes struct {
+	pieceLen int64
+	ends     []int64 // each file's end in the torrent's data, in the torrent's order
+	file     []atomic.Bool
+}
+
+func newWrites(info *metainfo.Info) *writes {
+	w := &writes{pieceLen: info.PieceLength}
+	for _, f := range info.UpvertedFiles() {
+		w.ends = append(w.ends, f.TorrentOffset+f.Length)
+	}
+	w.file = make([]atomic.Bool, len(w.ends))
+	return w
+}
+
+// mark notes the files that n bytes at off into piece hold.
+func (w *writes) mark(piece int, off int64, n int) {
+	if w == nil || n <= 0 {
+		return
+	}
+	start := int64(piece)*w.pieceLen + off
+	end := start + int64(n)
+	for i := sort.Search(len(w.ends), func(i int) bool { return w.ends[i] > start }); i < len(w.ends); i++ {
+		if i > 0 && w.ends[i-1] >= end { // the file starts past the bytes
+			break
+		}
+		w.file[i].Store(true)
+	}
 }
 
 type sharedTorrent struct {
@@ -50,7 +83,7 @@ type sharedTorrent struct {
 	ih    metainfo.Hash
 	pc    storage.PieceCompletion
 	prot  []bool
-	wrote []atomic.Bool
+	wrote *writes
 }
 
 func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih metainfo.Hash) (storage.TorrentImpl, error) {
@@ -150,9 +183,7 @@ func (l lockedPiece) WriteAt(b []byte, off int64) (int, error) {
 	if _, ok := l.st.done.Load(l.index); ok || l.st.protected(l.index) {
 		return len(b), nil
 	}
-	if l.index < len(l.st.wrote) {
-		l.st.wrote[l.index].Store(true) // before the write: a file it creates is the torrent's even if the write fails
-	}
+	l.st.wrote.mark(l.index, off, len(b)) // before the write: a file it creates is the torrent's even if the write fails
 	return l.p.WriteAt(b, off)
 }
 

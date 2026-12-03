@@ -185,23 +185,15 @@ func (t *Torrent) sortPathsLocked(info *metainfo.Info, paths []string) {
 	}
 }
 
-// recordWrittenLocked makes the files the storage wrote a piece into the
-// torrent's own.
+// recordWrittenLocked makes the files the storage wrote into the torrent's own.
 func (t *Torrent) recordWrittenLocked() {
-	if t.shared == nil || len(t.unowned) == 0 {
+	if t.shared == nil || t.shared.wrote == nil || len(t.unowned) == 0 {
 		return
 	}
-	info, err := t.infoLocked()
-	if err != nil {
-		return
-	}
-	files, wrote := info.UpvertedFiles(), t.shared.wrote
 	t.unowned = slices.DeleteFunc(t.unowned, func(i int) bool {
-		for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(wrote); k++ {
-			if wrote[k].Load() {
-				t.st.Owned = append(t.st.Owned, t.claimed[i])
-				return true
-			}
+		if t.shared.wrote.file[i].Load() {
+			t.st.Owned = append(t.st.Owned, t.claimed[i])
+			return true
 		}
 		return false
 	})
