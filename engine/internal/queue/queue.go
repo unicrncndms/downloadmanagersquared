@@ -87,6 +87,7 @@ type Queue struct {
 	closed    bool            // the time window is closed (SetWindow): Schedule starts nothing but entries started by hand
 	winPaused map[string]bool // entries the closing window stopped; only these resume when it opens
 	winMu     sync.Mutex      // SetWindow and PauseAll, one at a time; taken before mu
+	winSaveMu sync.Mutex      // saveWinPaused's snapshot and write; taken before mu
 	now       map[string]bool // entries started by hand (StartNow): they run beside the slots, not in them
 }
 
