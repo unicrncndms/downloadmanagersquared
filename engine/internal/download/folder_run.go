@@ -61,7 +61,7 @@ func (d *Download) startFolderLocked() {
 		return
 	}
 	ex := &Extraction{name: d.st.Filename, who: "download " + d.st.ID, file: archive.Sparse(d.file),
-		parts: archive.NewParts([]int64{d.st.Size}), head: archive.HeadLen, mark: d.markLocked(),
+		parts: archive.NewParts([]int64{d.st.Size}), head: archive.HeadLen, mark: d.markExtractedLocked(),
 		need: min(archive.TailGuess, d.st.Size), tail: -1}
 	fr := &folderRun{ex: ex, cancel: cancel, done: make(chan struct{})}
 	d.fold = fr

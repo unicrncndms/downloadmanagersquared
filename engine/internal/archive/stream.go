@@ -113,10 +113,10 @@ func (x *Extractor) streamStep(ctx context.Context, i int, missing []Range, r *R
 	x.s = nil
 	out := s.file
 	if end.bad != "" || end.err != nil {
-		discard(out)
+		x.discard(s.path, out)
 		return end.bad, false, end.err
 	}
-	x.fl.finish(i, e, out, s.path, x.Mark)
+	x.flush(i, e, out, s.path)
 	return "", true, nil
 }
 
@@ -124,7 +124,7 @@ func (x *Extractor) streamStep(ctx context.Context, i int, missing []Range, r *R
 func (x *Extractor) startStream(i int, data int64) error {
 	e := x.a.Entries[i]
 	path := x.path(i)
-	out, err := create(path)
+	out, err := x.create(path)
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func (x *Extractor) stopStream() {
 	x.s = nil
 	s.pw.CloseWithError(errStopped)
 	<-s.end
-	discard(s.file)
+	x.discard(s.path, s.file)
 }
 
 // Close stops extracting: a large Entry under way is dropped, to start over
@@ -162,6 +162,7 @@ func (x *Extractor) Close() {
 		x.stopBlock()
 	}
 	x.fl.drain()
+	x.out.Close()
 }
 
 // Passed is how many of the archive's bytes are extracted: every Entry done,

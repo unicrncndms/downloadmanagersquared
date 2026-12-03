@@ -1,0 +1,245 @@
+package archive
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/Microsoft/go-winio"
+	"golang.org/x/sys/windows"
+)
+
+var errOutputLink = errors.New("the extraction output contains a link or other reparse point")
+
+// Root can report paths relative to its handle. Include the output location
+// so the download can recognize files disappearing as the folder is removed.
+func outputError(root *os.Root, err error) error {
+	switch e := err.(type) {
+	case *os.PathError:
+		if filepath.IsLocal(e.Path) {
+			return &os.PathError{Op: e.Op, Path: filepath.Join(root.Name(), e.Path), Err: e.Err}
+		}
+	case *os.LinkError:
+		return &os.LinkError{Op: e.Op, Old: filepath.Join(root.Name(), e.Old), New: filepath.Join(root.Name(), e.New), Err: e.Err}
+	}
+	return err
+}
+
+func outputInfo(root *os.Root, path string) (os.FileInfo, error) {
+	info, err := root.Lstat(path)
+	if err != nil {
+		return nil, outputError(root, err)
+	}
+	if attr, ok := info.Sys().(*syscall.Win32FileAttributeData); ok && attr.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return nil, &os.PathError{Op: "extract", Path: filepath.Join(root.Name(), path), Err: errOutputLink}
+	}
+	return info, nil
+}
+
+func openOutput(dir string) (*os.Root, error) {
+	parent, name := filepath.Dir(dir), filepath.Base(dir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := root.Mkdir(name, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+		return nil, err
+	}
+	info, err := outputInfo(root, name)
+	if err != nil {
+		return nil, err
+	}
+	out, err := root.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := out.Stat(".")
+	if err != nil {
+		out.Close()
+		return nil, err
+	}
+	if !os.SameFile(info, opened) {
+		out.Close()
+		return nil, &os.PathError{Op: "extract", Path: dir, Err: errOutputLink}
+	}
+	return out, nil
+}
+
+// checkOutput rejects existing reparse points along a relative output path.
+// The rooted operations also confine access if a path changes after the check.
+func (x *Extractor) checkOutput(path string) error {
+	for p := filepath.ToSlash(path); p != "" && p != "."; p = parent(p) {
+		if _, err := outputInfo(x.out, p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (x *Extractor) mkdir(path string) error {
+	if err := x.checkOutput(path); err != nil {
+		return err
+	}
+	return outputError(x.out, x.out.MkdirAll(path, 0o755))
+}
+
+func (x *Extractor) setFolderTime(path string, t time.Time) {
+	if x.checkOutput(path) == nil {
+		x.out.Chtimes(path, t, t)
+	}
+}
+
+func (x *Extractor) removeTemp(path string) error {
+	info, err := outputInfo(x.out, path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return &os.PathError{Op: "extract", Path: filepath.Join(x.dir, path), Err: os.ErrExist}
+	}
+	f, err := x.out.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return outputError(x.out, err)
+	}
+	err = checkOutputFile(f, info)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	return outputError(x.out, x.out.Remove(path))
+}
+
+func (x *Extractor) create(path string) (*os.File, error) {
+	if err := x.checkOutput(path); err != nil {
+		return nil, err
+	}
+	if err := x.out.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, outputError(x.out, err)
+	}
+	tmp := path + PartSuffix
+	if err := x.removeTemp(tmp); err != nil {
+		return nil, err
+	}
+	out, err := x.out.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	return out, outputError(x.out, err)
+}
+
+func (x *Extractor) discard(path string, out *os.File) {
+	out.Close()
+	x.out.Remove(path + PartSuffix)
+}
+
+// finish marks and timestamps the opened temporary file and publishes it
+// through the extraction root. A failed publish removes the temporary file.
+func (x *Extractor) finish(e Entry, out *os.File, path string) (err error) {
+	tmp := path + PartSuffix
+	defer func() {
+		if err != nil {
+			x.out.Remove(tmp)
+		}
+	}()
+	if x.Mark != nil {
+		x.Mark(out)
+	}
+	attrs := uint32(windows.FILE_ATTRIBUTE_NORMAL)
+	if e.ReadOnly {
+		attrs = windows.FILE_ATTRIBUTE_READONLY
+	}
+	var stamp windows.Filetime
+	if !e.Modified.IsZero() {
+		stamp = windows.NsecToFiletime(e.Modified.UnixNano())
+	}
+	err = winio.SetFileBasicInfo(out, &winio.FileBasicInfo{
+		LastAccessTime: stamp, LastWriteTime: stamp, FileAttributes: attrs,
+	})
+	info, statErr := out.Stat()
+	if err = errors.Join(err, statErr, out.Close()); err != nil {
+		return err
+	}
+	if err := x.checkOutput(path); err != nil {
+		return err
+	}
+	got, err := outputInfo(x.out, tmp)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, got) {
+		return &os.PathError{Op: "extract", Path: out.Name(), Err: errOutputLink}
+	}
+	// A file left from an attempt whose end wasn't saved may be read-only.
+	if fi, err := outputInfo(x.out, path); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o200 == 0 {
+		if err := x.makeWritable(path, fi); err != nil {
+			return err
+		}
+	}
+	return outputError(x.out, x.out.Rename(tmp, path))
+}
+
+func (x *Extractor) makeWritable(path string, info os.FileInfo) error {
+	dir, err := x.out.Open(filepath.Dir(path))
+	if err != nil {
+		return outputError(x.out, err)
+	}
+	defer dir.Close()
+	// A read-only file can be opened for attribute updates. Open the leaf
+	// without following reparse points and make the update on that handle.
+	name, err := windows.NewNTUnicodeString(filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	oa := windows.OBJECT_ATTRIBUTES{RootDirectory: windows.Handle(dir.Fd()), ObjectName: name, Attributes: windows.OBJ_CASE_INSENSITIVE}
+	oa.Length = uint32(unsafe.Sizeof(oa))
+	var handle windows.Handle
+	err = windows.NtCreateFile(&handle, windows.FILE_READ_ATTRIBUTES|windows.FILE_WRITE_ATTRIBUTES|windows.SYNCHRONIZE,
+		&oa, &windows.IO_STATUS_BLOCK{}, nil, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		windows.FILE_OPEN, windows.FILE_OPEN_REPARSE_POINT|windows.FILE_NON_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	runtime.KeepAlive(dir)
+	if err != nil {
+		return &os.PathError{Op: "extract", Path: filepath.Join(x.dir, path), Err: err}
+	}
+	f := os.NewFile(uintptr(handle), filepath.Join(x.dir, path))
+	defer f.Close()
+	if err := checkOutputFile(f, info); err != nil {
+		return err
+	}
+	attrs, err := winio.GetFileBasicInfo(f)
+	if err != nil {
+		return err
+	}
+	attrs.FileAttributes &^= windows.FILE_ATTRIBUTE_READONLY
+	if attrs.FileAttributes == 0 {
+		attrs.FileAttributes = windows.FILE_ATTRIBUTE_NORMAL
+	}
+	return winio.SetFileBasicInfo(f, attrs)
+}
+
+func checkOutputFile(f *os.File, info os.FileInfo) error {
+	var attrs windows.ByHandleFileInformation
+	err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &attrs)
+	runtime.KeepAlive(f)
+	if err != nil {
+		return err
+	}
+	got, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if attrs.NumberOfLinks != 1 || attrs.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || !os.SameFile(info, got) {
+		return &os.PathError{Op: "extract", Path: f.Name(), Err: errOutputLink}
+	}
+	return nil
+}

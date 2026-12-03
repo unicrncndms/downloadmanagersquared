@@ -88,7 +88,7 @@ func fakeExtraction(t *testing.T, data []byte, n int) (*Extraction, []archivePar
 		p := &fakePart{f: Folder{On: true, Into: into}, size: size, prefer: -1, path: f.Name()}
 		fs, ps = append(fs, p), append(ps, p)
 	}
-	e := &Extraction{name: "big.zip", who: "test", file: file, parts: layout, head: archive.HeadLen, mark: func(string) {}, tail: -1}
+	e := &Extraction{name: "big.zip", who: "test", file: file, parts: layout, head: archive.HeadLen, tail: -1}
 	t.Cleanup(e.close)
 	return e, ps, fs
 }

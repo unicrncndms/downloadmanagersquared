@@ -193,6 +193,15 @@ func (d *Download) markLocked() func(path string) {
 	}
 }
 
+func (d *Download) markExtractedLocked() func(*os.File) {
+	id, host, ref := d.st.ID, d.st.URL, cmp.Or(d.st.Referer, d.st.PageURL)
+	return func(file *os.File) {
+		if err := winutil.MarkOpenFileFromInternet(file, host, ref); err != nil {
+			log.Printf("download %s: marking its file as from the internet: %v", id, err)
+		}
+	}
+}
+
 // verifyFile is verify; tests swap it to act while a check runs.
 var verifyFile = verify
 

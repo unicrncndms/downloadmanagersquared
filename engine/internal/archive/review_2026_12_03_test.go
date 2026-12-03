@@ -1,8 +1,10 @@
 package archive
 
 import (
+	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -50,5 +52,23 @@ func TestReview54SevenZipDefinedZeroCRC(t *testing.T) {
 	if err == nil && len(res.Failed) == 0 {
 		got, _ := os.ReadFile(filepath.Join(parent, "out", "a.txt"))
 		t.Fatalf("wrong bytes published (%q) despite a defined CRC of 0; done %v", got, res.Done)
+	}
+}
+
+// A folder of a resumed output that is now a junction must not be written through.
+func TestReview55ResumeFollowsJunction(t *testing.T) {
+	root := t.TempDir()
+	out, outside := filepath.Join(root, "out"), filepath.Join(root, "outside")
+	os.MkdirAll(out, 0o755)
+	os.MkdirAll(outside, 0o755)
+	victim := filepath.Join(outside, "f.txt")
+	os.WriteFile(victim, []byte("precious"), 0o644)
+	if msg, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(out, "sub"), outside).CombinedOutput(); err != nil {
+		t.Skipf("no junction: %v %s", err, msg)
+	}
+	b := rar5Bytes(rarFile{name: "sub/f.txt", data: []byte("overwritten")})
+	rvExtractRar(t, b, out)
+	if got, _ := os.ReadFile(victim); !bytes.Equal(got, []byte("precious")) {
+		t.Fatalf("file outside the output folder is now %q", got)
 	}
 }

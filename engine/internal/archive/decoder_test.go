@@ -39,7 +39,7 @@ func TestDecoderPanicDiscardsUnfinishedEntry(t *testing.T) {
 	src := x.f
 	x.f = panicAtPayload{File: src, at: payload}
 	path := filepath.Join(out, e.Name)
-	if bad, err := x.extractFile(t.Context(), 0, e, path); bad != "" || !errors.Is(err, errDecoderPanic) {
+	if bad, err := x.extractFile(t.Context(), 0, e); bad != "" || !errors.Is(err, errDecoderPanic) {
 		t.Fatalf("extract with decoder fault: %q, %v", bad, err)
 	}
 	for _, name := range []string{path, path + PartSuffix} {
@@ -52,7 +52,7 @@ func TestDecoderPanicDiscardsUnfinishedEntry(t *testing.T) {
 	good := extractor(t, a, d.f, t.TempDir())
 	defer good.Close()
 	goodPath := filepath.Join(good.dir, e.Name)
-	if bad, err := good.extractFile(t.Context(), 0, e, goodPath); bad != "" || err != nil {
+	if bad, err := good.extractFile(t.Context(), 0, e); bad != "" || err != nil {
 		t.Fatalf("unrelated extraction: %q, %v", bad, err)
 	}
 	good.fl.wait(0)

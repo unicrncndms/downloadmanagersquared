@@ -195,8 +195,8 @@ func newSevenExtractor(x *Extractor, done []int64) (*Extractor, error) {
 	return x, nil
 }
 
-func (s *blockExtract) path(dir string, i int) string {
-	return filepath.Join(dir, filepath.FromSlash(s.rel[i]))
+func (s *blockExtract) path(i int) string {
+	return filepath.FromSlash(s.rel[i])
 }
 
 // prepare makes the folders and the empty files, which have no bytes in the
@@ -206,21 +206,26 @@ func (x *Extractor) prepare7z() error {
 		if f.block >= 0 || x.z.rel[i] == "" {
 			continue
 		}
-		path := x.z.path(x.dir, i)
+		path := x.z.path(i)
 		if f.Dir {
-			if err := os.MkdirAll(path, 0o755); err != nil {
+			if err := x.mkdir(path); err != nil {
 				return err
 			}
 			continue
 		}
-		if _, err := os.Lstat(path); err != nil {
-			out, err := create(path)
+		if err := x.checkOutput(path); err != nil {
+			return err
+		}
+		if _, err := outputInfo(x.out, path); errors.Is(err, os.ErrNotExist) {
+			out, err := x.create(path)
 			if err != nil {
 				return err
 			}
-			if err := finish(f.Entry, out, path, x.Mark); err != nil {
+			if err := x.finish(f.Entry, out, path); err != nil {
 				return err
 			}
+		} else if err != nil {
+			return err
 		}
 		x.extracted.Add(1)
 	}
@@ -241,7 +246,7 @@ func (x *Extractor) extract7z(ctx context.Context, missing []Range) (r Result, e
 			x.z.timed = true
 			for i, f := range x.a.z.files {
 				if f.Dir && x.z.rel[i] != "" {
-					os.Chtimes(x.z.path(x.dir, i), f.Modified, f.Modified)
+					x.setFolderTime(x.z.path(i), f.Modified)
 				}
 			}
 		}
@@ -368,8 +373,8 @@ func (x *Extractor) decodeBlock(ctx context.Context, i int) (bad string, err err
 			}
 			return "its data can't be decompressed", nil
 		}
-		path := x.z.path(x.dir, k)
-		out, err := create(path)
+		path := x.z.path(k)
+		out, err := x.create(path)
 		if err != nil {
 			decoderClose(rc.Close)
 			return "", err
@@ -379,10 +384,10 @@ func (x *Extractor) decodeBlock(ctx context.Context, i int) (bad string, err err
 		bad, err = copyEntry(ctx, e, decoderReader{rc}, out)
 		closeDecoder(rc.Close, &err)
 		if bad != "" || err != nil {
-			discard(out)
+			x.discard(path, out)
 			return bad, err
 		}
-		x.fl.finish(i, e, out, path, x.Mark)
+		x.flush(i, e, out, path)
 	}
 	return "", nil
 }

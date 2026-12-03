@@ -58,7 +58,7 @@ type Extraction struct {
 	parts   *archive.Parts // where each part sits in file
 	head    int64          // how much of its front reading the list of files needs
 	volumes bool           // a RAR in volumes: its list is read from its front (ReadVolumes)
-	mark    func(path string)
+	mark    func(*os.File)
 
 	need     int64 // bytes of the tail the list of files needs; 0 until guessed from the last part
 	arc      *archive.Archive

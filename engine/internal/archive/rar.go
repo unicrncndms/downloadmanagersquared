@@ -262,7 +262,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 		}
 		if errors.Is(err, errNoRoom) {
 			for _, p := range s.made {
-				os.Remove(p) // the drive is full: what it got is junk
+				x.out.Remove(p) // the drive is full: what it got is junk
 			}
 			s.made = nil
 		}
@@ -318,8 +318,8 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 			return "", err
 		}
 		if h.IsDir {
-			path := filepath.Join(x.dir, filepath.FromSlash(rel))
-			if err := os.MkdirAll(path, 0o755); err != nil {
+			path := filepath.FromSlash(rel)
+			if err := x.mkdir(path); err != nil {
 				return "", err
 			}
 			s.dirs[path] = h.ModificationTime
@@ -329,8 +329,8 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 		if strings.HasSuffix(key, PartSuffix) {
 			return "", unsupported("A file in it is named like the files DMS² hasn't finished extracting (%s)", name)
 		}
-		path := filepath.Join(x.dir, filepath.FromSlash(rel))
-		out, err := create(path)
+		path := filepath.FromSlash(rel)
+		out, err := x.create(path)
 		if err != nil {
 			return "", err
 		}
@@ -343,7 +343,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 			bad = "" // no size to check it by: the decoder's checksum did
 		}
 		if bad != "" || err != nil {
-			discard(out)
+			x.discard(path, out)
 			if err != nil {
 				if b, e2 := rarBad(err); b != "" {
 					return b, e2
@@ -351,7 +351,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 			}
 			return bad, err
 		}
-		x.fl.finish(0, e, out, path, x.Mark)
+		x.flush(0, e, out, path)
 		s.made = append(s.made, path)
 		if !s.seen[key] {
 			s.seen[key] = true
@@ -364,7 +364,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 	}
 	for path, t := range s.dirs {
 		if !t.IsZero() {
-			os.Chtimes(path, t, t)
+			x.setFolderTime(path, t)
 		}
 	}
 	return "", nil

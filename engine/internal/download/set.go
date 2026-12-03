@@ -363,8 +363,11 @@ func (s *Set) step(ctx context.Context, run *setRun) (more bool, err error) {
 		if s.rar {
 			head = archive.HeadLen
 		}
+		p1.d.mu.Lock()
+		mark := p1.d.markExtractedLocked()
+		p1.d.mu.Unlock()
 		run.ex = &Extraction{name: s.set, who: s.LogName(), file: run.parts, parts: run.parts,
-			head: head, volumes: s.rar, mark: p1.d.markFunc(), tail: -1}
+			head: head, volumes: s.rar, mark: mark, tail: -1}
 	}
 	n := run.parts.Len()
 	for k, m := range members {

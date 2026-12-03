@@ -99,6 +99,7 @@ func extractor(t *testing.T, a *Archive, f *os.File, dir string, done ...int64) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(x.Close)
 	return x
 }
 
@@ -153,7 +154,7 @@ func TestProgressCountsTheFilesWrittenWhileAWholeArchiveIsExtracted(t *testing.T
 	d.arrive(0, int64(len(d.data)))
 	x := extractor(t, a, d.f, filepath.Join(t.TempDir(), "all"))
 	var most atomic.Int64
-	x.Mark = func(string) { // called on each file as it is written, during the one call
+	x.Mark = func(*os.File) { // called on each file as it is written, during the one call
 		n, _ := x.Progress()
 		for m := most.Load(); int64(n) > m && !most.CompareAndSwap(m, int64(n)); m = most.Load() {
 		}
