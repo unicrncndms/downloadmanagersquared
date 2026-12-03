@@ -78,9 +78,12 @@ func (d *Download) Rename(name string) error {
 	}
 	if allocated {
 		src := filepath.Join(dir, old+partSuffix)
-		if strings.EqualFold(name, old) {
-			// only the case changes: it is the same file, which a no-replace move would refuse
-			if err := os.Rename(src, filepath.Join(dir, name+partSuffix)); err != nil {
+		dst := filepath.Join(dir, name+partSuffix)
+		a, errA := os.Stat(src)
+		b, errB := os.Stat(dst)
+		if errA == nil && errB == nil && os.SameFile(a, b) {
+			// only the case changes and it is the same file, which a no-replace move would refuse
+			if err := os.Rename(src, dst); err != nil {
 				return fmt.Errorf("couldn't rename: %w", err)
 			}
 		} else {

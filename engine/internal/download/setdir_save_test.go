@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -139,5 +140,27 @@ func TestARetriedSetDirKeepsTheAdoptedPartialWhenSavingFails(t *testing.T) {
 	d.SetDir(to)
 	if mustRead(t, moved) != "data" {
 		t.Fatal("the partial was lost")
+	}
+}
+
+// A case-only rename in a case-sensitive folder must not replace a distinct file with the new case.
+func TestCaseOnlyRenameDoesNotReplaceADistinctFile(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("fsutil.exe", "file", "setCaseSensitiveInfo", dir, "enable").CombinedOutput(); err != nil {
+		t.Skipf("no case-sensitive folder here: %v %s", err, out)
+	}
+	d, _ := pausedWithPart(t, &testEnv{}, dir)
+	other := filepath.Join(dir, "A.bin"+partSuffix)
+	os.WriteFile(other, []byte("other"), 0o644)
+	if err := d.Rename("A.bin"); err != nil {
+		t.Fatal(err)
+	}
+	if mustRead(t, other) != "other" || mustRead(t, d.partPath()) != "data" || d.State().Filename == "A.bin" {
+		t.Fatalf("renamed to %q", d.partPath())
+	}
+	// Without a distinct file, only the case changes.
+	d2, _ := pausedWithPart(t, &testEnv{}, t.TempDir())
+	if err := d2.Rename("A.bin"); err != nil || d2.State().Filename != "A.bin" {
+		t.Fatalf("%v %q", err, d2.State().Filename)
 	}
 }
