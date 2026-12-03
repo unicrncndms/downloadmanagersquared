@@ -26,6 +26,8 @@ type Folder struct {
 	Out  string `json:"out,omitempty"`  // the output folder in it, once named
 	Made bool   `json:"made,omitempty"` // the engine made Out: only then is removing the download with its files allowed to remove the folder
 
+	Written []string `json:"written,omitempty"` // the extracted Entries' names in Out, '/'-separated: all the engine put there, so removing the download deletes only these
+
 	Done   []int64 `json:"done,omitempty"`   // the Start of every Entry done
 	Freed  []Range `json:"freed,omitempty"`  // bytes of the .part freed; any lock the mode
 	Failed []int64 `json:"failed,omitempty"` // Entries whose bytes came out wrong once, by Start
@@ -49,6 +51,7 @@ type Folder struct {
 	Moving    string `json:"moving,omitempty"`    // the folder it is moving to, until it has
 	MoveError string `json:"moveError,omitempty"` // why the last move didn't happen
 	MoveOut   string `json:"moveOut,omitempty"`   // where a move between drives copies the folder to, for a retry after a crash
+	RenameOut string `json:"renameOut,omitempty"` // where a same-volume rename is about to put the folder: owns nothing until Out is gone
 	MovePart  string `json:"movePart,omitempty"`  // legacy location, migrated to State.MovePart
 
 	// The last run ended because the extraction failed, not the download:
@@ -95,7 +98,7 @@ func (f *Folder) clone() *Folder {
 	}
 	c := *f
 	c.Done, c.Freed, c.Failed = slices.Clone(f.Done), slices.Clone(f.Freed), slices.Clone(f.Failed)
-	c.Renamed = slices.Clone(f.Renamed)
+	c.Renamed, c.Written = slices.Clone(f.Renamed), slices.Clone(f.Written)
 	return &c
 }
 

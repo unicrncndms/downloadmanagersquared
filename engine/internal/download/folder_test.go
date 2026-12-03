@@ -469,7 +469,7 @@ func TestDiscardDeletesTheFolderAndThePart(t *testing.T) {
 	part := filepath.Join(dir, "big.zip"+partSuffix)
 	os.WriteFile(part, []byte("zip"), 0o644)
 	d := New(&testEnv{}, State{ID: "f8", Dir: dir, Filename: "big.zip", Status: StatusPaused, Allocated: true,
-		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Freed: []Range{{0, 1}}}})
+		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Written: []string{"sub", "sub/a.txt"}, Freed: []Range{{0, 1}}}})
 	if d.Path() != out {
 		t.Fatalf("path %s, want the folder", d.Path())
 	}

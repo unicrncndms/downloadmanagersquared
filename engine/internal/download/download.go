@@ -87,7 +87,8 @@ type State struct {
 	WaitVPN     bool             `json:"waitVpn,omitempty"`   // paused because no tunnel is up under VPN only
 	WaitDrive   string           `json:"waitDrive,omitempty"` // paused because this drive (its root) is gone; resumes once it is back
 	Allocated   bool             `json:"allocated"`
-	MovePart    string           `json:"movePart,omitempty"` // owned target copy of the .part during a move
+	MovePart    string           `json:"movePart,omitempty"`   // owned target copy of the .part during a move
+	RenamePart  string           `json:"renamePart,omitempty"` // where a same-volume rename is about to put the .part: owns nothing until the old path is gone
 	SHA256      string           `json:"sha256,omitempty"`
 	MD5         string           `json:"md5,omitempty"`
 	HashResult  string           `json:"hashResult,omitempty"` // "match", or why the checksums don't match the finished file
@@ -802,18 +803,32 @@ func (d *Download) openFileLocked() error {
 			d.st.Allocated, d.st.Remaining = false, nil
 		}
 	}
-	if !d.st.Allocated {
+	pick := func() string {
 		if d.st.Replace != "" && strings.EqualFold(d.st.Replace, filepath.Join(d.st.Dir, d.st.Filename)) {
 			d.st.Filename = uniqueName(d.st.Dir, d.st.Filename, partSuffix) // the file is to be replaced: only the .part must be free
 		} else {
 			d.st.Filename = uniqueName(d.st.Dir, d.st.Filename, "", partSuffix)
 		}
+		return d.st.Filename
+	}
+	// A .part this download does not own yet is created exclusively: whatever is there is not ours.
+	create := func() (*os.File, error) {
+		pick()
+		f, name, err := createExclusive(d.st.Dir, d.st.Filename, partSuffix, pick)
+		d.st.Filename = name
+		return f, err
 	}
 	path := d.partPath()
 
 	if !d.st.RangeOK {
 		// No resume without ranges: every attempt starts from byte 0.
-		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
+		var f *os.File
+		var err error
+		if d.st.Allocated {
+			f, err = os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
+		} else {
+			f, err = create()
+		}
 		if pe := drivePause(err, d.st.Dir, d.st.Size); pe != nil {
 			return pe
 		}
@@ -835,7 +850,7 @@ func (d *Download) openFileLocked() error {
 		if err := checkSpace(d.st.Dir, d.st.Size); err != nil {
 			return err
 		}
-		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
+		f, err := create()
 		if pe := drivePause(err, d.st.Dir, d.st.Size); pe != nil {
 			return pe
 		}

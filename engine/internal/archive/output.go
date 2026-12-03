@@ -183,7 +183,25 @@ func (x *Extractor) mkdir(path string) error {
 	if err := x.checkOutput(path); err != nil {
 		return err
 	}
-	return outputError(x.out, x.out.MkdirAll(path, 0o755))
+	err := outputError(x.out, x.out.MkdirAll(path, 0o755))
+	if err == nil {
+		x.noteWrote(path)
+	}
+	return err
+}
+
+func (x *Extractor) noteWrote(path string) {
+	x.wroteMu.Lock()
+	x.wrote = append(x.wrote, filepath.ToSlash(path))
+	x.wroteMu.Unlock()
+}
+
+func (x *Extractor) takeWrote() []string {
+	x.wroteMu.Lock()
+	defer x.wroteMu.Unlock()
+	w := x.wrote
+	x.wrote = nil
+	return w
 }
 
 func (x *Extractor) setFolderTime(path string, t time.Time) {
@@ -305,7 +323,11 @@ func (x *Extractor) finish(e Entry, out *os.File, path string) (err error) {
 			return err
 		}
 	}
-	return outputError(x.out, x.out.Rename(tmp, path))
+	if err := outputError(x.out, x.out.Rename(tmp, path)); err != nil {
+		return err
+	}
+	x.noteWrote(path)
+	return nil
 }
 
 func (x *Extractor) makeWritable(path string, info os.FileInfo) error {

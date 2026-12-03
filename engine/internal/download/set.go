@@ -60,12 +60,14 @@ type Set struct {
 	run    *setRun
 
 	// A move of a part's folder needs the run's handles closed (Hold).
-	holds  atomic.Int32
-	stepMu sync.Mutex // held while the loop steps; guards run
-	curMu  sync.Mutex
-	cur    context.CancelFunc                           // the step under way
-	stepFn func(context.Context, *setRun) (bool, error) // tests: stands in for step
-	wake   chan struct{}                                // wakes a finished, swept Set's loop: a member changed, or a Hold ended
+	holds   atomic.Int32
+	stepMu  sync.Mutex // held while the loop steps; guards run
+	curMu   sync.Mutex
+	cur     context.CancelFunc                           // the step under way
+	stepFn  func(context.Context, *setRun) (bool, error) // tests: stands in for step
+	pauseMu sync.Mutex
+	pauses  []func()      // parts the step wants paused, done once stepMu is free (pauseAfterStep)
+	wake    chan struct{} // wakes a finished, swept Set's loop: a member changed, or a Hold ended
 }
 
 // Start extracts in the background until Stop.
@@ -144,6 +146,7 @@ func (r *setRun) close() {
 }
 
 func (s *Set) loop(ctx context.Context, run *setRun, done chan struct{}) {
+	defer s.runPauses() // after the deferred step lock is released
 	defer func() {
 		s.stepMu.Lock()
 		defer s.stepMu.Unlock()
@@ -181,6 +184,7 @@ func (s *Set) loop(ctx context.Context, run *setRun, done chan struct{}) {
 		s.publish(run)
 		settled := run.settled
 		s.stepMu.Unlock()
+		s.runPauses()
 		if !more {
 			wait := t.C
 			if fails > 0 {
@@ -200,6 +204,25 @@ func (s *Set) loop(ctx context.Context, run *setRun, done chan struct{}) {
 			case <-wait:
 			}
 		}
+	}
+}
+
+// pauseAfterStep queues f for runPauses: a part's run may wait for stepMu
+// (Hold) while Download.Stop waits for that run.
+func (s *Set) pauseAfterStep(f func()) {
+	s.pauseMu.Lock()
+	s.pauses = append(s.pauses, f)
+	s.pauseMu.Unlock()
+}
+
+// runPauses does what pauseAfterStep queued; call it without stepMu.
+func (s *Set) runPauses() {
+	s.pauseMu.Lock()
+	fs := s.pauses
+	s.pauses = nil
+	s.pauseMu.Unlock()
+	for _, f := range fs {
+		f()
 	}
 }
 
@@ -381,7 +404,7 @@ func (s *Set) step(ctx context.Context, run *setRun) (more bool, err error) {
 		mark := p1.d.markExtractedLocked()
 		p1.d.mu.Unlock()
 		run.ex = &Extraction{name: s.set, who: s.LogName(), file: run.parts, parts: run.parts,
-			head: head, volumes: s.rar, mark: mark, tail: -1}
+			head: head, volumes: s.rar, mark: mark, tail: -1, later: s.pauseAfterStep}
 	}
 	n := run.parts.Len()
 	for k, m := range members {
@@ -896,8 +919,8 @@ func (d *Download) keepPart(part string) {
 	if holdOff || !exists(part) {
 		return
 	}
-	final := filepath.Join(dir, finalName(replace, dir, name))
-	if err := os.Rename(part, final); err != nil {
+	final, err := publish(part, dir, name, replace)
+	if err != nil {
 		log.Printf("download %s: naming the part: %v", d.ID(), err)
 		d.mu.Lock()
 		d.renameFails++

@@ -277,8 +277,7 @@ var methods = map[string]handler{
 		IDs        []string `json:"ids"`
 		DeleteFile bool     `json:"deleteFile"`
 	}) (any, error) {
-		e.RemoveMany(p.IDs, p.DeleteFile)
-		return nil, nil
+		return nil, e.RemoveMany(p.IDs, p.DeleteFile)
 	}),
 	"retryLink": jobCall(func(e *Engine, _ queue.Entry, p idParams) (any, error) {
 		d, err := e.get(p.ID)
@@ -307,6 +306,8 @@ var methods = map[string]handler{
 		var err error
 		if tor, ok := j.(*torrent.Torrent); ok {
 			err = tor.DeleteFiles(recycleFile) // its own files only: its folder can hold others'
+		} else if dl, ok := j.(*download.Download); ok {
+			err = dl.DeleteFiles(recycleFile) // a Download as folder: only what it extracted
 		} else {
 			err = recycleFile(j.Path())
 		}

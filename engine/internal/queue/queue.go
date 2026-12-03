@@ -5,6 +5,7 @@ package queue
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -81,11 +82,14 @@ type Queue struct {
 	byID      map[string]Entry
 	order     []string
 	dirty     map[string]bool
+	removing  map[string]bool // ids in a removal: false until its state file is deleted, then true (nothing may write it again)
 	held      map[string]bool // queued entries Schedule doesn't start (Hold); replaced whole, never changed
 	slotless  int             // cap on torrents in the swarm without a slot; 0 = MaxSlotless (SetSlotlessCap)
 	closed    bool            // the time window is closed (SetWindow): Schedule starts nothing but entries started by hand
 	winPaused map[string]bool // entries the closing window stopped; only these resume when it opens
 	winMu     sync.Mutex      // SetWindow and PauseAll, one at a time; taken before mu
+	winDirty  atomic.Bool     // window.json is not what winPaused says: Save writes it again
+	winSaveMu sync.Mutex      // saveWinPaused's snapshot and write; taken before mu
 	now       map[string]bool // entries started by hand (StartNow): they run beside the slots, not in them
 }
 
@@ -162,13 +166,25 @@ func (q *Queue) List() []Entry {
 }
 
 // Replace swaps old for e in its place, unless old was replaced or removed meanwhile.
-func (q *Queue) Replace(old, e Entry) error {
+func (q *Queue) Replace(old, e Entry) error { return q.replace(old, e, false) }
+
+// ReplaceStart is Replace, then starts e: under the same gate as Remove, so a
+// removal can't take the row out between the two and leave e running without one.
+func (q *Queue) ReplaceStart(old, e Entry) error { return q.replace(old, e, true) }
+
+func (q *Queue) replace(old, e Entry, start bool) error {
+	q.startMu.Lock() // ordered against Schedule's starts and Remove, like them
+	defer q.startMu.Unlock()
 	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.byID[old.ID()] != old {
+	if q.byID[old.ID()] != old || q.inRemoval(old.ID()) {
+		q.mu.Unlock()
 		return fmt.Errorf("%q changed meanwhile", old.ID())
 	}
 	q.byID[e.ID()], q.dirty[e.ID()] = e, true
+	q.mu.Unlock()
+	if start {
+		e.Start()
+	}
 	return nil
 }
 
@@ -280,45 +296,82 @@ func (q *Queue) startIfListed(e Entry) {
 	q.startMu.Lock()
 	defer q.startMu.Unlock()
 	q.mu.Lock()
-	listed := q.byID[e.ID()] == e // the same instance: Replace may have put another under this id
+	listed := q.byID[e.ID()] == e && !q.inRemoval(e.ID()) // the same instance: Replace may have put another under this id
 	q.mu.Unlock()
 	if listed {
 		e.Start()
 	}
 }
 
+// inRemoval says whether a Remove of id is under way. q.mu must be held.
+func (q *Queue) inRemoval(id string) bool { _, ok := q.removing[id]; return ok }
+
 // Remove discards an entry and its saved state.
 func (q *Queue) Remove(id string, deleteFiles bool) error {
 	if _, err := q.Get(id); err != nil {
 		return err
 	}
-	q.RemoveMany([]string{id}, deleteFiles)
-	return nil
+	_, failed := q.RemoveMany([]string{id}, deleteFiles)
+	return failed[id]
 }
 
 // RemoveMany discards the entries with these ids (an id in no row is skipped)
-// and their saved state, taking the save lock once and walking the order once.
-// It returns the ids it removed.
-func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
-	var gone []string
-	var entries []Entry
+// and their saved state. It returns the ids it removed, and the error for each
+// id whose state file could not be deleted: that row stays, and its files too,
+// as a restart would restore the row.
+func (q *Queue) RemoveMany(ids []string, deleteFiles bool) (gone []string, failed map[string]error) {
 	goneSet := map[string]bool{}
 	for _, id := range ids {
-		e, err := q.Get(id)
-		if err != nil {
+		// The row stays until its state is deleted, so a second Remove, a Replace or
+		// a checkpoint meanwhile finds it and is refused, not told it is gone.
+		q.startMu.Lock()
+		q.mu.Lock()
+		e := q.byID[id]
+		busy := q.inRemoval(id)
+		if e != nil && !busy {
+			if q.removing == nil {
+				q.removing = map[string]bool{}
+			}
+			q.removing[id] = false
+		}
+		q.mu.Unlock()
+		q.startMu.Unlock()
+		if e == nil {
+			continue
+		}
+		if busy {
+			if failed == nil {
+				failed = map[string]error{}
+			}
+			failed[id] = errors.New("being removed already")
+			continue
+		}
+		// The state goes first: only once it is gone is the removal done.
+		if err := q.removeState(e); err != nil {
+			q.mu.Lock()
+			delete(q.removing, id)
+			q.dirty[id] = true
+			q.mu.Unlock()
+			if failed == nil {
+				failed = map[string]error{}
+			}
+			failed[id] = err
 			continue
 		}
 		q.startMu.Lock()
 		q.mu.Lock()
-		delete(q.byID, id)
+		if q.byID[id] == e { // Replace refuses a row in removal: still the instance
+			delete(q.byID, id)
+		}
 		delete(q.now, id)
+		delete(q.removing, id)
 		q.mu.Unlock()
 		q.startMu.Unlock()
 		e.Discard(deleteFiles)
-		gone, entries, goneSet[id] = append(gone, id), append(entries, e), true
+		gone, goneSet[id] = append(gone, id), true
 	}
 	if len(gone) == 0 {
-		return nil
+		return nil, failed
 	}
 	q.saveMu.Lock()
 	defer q.saveMu.Unlock()
@@ -328,11 +381,24 @@ func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
 	}
 	q.order = slices.DeleteFunc(q.order, func(x string) bool { return goneSet[x] })
 	q.mu.Unlock()
-	for i, e := range entries {
-		kind, _ := e.Saved()
-		os.Remove(q.statePath(kind, gone[i]))
+	return gone, failed
+}
+
+// removeState deletes e's state file. It is out of byID, so no Save writes it back.
+func (q *Queue) removeState(e Entry) error {
+	kind, _ := e.Saved()
+	if kind == "" {
+		return nil
 	}
-	return gone
+	q.saveMu.Lock() // not while a Save that began before is still writing it
+	defer q.saveMu.Unlock()
+	if err := os.Remove(q.statePath(kind, e.ID())); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	q.mu.Lock()
+	q.removing[e.ID()] = true
+	q.mu.Unlock()
+	return nil
 }
 
 func (q *Queue) Pause(id string) error {
@@ -520,12 +586,15 @@ func (q *Queue) MarkDirty(id string) {
 
 // Save writes the state of every entry changed since the last Save.
 func (q *Queue) Save() {
+	if q.winDirty.Load() {
+		q.saveWinPaused()
+	}
 	q.saveMu.Lock()
 	defer q.saveMu.Unlock()
 	q.mu.Lock()
 	var changed []Entry
 	for id := range q.dirty {
-		if e := q.byID[id]; e != nil {
+		if e := q.byID[id]; e != nil && !q.removing[id] {
 			changed = append(changed, e)
 		}
 	}
@@ -558,15 +627,18 @@ func (q *Queue) SaveSoon() {
 }
 
 // SaveNow writes the state of the entry id at once, for a caller that must
-// have it on disk before going on. An entry removed has nothing to save.
+// have it on disk before going on. An entry removed, or in removal, reports an error: nothing was saved.
 func (q *Queue) SaveNow(id string) error {
 	q.saveMu.Lock()
 	defer q.saveMu.Unlock()
 	q.mu.Lock()
-	e := q.byID[id]
+	e, gone := q.byID[id], q.removing[id]
 	q.mu.Unlock()
 	if e == nil {
-		return nil
+		return fmt.Errorf("%q is not in the queue: nothing was saved", id) // a caller must not count on it (an extraction frees bytes after it)
+	}
+	if gone {
+		return errors.New("its removal has deleted the state") // not saved: a caller must not count on it
 	}
 	kind, st := e.Saved()
 	if kind == "" {

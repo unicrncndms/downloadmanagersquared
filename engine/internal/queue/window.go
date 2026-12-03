@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"errors"
 	"log"
 	"maps"
 	"os"
@@ -108,16 +109,26 @@ func (q *Queue) SetWindow(open bool) {
 	}
 }
 
+// winWrite is atomicfile.WriteJSON; a test holds a write back with it.
+var winWrite = atomicfile.WriteJSON
+
 // saveWinPaused writes the ids the window paused, beside order.json.
 func (q *Queue) saveWinPaused() {
+	q.winSaveMu.Lock() // a snapshot is written before the next is taken: the last write is the newest
+	defer q.winSaveMu.Unlock()
 	q.mu.Lock()
 	ids := slices.Sorted(maps.Keys(q.winPaused))
 	q.mu.Unlock()
+	var err error
 	if len(ids) == 0 {
-		os.Remove(q.windowPath())
-		return
+		if err = os.Remove(q.windowPath()); errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+	} else {
+		err = winWrite(q.windowPath(), ids)
 	}
-	if err := atomicfile.WriteJSON(q.windowPath(), ids); err != nil {
+	q.winDirty.Store(err != nil) // Save tries again
+	if err != nil {
 		log.Printf("saving the entries the window paused: %v", err)
 	}
 }

@@ -3,6 +3,8 @@ package download
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"slices"
 	"time"
 
 	"downloadmanagersquared/engine/internal/paths"
@@ -28,13 +30,22 @@ func (d *Download) Discard(deleteFile bool) {
 	}
 	d.mu.Lock()
 	var part, out, moveOut string
+	var written []string
 	movePart := d.st.MovePart
 	if d.st.Allocated {
 		part = d.partPath()
+		// Gone from its old path and at the planned one: the rename that was cut short went through. Else the plan owns nothing.
+		if rp := d.st.RenamePart; rp != "" && !exists(part) && exists(rp) {
+			part = rp
+		}
 	}
 	if f := d.st.Folder; f != nil {
 		if f.Made { // a folder the engine did not make may be the user's own
 			out, moveOut = f.Out, f.MoveOut
+			written = slices.Clone(f.Written)
+			if f.RenameOut != "" && !exists(out) && exists(f.RenameOut) {
+				out = f.RenameOut
+			}
 		}
 	}
 	d.mu.Unlock()
@@ -51,11 +62,66 @@ func (d *Download) Discard(deleteFile bool) {
 	if finished {
 		return // what is extracted stays, as a finished download's file does
 	}
-	for _, dir := range []string{out, moveOut} {
-		if dir != "" {
-			os.RemoveAll(dir)
+	if out != "" {
+		removeOutputs(out, true, written, os.Remove)
+	}
+	if moveOut != "" {
+		os.RemoveAll(moveOut) // the engine's own half-copy of the folder
+	}
+}
+
+// DeleteFiles removes a finished download's file with del (the Recycle Bin),
+// or for a Download as folder only the files it extracted and the folders
+// that are left empty: its folder can hold the user's own files.
+func (d *Download) DeleteFiles(del func(string) error) error {
+	d.mu.Lock()
+	var out string
+	var made bool
+	var written []string
+	if f := d.st.Folder; f != nil && f.On && f.Out != "" {
+		out, made, written = f.Out, f.Made, slices.Clone(f.Written)
+	}
+	d.mu.Unlock()
+	if out == "" {
+		return del(d.Path())
+	}
+	return removeOutputs(out, made, written, del)
+}
+
+// removeOutputs deletes with del the files an extraction wrote into out and the
+// folders that are then empty (out itself only when the engine made it).
+// Whatever else is in out stays, a half-extracted temporary file too.
+func removeOutputs(out string, made bool, written []string, del func(string) error) error {
+	var first error
+	var dirs []string
+	for _, name := range written {
+		rel := filepath.FromSlash(name)
+		if !filepath.IsLocal(rel) {
+			continue
+		}
+		p := filepath.Join(out, rel)
+		fi, err := os.Lstat(p)
+		switch {
+		case err != nil:
+		case fi.IsDir():
+			dirs = append(dirs, p)
+		default:
+			if err := del(p); err != nil && !errors.Is(err, os.ErrNotExist) && first == nil {
+				first = err
+			}
+		}
+		for d := filepath.Dir(p); len(d) > len(out); d = filepath.Dir(d) {
+			dirs = append(dirs, d)
 		}
 	}
+	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) }) // inner folders first
+	for _, d := range dirs {
+		os.Remove(d) // fails while anything is in it
+	}
+	if made {
+		os.Remove(out)
+	}
+	return first
 }
 
 // Yields is false: HTTP downloads go first in the queue.

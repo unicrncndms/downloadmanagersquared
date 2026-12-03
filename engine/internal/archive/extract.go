@@ -51,6 +51,8 @@ type Extractor struct {
 	dir       string
 	out       *os.Root // valid while an output operation holds a reference
 	outMu     sync.Mutex
+	wroteMu   sync.Mutex
+	wrote     []string // published files and made folders since the last Extract returned, relative to dir
 	outRefs   int
 	outID     os.FileInfo // original folder, including while its handle is closed
 	rel       []string    // per Entry: its path under dir, '/'-separated; "" is dir itself
@@ -91,6 +93,7 @@ type Result struct {
 	Done   []Entry // extracted, checked and renamed into place
 	Freed  []Range // their bytes, now freed in the archive file
 	Failed []*Failure
+	Wrote  []string // what it published or made under the output folder, '/'-separated: all it put there
 
 	// More: a large Entry stopped after freeing a step of its bytes, with
 	// more of them on disk. Save the above, then call again without waiting.
@@ -285,6 +288,7 @@ func (x *Extractor) Finished() bool { return x.first == len(x.done) && (x.z == n
 // has it. It stops at the first error that isn't the Entry's own fault (the
 // disk, the output folder, ctx), returning what it did up to then.
 func (x *Extractor) Extract(ctx context.Context, missing []Range) (r Result, err error) {
+	defer func() { r.Wrote = x.takeWrote() }()
 	if err := x.holdOutput(); err != nil {
 		return r, err
 	}

@@ -862,10 +862,10 @@ func (e *Engine) chooseTorrentVPN(id, vpn string) (*torrent.Torrent, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := e.queue.Replace(t, nt); err != nil {
+	// Started with the replacement, under the queue's gate: learns the files through the chosen paths, or goes back to choosing them.
+	if err := e.queue.ReplaceStart(t, nt); err != nil {
 		return nil, err
 	}
-	nt.Start() // learn the files through the chosen paths, or back to choosing them
 	return nt, nil
 }
 
@@ -1109,9 +1109,18 @@ func (e *Engine) Remove(id string, deleteFile bool) error {
 	return nil
 }
 
-// RemoveMany removes these downloads in one pass; an id that is gone is skipped.
-func (e *Engine) RemoveMany(ids []string, deleteFile bool) {
-	e.forgetResolves(e.queue.RemoveMany(ids, deleteFile))
+// RemoveMany removes these downloads in one pass; an id that is gone is
+// skipped. The error names each one that stayed because its state couldn't be deleted.
+func (e *Engine) RemoveMany(ids []string, deleteFile bool) error {
+	gone, failed := e.queue.RemoveMany(ids, deleteFile)
+	e.forgetResolves(gone)
+	var errs []error
+	for _, id := range ids { // in the order asked
+		if err := failed[id]; err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (e *Engine) forgetResolves(ids []string) {
