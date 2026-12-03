@@ -87,3 +87,24 @@ func TestReview34VPNWaitClearedWhenTorrentMoves(t *testing.T) {
 		t.Fatalf("after the mode change: status %q error %q, want it queued again with no wait error", st.Status, st.Error)
 	}
 }
+
+func TestReview68DisconnectClearsLearningEntry(t *testing.T) {
+	t.Parallel()
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	ff := connectExtension(t, e, fakeBrowserExe(t, "firefox.exe"), "")
+	id := addPaused(t, e, ff)
+	if err := e.RecordRecipe(id); err != nil {
+		t.Fatal(err)
+	}
+	e.Disconnected(ff.conn)
+	e.mu.Lock()
+	_, kept := e.learning[id]
+	e.mu.Unlock()
+	if kept {
+		t.Fatalf("learning entry for %s still holds the closed connection", id)
+	}
+}

@@ -1103,6 +1103,7 @@ func (e *Engine) forgetResolves(ids []string) {
 	e.mu.Lock()
 	own := e.own
 	for _, id := range ids {
+		delete(e.learning, id)
 		delete(e.ownLearning, id)
 	}
 	defer func() {

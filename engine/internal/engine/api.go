@@ -31,6 +31,11 @@ func (e *Engine) Connected(c *ipc.Conn) {
 func (e *Engine) Disconnected(c *ipc.Conn) {
 	e.mu.Lock()
 	delete(e.clients, c)
+	for id, owner := range e.learning {
+		if owner == c {
+			delete(e.learning, id)
+		}
+	}
 	e.mu.Unlock()
 }
 

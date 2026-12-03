@@ -104,6 +104,11 @@ func (e *Engine) RecordRecipe(id string) error {
 		return fmt.Errorf("%s has no landing page", st.Filename)
 	}
 	e.mu.Lock()
+	// Removal may have cleared the recording while we read the state.
+	if _, err := e.queue.Get(id); err != nil {
+		e.mu.Unlock()
+		return err
+	}
 	if e.ownsLocked(st.Browser) {
 		req := e.resolveReqLocked(id, paths.MainInterface(e.pathSnapshotLocked()), st.PageURL, st.Browser)
 		req.Learn = true
