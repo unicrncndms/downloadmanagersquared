@@ -94,3 +94,46 @@ func TestRestoredEmptySelectionKeepsZeroSize(t *testing.T) {
 		t.Fatalf("size %d done %d, want 0 and 0", sum.Size, sum.Done)
 	}
 }
+
+// A hybrid torrent added by a v2-only magnet keeps its completion under the v1 hash from its info.
+func TestLegacyHybridByV2MagnetFindsItsKeptCompletion(t *testing.T) {
+	pc := storage.NewMapPieceCompletion()
+	s, err := NewSession(Config{Completion: pc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	info := []byte("d6:lengthi32768e4:name1:a12:piece lengthi16384e6:pieces40:" + string(make([]byte, 40)) + "e")
+	h := "1220" + "11111111111111111111111111111111111111111111111111111111111111aa"
+	tor, err := s.Add(State{ID: "a", Magnet: download.Secret("magnet:?xt=urn:btmh:" + h), Info: info, Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc.Set(metainfo.PieceKey{InfoHash: metainfo.HashBytes(info), Index: 0}, generics.Some(true))
+	tor.mu.Lock()
+	defer tor.mu.Unlock()
+	if !tor.ranLocked(&metainfo.Info{PieceLength: 1 << 14, Length: 1 << 15, Pieces: make([]byte, 40)}) {
+		t.Fatal("a hybrid torrent with kept completion is not seen as having run")
+	}
+}
+
+// A restored completed torrent of only empty files, all selected, keeps size 0.
+func TestRestoredAllEmptyTorrentKeepsZeroSize(t *testing.T) {
+	src := t.TempDir()
+	os.Mkdir(filepath.Join(src, "pack"), 0o755)
+	os.WriteFile(filepath.Join(src, "pack", "a_empty.bin"), nil, 0o644)
+	sw := newSwarmOf(t, 0, src, "pack", false)
+	s, err := NewSession(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	tor, err := s.Add(State{ID: "e", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: t.TempDir(),
+		Status: download.StatusCompleted, Finished: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := tor.Summary(); sum.Size != 0 || sum.Done != 0 {
+		t.Fatalf("size %d done %d, want 0 and 0", sum.Size, sum.Done)
+	}
+}
