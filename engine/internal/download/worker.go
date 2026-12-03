@@ -277,6 +277,17 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 			}
 			at += int64(n)
 		}
+		if isHTTP && !ranged && size >= 0 && at == size {
+			// Check the end of the body before committing the last bytes to the
+			// plan. A response without a Content-Length can still be too long.
+			var extra [1]byte
+			if _, err := io.ReadFull(r, extra[:]); err != io.EOF {
+				if err != nil {
+					return err
+				}
+				return &fetchError{kind: kindChanged, msg: versionMsg}
+			}
+		}
 		if n > 0 {
 			stall.Reset(stallTimeout)
 			d.mu.Lock()
@@ -383,7 +394,7 @@ func (w *worker) openHTTP(rctx context.Context, start, end int64, ranged, sweep 
 		resp.Body.Close()
 		return nil, &fetchError{kind: kindExpired, msg: "link now leads to " + pageAnswer}
 	}
-	if sweep {
+	if sweep || !ranged {
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
 			return nil, &fetchError{kind: kindRange, msg: "server sent part of the file when asked for all of it (" + resp.Status + ")"}
@@ -392,7 +403,7 @@ func (w *worker) openHTTP(rctx context.Context, start, end int64, ranged, sweep 
 			resp.Body.Close()
 			return nil, &fetchError{kind: kindChanged, msg: versionMsg}
 		}
-	} else if ranged {
+	} else {
 		if resp.StatusCode != http.StatusPartialContent {
 			resp.Body.Close()
 			return nil, &fetchError{kind: kindRange, msg: "server ignored the range request (" + resp.Status + ")"}

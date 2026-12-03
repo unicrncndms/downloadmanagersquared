@@ -2,8 +2,12 @@ package download
 
 import (
 	"bytes"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -35,5 +39,42 @@ func TestReview14QueuedDiscardKeepsOthersPart(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Fatal("the first download's partial file changed")
+	}
+}
+
+// Ticket 16: a server that ignores Range and serves a longer file on the full
+// GET than the probe reported must not leave a truncated file marked complete.
+func TestReview16NonRangeLongerBodyNotTruncated(t *testing.T) {
+	short := randomData(2 << 20)
+	long := append(append([]byte{}, short...), randomData(1<<20)...)
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := long
+		if n.Add(1) == 1 {
+			body = short // the probe
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+		w.Write(body) // ignores Range
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	env := &testEnv{ifaces: []Iface{iface("any", 1, 0)}, main: "any", finished: make(chan struct{})}
+	d := New(env, State{ID: "r16", URL: srv.URL + "/thing.bin", Dir: dir, Size: -1})
+	d.Start()
+	select {
+	case <-env.finished:
+	case <-time.After(15 * time.Second):
+		return // not completed: not marked complete with a wrong file
+	}
+	s := d.Summary()
+	if s.Status != StatusCompleted {
+		return
+	}
+	got, err := os.ReadFile(filepath.Join(s.Dir, s.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, long) {
+		t.Fatalf("marked complete with %d bytes, the server serves %d", len(got), len(long))
 	}
 }
