@@ -422,11 +422,15 @@ func (d *Download) Stop(as Status) {
 // SetResolved stores a link the browser fetched through the given interface.
 func (d *Download) SetResolved(ifaceID, url, cookie, referer string) {
 	d.mu.Lock()
+	l := d.st.Links[ifaceID]
 	if d.st.SingleMirror && url != d.st.URL {
+		if l != nil {
+			l.resolveFailed("the download is pinned to its original mirror")
+		}
 		d.mu.Unlock()
+		d.changed()
 		return
 	}
-	l := d.st.Links[ifaceID]
 	if l == nil {
 		l = &Link{}
 		d.st.Links[ifaceID] = l

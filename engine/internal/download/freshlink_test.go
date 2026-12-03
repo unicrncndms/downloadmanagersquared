@@ -5,10 +5,37 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestPinnedMirrorReportsRejectedResolvedLink(t *testing.T) {
+	const source = "https://example.com/file?token=old"
+	d := New(&testEnv{}, State{
+		URL: source, PageURL: "https://example.com/download",
+		Mirrors: []Mirror{{URL: source}, {URL: "https://mirror.example.com/file"}},
+	})
+	if !d.st.SingleMirror {
+		t.Fatal("expected the Metalink without a checksum to be pinned")
+	}
+	l := d.newLinkLocked("eth", true)
+	d.st.Links["eth"] = l
+	if !l.needResolve(true, "link not valid on this connection (HTTP 403)") {
+		t.Fatal("expected the expired link to request a resolve")
+	}
+
+	d.SetResolved("eth", "https://example.com/file?token=fresh", "", "")
+
+	got := d.Summary().Links["eth"]
+	if got.Status != LinkFailed || !strings.Contains(got.Error, "pinned") {
+		t.Fatalf("expected a visible pinned-mirror failure, got %s: %s", got.Status, got.Error)
+	}
+	if l.URL != source {
+		t.Fatalf("pinned mirror URL changed to %q", l.URL)
+	}
+}
 
 // cutWriter ends a response after n bytes, like a connection that drops.
 type cutWriter struct {
