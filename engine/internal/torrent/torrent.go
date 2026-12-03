@@ -146,6 +146,10 @@ func (s *Session) Add(st State) (*Torrent, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The swarm library panics on a torrent with no identity: refuse it here, at add and restore.
+	if spec.InfoHash.IsZero() && !spec.InfoHashV2.Ok {
+		return nil, errors.New("the magnet link has no info hash")
+	}
 	if st.Status == "" {
 		st.Status = download.StatusQueued
 	}
