@@ -149,3 +149,40 @@ func TestReview30FinishWaitsForTheLastHash(t *testing.T) {
 	free()
 	waitFor(t, "the torrent to seed", 30*time.Second, func() bool { return tor.Status() == StatusSeeding })
 }
+
+// A file ticked just as the old choice finished is fetched before the torrent
+// counts as finished.
+func TestReview36FileTickedAsItFinishesIsFetched(t *testing.T) {
+	t.Parallel()
+	sw := newMultiSwarm(t, 1, 256<<10, 256<<10)
+	var peers atomic.Int32
+	s := rvSession(t, Config{Ratio: rvForever})
+	s.SetIfaces([]Iface{sw.iface("eth", &peers)})
+	dir := t.TempDir()
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Skip: []int{1}, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ticked atomic.Bool
+	tor.afterWalk = func() {
+		tor.mu.Lock()
+		in := tor.allIn
+		tor.mu.Unlock()
+		if in && !ticked.Load() {
+			ticked.Store(true)
+			if err := tor.SetFiles([]bool{true, true}); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the torrent to seed", 30*time.Second, func() bool { return tor.Status() == StatusSeeding })
+	if !ticked.Load() {
+		t.Fatal("the hook never ran")
+	}
+	waitFor(t, "the file ticked late", 10*time.Second, func() bool {
+		fi, err := os.Stat(filepath.Join(dir, "pack", "f1.bin"))
+		return err == nil && fi.Size() == 256<<10
+	})
+}

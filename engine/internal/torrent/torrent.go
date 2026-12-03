@@ -121,6 +121,8 @@ type Torrent struct {
 	maxConns           int    // the peer limit at gave last: only run's goroutine reads or writes it
 	wantDone, wantSize int64  // of the files to download, as of the last poll
 	allIn              bool   // every piece of the files to download passed its hash, as of the last poll
+	allInSkip          []int  // the choice allIn was reckoned for
+	afterWalk          func() // tests: called in poll between reading what is done and asking whether that is enough
 	pmap, pmapPart     string // the chosen pieces as squares, as of the last poll (pieceMap)
 	pmapBy             []string
 	meter              rate.Meter // done bytes over the ETA window: the speed the time left is reckoned at
@@ -436,35 +438,42 @@ func (t *Torrent) run(ctx context.Context) {
 	complete := func() bool { // reads the choice afresh: SetFiles may change it while this runs
 		t.mu.Lock()
 		defer t.mu.Unlock()
-		return t.allIn // not wantDone: it counts a piece fully received whose hash is still to come
+		return t.completeLocked()
 	}
-	if !complete() {
-		t.mu.Lock()
-		need, dir := t.wantedSizeLocked()-t.wantDone, t.st.Dir
-		t.mu.Unlock()
-		if msg := spaceShort(dir, need); msg != "" {
-			t.update(ctx, func() {
-				t.dropLocked()
-				t.st.Status, t.st.Error = download.StatusFailed, msg
-			})
-			return
-		}
-		if !t.update(ctx, func() { t.st.Status = download.StatusRunning }) {
-			return
-		}
-		if !t.poll(ctx, pollEvery, true, complete) {
-			return
-		}
-	}
+	// Until the seeding update finds the choice complete under the same lock as
+	// SetFiles: a file ticked as the old choice finished is fetched too.
 	notify := false
-	if !t.update(ctx, func() {
-		notify = t.st.Finished.IsZero()
-		if notify {
-			t.st.Finished = time.Now()
+	for finished := false; !finished; {
+		if !complete() {
+			t.mu.Lock()
+			need, dir := t.wantedSizeLocked()-t.wantDone, t.st.Dir
+			t.mu.Unlock()
+			if msg := spaceShort(dir, need); msg != "" {
+				t.update(ctx, func() {
+					t.dropLocked()
+					t.st.Status, t.st.Error = download.StatusFailed, msg
+				})
+				return
+			}
+			if !t.update(ctx, func() { t.st.Status = download.StatusRunning }) {
+				return
+			}
+			if !t.poll(ctx, pollEvery, true, complete) {
+				return
+			}
 		}
-		t.st.Status, t.slot = StatusSeeding, false
-	}) {
-		return
+		if !t.update(ctx, func() {
+			if finished = t.completeLocked(); !finished {
+				return
+			}
+			notify = t.st.Finished.IsZero()
+			if notify {
+				t.st.Finished = time.Now()
+			}
+			t.st.Status, t.slot = StatusSeeding, false
+		}) {
+			return
+		}
 	}
 	if f := t.s.cfg.Finished; notify && f != nil {
 		f(t)
@@ -629,7 +638,7 @@ func (t *Torrent) poll(ctx context.Context, every time.Duration, fetch bool, don
 		if !t.update(ctx, func() {
 			if len(lts) > 0 && lts[0].at.Info() != nil { // the one walk of the files: Summary and the finish check read it
 				t.wantDone, t.wantSize = wanted(lts[0].at, t.st.Skip)
-				t.allIn = allVerified(lts[0].at, t.st.Skip)
+				t.allIn, t.allInSkip = allVerified(lts[0].at, t.st.Skip), t.st.Skip
 				t.pmap, t.pmapBy, t.pmapPart = t.pieceMapOf(lts[0].at)
 			}
 			t.speed.Update(fetched, every)
@@ -643,6 +652,9 @@ func (t *Torrent) poll(ctx context.Context, every time.Duration, fetch bool, don
 			t.ratesLocked(byPath, every)
 		}) {
 			return false
+		}
+		if t.afterWalk != nil {
+			t.afterWalk()
 		}
 		if done() {
 			return true
@@ -711,6 +723,12 @@ func wanted(at *atorrent.Torrent, skip []int) (done, size int64) {
 		}
 	}
 	return done, size
+}
+
+// completeLocked is whether every piece of the files to download now passed
+// its hash: as of the last poll, and for the choice as it is now.
+func (t *Torrent) completeLocked() bool {
+	return t.allIn && slices.Equal(t.allInSkip, t.st.Skip)
 }
 
 // allVerified is whether every piece of the files to download is complete,
