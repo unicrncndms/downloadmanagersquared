@@ -330,6 +330,9 @@ func (d *Download) State() State {
 	return st
 }
 
+// syncFile is the disk flush; a variable so a test can make it fail.
+var syncFile = func(f *os.File) error { return f.Sync() }
+
 // flush writes what the .part has in Windows' cache to the disk, then lets the
 // saved state count those bytes as done (durable). Saved progress never runs
 // ahead of the disk, so after a power loss the file and the state agree: what
@@ -342,7 +345,7 @@ func (d *Download) flush() {
 		snap = plan.ranges()
 	}
 	d.mu.Unlock()
-	if f == nil || snap == nil || f.Sync() != nil {
+	if f == nil || snap == nil || syncFile(f) != nil {
 		return
 	}
 	d.mu.Lock()
@@ -524,14 +527,19 @@ func (d *Download) run(ctx context.Context) {
 
 	d.mu.Lock()
 	d.st.Active += time.Since(d.runStart).Seconds()
+	d.durableRemainingLocked()
+	checkpoint := d.st.Remaining // the last flushed ranges: what the file surely holds
 	d.syncRemainingLocked()
 	d.durable = nil // the workers have stopped: the plan's Remaining is what the file holds once synced below
 	if d.file != nil {
-		d.file.Sync() // a clean stop: what the saved state records is on disk
+		ok := syncFile(d.file) == nil // a clean stop: what the saved state records is on disk
 		if d.parked != nil {
 			d.parked.file = d.file // the parked extraction reads it
-		} else {
-			d.file.Close()
+		} else if d.file.Close() != nil {
+			ok = false
+		}
+		if !ok && d.plan != nil && d.plan.splittable {
+			d.st.Remaining = checkpoint // the flush failed: fetch again what it would have saved
 		}
 		d.file = nil
 	}
