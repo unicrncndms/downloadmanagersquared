@@ -15,7 +15,9 @@ import (
 // setSettings changes the settings the patch names and applies what follows
 // from them.
 func (e *Engine) setSettings(p settingsPatch) (Settings, error) {
-	s, err := e.applySettings(func(s *Settings) {
+	e.settingsMu.Lock() // propagation and the VPN modes follow commit order
+	defer e.settingsMu.Unlock()
+	s, err := e.commitSettings(func(s *Settings) {
 		if p.ForgetNetworkShare != "" {
 			root := shareRoot(p.ForgetNetworkShare)
 			s.NetworkShares = slices.DeleteFunc(s.NetworkShares, func(share string) bool { return share == root })
@@ -271,6 +273,8 @@ func cleanLabel(s string) string {
 // forgetInterface drops what is saved about an interface that is not connected:
 // its settings, its tunnel and its place in the list.
 func (e *Engine) forgetInterface(id string) error {
+	e.settingsMu.Lock()
+	defer e.settingsMu.Unlock()
 	e.mu.Lock()
 	ent := e.ifaces[id]
 	if ent != nil && ent.present {
@@ -303,7 +307,16 @@ func (e *Engine) forgetInterface(id string) error {
 	return nil
 }
 
+// applySettings commits a change and propagates it, one save at a time:
+// settingsMu is taken before e.mu and never inside anything that holds e.mu.
 func (e *Engine) applySettings(f func(*Settings)) (Settings, error) {
+	e.settingsMu.Lock()
+	defer e.settingsMu.Unlock()
+	return e.commitSettings(f)
+}
+
+// commitSettings is applySettings for a caller holding settingsMu.
+func (e *Engine) commitSettings(f func(*Settings)) (Settings, error) {
 	e.mu.Lock()
 	next := e.settings.clone()
 	f(&next)
@@ -330,6 +343,9 @@ func (e *Engine) applySettingsLocked(next Settings) error {
 }
 
 func (e *Engine) settingsChanged(s Settings) {
+	if e.afterCommit != nil {
+		e.afterCommit() // test seam: a save held between commit and propagation
+	}
 	e.tickVPN(time.Now()) // a tunnel follows its interface being switched off or on
 	e.syncTorrentIfaces() // enabled interfaces, upload or the main one may have changed
 	e.broadcast("settings", s)

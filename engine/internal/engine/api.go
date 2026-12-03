@@ -550,9 +550,12 @@ var methods = map[string]handler{
 		if e.fromExtension(c) {
 			return nil, errNotForExtension
 		}
-		// The caller waits for this process to exit before replacing or removing it.
-		e.reqOnce.Do(func() { close(e.quitReq) })
-		return map[string]int{"pid": os.Getpid()}, nil
+		// The caller waits for this process to exit before replacing or removing it:
+		// it must have the pid before the tray can start the exit.
+		return ipc.AfterReply{
+			Result: map[string]int{"pid": os.Getpid()},
+			Then:   func() { e.reqOnce.Do(func() { close(e.quitReq) }) },
+		}, nil
 	},
 	// The name from before the Downloads window: an upgrade still calls the
 	// old engine with it. (The engine also sends an openManager event, to the

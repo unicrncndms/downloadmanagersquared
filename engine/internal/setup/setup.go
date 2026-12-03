@@ -119,6 +119,7 @@ var w struct {
 	note                                      int // index of the label under the folder field
 	hover                                     windows.Handle
 	done                                      bool // on the finished page
+	kept                                      bool // the finished uninstall page says nothing was removed
 	icon                                      windows.Handle
 	pal                                       palette
 	dark                                      bool
@@ -396,7 +397,14 @@ func removedPage(err error) {
 	} else if err != nil {
 		sub = "Not everything could be removed: " + err.Error()
 	}
-	header(head, sub)
+	w.kept = kept
+	if kept {
+		// The reason ends with what to do next: room for all of it, no browsers below.
+		header(head, "")
+		addLabel(rect{68, 50, width - pad, 150}, sub, w.fontBody, func() uint32 { return w.pal.muted }, dtWordBreak)
+	} else {
+		header(head, sub)
+	}
 	if len(w.browsers) > 0 && !kept {
 		names := make([]string, len(w.browsers))
 		for i, b := range w.browsers {
@@ -499,9 +507,15 @@ func paint(c canvas) {
 	c.fill(rect{0, split, full.right, split + max(1, px(1))}, w.pal.line)
 
 	if w.done {
-		c.roundRect(float32(px(pad)), float32(px(26)), float32(px(32)), float32(px(32)), float32(px(4)), w.pal.ok, 0, 0)
-		c.check(float32(px(pad)), float32(px(26)), float32(px(32)), float32(px(3)), w.pal.onAccent,
-			[3][2]float32{{0.28, 0.52}, {0.44, 0.67}, {0.72, 0.36}})
+		x, y, sz, sw := float32(px(pad)), float32(px(26)), float32(px(32)), float32(px(3))
+		if w.kept { // nothing was uninstalled: a cross, not the check of success
+			c.roundRect(x, y, sz, sz, float32(px(4)), w.pal.bad, 0, 0)
+			c.check(x, y, sz, sw, w.pal.onAccent, [3][2]float32{{0.3, 0.3}, {0.5, 0.5}, {0.7, 0.7}})
+			c.check(x, y, sz, sw, w.pal.onAccent, [3][2]float32{{0.7, 0.3}, {0.5, 0.5}, {0.3, 0.7}})
+		} else {
+			c.roundRect(x, y, sz, sz, float32(px(4)), w.pal.ok, 0, 0)
+			c.check(x, y, sz, sw, w.pal.onAccent, [3][2]float32{{0.28, 0.52}, {0.44, 0.67}, {0.72, 0.36}})
+		}
 	} else if w.icon != 0 {
 		pDrawIconEx.Call(uintptr(c.hdc), uintptr(px(pad)), uintptr(px(26)), uintptr(w.icon), uintptr(px(32)), uintptr(px(32)), 0, 0, 3 /* DI_NORMAL */)
 	}

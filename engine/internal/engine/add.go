@@ -578,6 +578,9 @@ func (e *Engine) addMetalink(b []byte, r AddRequest, m paths.Mode) (string, erro
 	return ids[0], nil
 }
 
+// afterTorrentScan is a test seam between addTorrent's scan and insert; nil in production.
+var afterTorrentScan func()
+
 // addTorrent adds a torrent that waits for the user's choice of files, under
 // VPN mode vpn ("" = the default for torrents).
 func (e *Engine) addTorrent(st torrent.State, vpn string) (string, error) {
@@ -597,11 +600,17 @@ func (e *Engine) addTorrent(st torrent.State, vpn string) (string, error) {
 		return "", err
 	}
 	// One row per torrent: a second one would share the swarm's torrent with the
-	// first, and pausing or removing either would stop or delete both.
+	// first, and pausing or removing either would stop or delete both. Scan and
+	// insert are one step, so two concurrent adds of one torrent cannot both miss.
+	e.torrentAdd.Lock()
+	defer e.torrentAdd.Unlock()
 	for _, d := range e.queue.List() {
 		if o, ok := d.(*torrent.Torrent); ok && o.InfoHash() == t.InfoHash() {
 			return o.ID(), nil
 		}
+	}
+	if afterTorrentScan != nil {
+		afterTorrentScan()
 	}
 	t.Start() // learn the files for the add step, without waiting for a slot
 	e.queue.Add(t)

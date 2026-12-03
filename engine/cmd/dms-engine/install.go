@@ -43,13 +43,10 @@ func installFrom(l install.Layout, src string, first *install.Options) error {
 		return winutil.ErrShown // later: nothing is touched
 	}
 	defer winutil.HoldUpdate()() // no dms-host restarts the old engine before the copy
-	if answered, _ := quitEngine(); !answered && len(winutil.ProcessesOf(l.Engine())) > 0 {
-		// An engine from before the quit method and the per-user pipe.
-		winutil.Dialog(title, "An older DMS² engine is running. Quit it from its tray icon (right-click → Quit), then press OK to update.",
-			windows.MB_OK|windows.MB_ICONINFORMATION)
-		for _, pid := range winutil.ProcessesOf(l.Engine()) {
-			winutil.WaitExit(pid, 30*time.Second)
-		}
+	// An engine that did not answer is from before the quit method and the per-user pipe.
+	if !stopEngine(l.Engine(), "An older DMS² engine is running. Quit it from its tray icon (right-click → Quit), then press OK to update.", quitEngine) {
+		// It may still hold its files or save its state: nothing is replaced.
+		return errors.New("DMS² is still running: nothing is updated. Quit it from its tray icon (right-click → Quit), then update again")
 	}
 	if err := l.Install(src, engine.Version, first); err != nil {
 		return err
@@ -97,15 +94,7 @@ type remover interface {
 // removeInstall is uninstall's Remove step: it stops the engine with quit
 // (quitEngine), removes the install l, then the data folder if wipe.
 func removeInstall(l remover, data string, wipe bool, quit func() (answered, exited bool)) error {
-	answered, exited := quit()
-	if !answered {
-		exited = true
-		for _, pid := range winutil.ProcessesOf(l.Engine()) {
-			winutil.Dialog(title, "Quit DMS² from its tray icon (right-click → Quit), then press OK.", windows.MB_OK|windows.MB_ICONINFORMATION)
-			exited = winutil.WaitExit(pid, 30*time.Second) && exited
-		}
-	}
-	if !exited {
+	if !stopEngine(l.Engine(), "Quit DMS² from its tray icon (right-click → Quit), then press OK.", quit) {
 		// It may still be saving the queue: nothing is removed, the data least of all.
 		return fmt.Errorf("DMS² is still running: nothing is removed, and %w. Quit it from its tray icon (right-click → Quit), then uninstall again", setup.ErrKept)
 	}
@@ -125,6 +114,22 @@ func removeInstall(l remover, data string, wipe bool, quit func() (answered, exi
 		errs = append(errs, os.RemoveAll(data))
 	}
 	return errors.Join(errs...)
+}
+
+// stopEngine stops the engine run from exe with quit and reports whether
+// it has exited. An engine that does not answer is asked to quit through
+// msg, and waited for.
+func stopEngine(exe, msg string, quit func() (answered, exited bool)) bool {
+	answered, exited := quit()
+	if answered {
+		return exited
+	}
+	exited = true
+	for _, pid := range winutil.ProcessesOf(exe) {
+		winutil.Dialog(title, msg, windows.MB_OK|windows.MB_ICONINFORMATION)
+		exited = winutil.WaitExit(pid, 30*time.Second) && exited
+	}
+	return exited
 }
 
 // unfinishedFolders are the folders that hold an unfinished download's
