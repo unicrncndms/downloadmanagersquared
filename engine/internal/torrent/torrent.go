@@ -186,10 +186,12 @@ func (s *Session) Add(st State) (*Torrent, error) {
 		st.Size = -1 // unknown until the metadata arrives
 	}
 	short := spec.InfoHash // the hash the file storage names a nameless file by: v1, or v2 cut short
+	hash := spec.InfoHash.HexString()
 	if short.IsZero() {
 		short = *spec.InfoHashV2.Value.ToShort()
+		hash = spec.InfoHashV2.Value.HexString() // the identity of a v2-only torrent
 	}
-	return &Torrent{s: s, st: st, hash: spec.InfoHash.HexString(), noName: short.HexString(), wake: make(chan struct{}, 1)}, nil
+	return &Torrent{s: s, st: st, hash: hash, noName: short.HexString(), wake: make(chan struct{}, 1)}, nil
 }
 
 // Path is the torrent's file, or its folder when it has several; "" while its
