@@ -31,9 +31,9 @@ type sharedStorage struct {
 	// torrent's lock, which a pause holds while it waits for mu (settle).
 	root string
 	// protect are the pieces of files not the torrent's, or that it adopts
-	// (ExistsCheck): never written, and a failed hash only marks them
-	// incomplete, through pc, where the storage would rename the file to its
-	// .part and write into it.
+	// (ExistsCheck): never written, and a hash only marks them complete or
+	// not, through pc, where the storage would rename the file to its .part
+	// and write into it, or promote its .part.
 	protect []bool
 	// wrote are the pieces the storage wrote since it opened: the files they
 	// touch are the torrent's from then on (Torrent.recordWrittenLocked).
@@ -159,7 +159,12 @@ func (l lockedPiece) WriteAt(b []byte, off int64) (int, error) {
 func (l lockedPiece) MarkComplete() error {
 	l.st.mu.Lock()
 	defer l.st.mu.Unlock()
-	err := l.p.MarkComplete()
+	var err error
+	if l.st.protected(l.index) { // the storage would promote a .part that is not the torrent's
+		err = l.st.pc.Set(metainfo.PieceKey{InfoHash: l.st.ih, Index: l.index}, g.Some(true))
+	} else {
+		err = l.p.MarkComplete()
+	}
 	if err == nil {
 		l.st.done.Store(l.index, true)
 	}

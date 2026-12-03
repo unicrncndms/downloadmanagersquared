@@ -578,3 +578,32 @@ func TestAFileAtAPathNotWrittenYetIsNotTheTorrents(t *testing.T) {
 		t.Fatal("deleting the torrent deleted a file put at a path it had not written")
 	}
 }
+
+// A whole check that passes on a skipped file's .part the user had leaves it
+// a .part: it is not the torrent's to promote.
+func TestAWholeCheckDoesNotPromoteAPartThatIsNotTheTorrents(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	os.MkdirAll(filepath.Join(src, "pack"), 0o755)
+	f1 := make([]byte, 256<<10) // a piece each: no piece shared
+	rand.Read(f1)
+	os.WriteFile(filepath.Join(src, "pack", "f0.bin"), make([]byte, 256<<10), 0o644)
+	os.WriteFile(filepath.Join(src, "pack", "f1.bin"), f1, 0o644)
+	sw := newSwarmOf(t, 0, src, "pack", false)
+	s := rvSession(t, Config{Completion: rvBolt(t), Unclean: true}) // a whole check at the start
+	dir := t.TempDir()
+	part := filepath.Join(dir, "pack", "f1.bin.part")
+	os.MkdirAll(filepath.Dir(part), 0o755)
+	os.WriteFile(part, f1, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Skip: []int{1}, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the check to end", 20*time.Second, func() bool { return tor.Status() == download.StatusRunning })
+	time.Sleep(300 * time.Millisecond)
+	if exists(filepath.Join(dir, "pack", "f1.bin")) || !bytes.Equal(rvRead(part), f1) {
+		t.Fatal("the skipped file's .part was promoted or changed")
+	}
+}
