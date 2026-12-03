@@ -112,12 +112,15 @@ type Torrent struct {
 
 	verified atomic.Bool // its data was hashed since the engine started
 
+	hashHook func(piece int) // tests: called as a piece is read for its hash
+
 	// What the swarm looks like, as of the last poll.
 	paths               map[string]*pathRate
 	peers, seeds, swarm int
 
 	maxConns           int    // the peer limit at gave last: only run's goroutine reads or writes it
 	wantDone, wantSize int64  // of the files to download, as of the last poll
+	allIn              bool   // every piece of the files to download passed its hash, as of the last poll
 	pmap, pmapPart     string // the chosen pieces as squares, as of the last poll (pieceMap)
 	pmapBy             []string
 	meter              rate.Meter // done bytes over the ETA window: the speed the time left is reckoned at
@@ -315,7 +318,7 @@ func (t *Torrent) join(ctx context.Context) error {
 		FilePathMaker: func(o storage.FilePathMakerOpts) string { return filepath.Join(diskParts(o.Info, o.File)...) },
 		Logger:        libLog("torrent storage", slog.LevelWarn), // a .part it can't flush or promote
 	})
-	t.shared = &sharedStorage{ClientImpl: t.stor}
+	t.shared = &sharedStorage{ClientImpl: t.stor, read: t.hashHook}
 	t.upBase, t.upDone, t.downDone, t.maxConns = t.st.Uploaded, 0, 0, 0
 	t.mu.Unlock()
 	if err := t.syncLines(ctx); err != nil && len(t.lineTors()) == 0 {
@@ -433,7 +436,7 @@ func (t *Torrent) run(ctx context.Context) {
 	complete := func() bool { // reads the choice afresh: SetFiles may change it while this runs
 		t.mu.Lock()
 		defer t.mu.Unlock()
-		return t.wantDone == t.wantSize
+		return t.allIn // not wantDone: it counts a piece fully received whose hash is still to come
 	}
 	if !complete() {
 		t.mu.Lock()
@@ -626,6 +629,7 @@ func (t *Torrent) poll(ctx context.Context, every time.Duration, fetch bool, don
 		if !t.update(ctx, func() {
 			if len(lts) > 0 && lts[0].at.Info() != nil { // the one walk of the files: Summary and the finish check read it
 				t.wantDone, t.wantSize = wanted(lts[0].at, t.st.Skip)
+				t.allIn = allVerified(lts[0].at, t.st.Skip)
 				t.pmap, t.pmapBy, t.pmapPart = t.pieceMapOf(lts[0].at)
 			}
 			t.speed.Update(fetched, every)
@@ -707,6 +711,22 @@ func wanted(at *atorrent.Torrent, skip []int) (done, size int64) {
 		}
 	}
 	return done, size
+}
+
+// allVerified is whether every piece of the files to download is complete,
+// which the swarm library says only once its hash passed, and none is being
+// hashed (again).
+func allVerified(at *atorrent.Torrent, skip []int) bool {
+	v := viewOf(at, at.NumPieces())
+	if v.checking {
+		return false
+	}
+	for i, w := range wantedPieces(at, skip) {
+		if w && !v.complete[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // pieceMapOf is the chosen pieces of at as squares (pieceMap), with the line
@@ -1145,7 +1165,7 @@ func (t *Torrent) dropLocked() {
 	t.dupMu.Lock()
 	t.firstLine = nil
 	t.dupMu.Unlock()
-	t.lts, t.stor, t.shared, t.active, t.slot = nil, nil, nil, false, false
+	t.lts, t.stor, t.shared, t.active, t.slot, t.allIn = nil, nil, nil, false, false, false
 	t.speed, t.upSpeed = rate.EWMA{}, rate.EWMA{}
 	t.meter, t.eta = rate.Meter{}, rate.ETA{}
 	t.paths, t.peers, t.seeds, t.swarm = nil, 0, 0, 0

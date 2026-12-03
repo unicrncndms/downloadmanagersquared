@@ -23,6 +23,7 @@ type sharedStorage struct {
 	storage.ClientImpl
 	mu   sync.Mutex
 	open map[metainfo.Hash]*sharedTorrent
+	read func(piece int) // tests: called as a piece is read whole, for its hash
 }
 
 type sharedTorrent struct {
@@ -30,6 +31,7 @@ type sharedTorrent struct {
 	refs int
 	mu   sync.RWMutex // the pieces': writes share it, marking complete or not holds it alone
 	done sync.Map     // piece index: marked complete through it, and not found incomplete since
+	read func(piece int)
 }
 
 func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih metainfo.Hash) (storage.TorrentImpl, error) {
@@ -44,7 +46,7 @@ func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih
 		if err != nil {
 			return impl, err
 		}
-		st = &sharedTorrent{impl: impl}
+		st = &sharedTorrent{impl: impl, read: s.read}
 		if piece := impl.Piece; piece != nil {
 			st.impl.Piece = func(p metainfo.Piece) storage.PieceImpl { return st.lock(piece(p), p) }
 		}
@@ -159,6 +161,9 @@ func (l lockedPiece) Completion() storage.Completion {
 
 // WriteTo keeps the file storage's own (hashing reads the piece through it).
 func (l lockedPiece) WriteTo(w io.Writer) (int64, error) {
+	if l.st.read != nil {
+		l.st.read(l.index)
+	}
 	l.st.mu.RLock()
 	defer l.st.mu.RUnlock()
 	if wt, ok := l.p.(io.WriterTo); ok {
