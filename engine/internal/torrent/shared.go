@@ -51,10 +51,11 @@ type writes struct {
 	pieceLen int64
 	ends     []int64 // each file's end in the torrent's data, in the torrent's order
 	file     []atomic.Bool
+	paths    []string // each file's path ("" for none), for markCreated
 }
 
-func newWrites(info *metainfo.Info) *writes {
-	w := &writes{pieceLen: info.PieceLength}
+func newWrites(info *metainfo.Info, paths []string) *writes {
+	w := &writes{pieceLen: info.PieceLength, paths: paths}
 	for _, f := range info.UpvertedFiles() {
 		w.ends = append(w.ends, f.TorrentOffset+f.Length)
 	}
@@ -73,6 +74,19 @@ func (w *writes) mark(piece int, off int64, n int) {
 		if i > 0 && w.ends[i-1] >= end { // the file starts past the bytes
 			break
 		}
+		w.file[i].Store(true)
+	}
+}
+
+// markCreated notes the file at off into piece if a write that failed there
+// left its .part: the storage creates it before writing, so it is the torrent's.
+func (w *writes) markCreated(piece int, off int64) {
+	if w == nil {
+		return
+	}
+	at := int64(piece)*w.pieceLen + off
+	i := sort.Search(len(w.ends), func(i int) bool { return w.ends[i] > at })
+	if i < len(w.ends) && i < len(w.paths) && w.paths[i] != "" && exists(w.paths[i]+".part") {
 		w.file[i].Store(true)
 	}
 }
@@ -187,8 +201,13 @@ func (l lockedPiece) WriteAt(b []byte, off int64) (int, error) {
 	if _, ok := l.st.done.Load(l.index); ok || l.st.protected(l.index) {
 		return len(b), nil
 	}
-	l.st.wrote.mark(l.index, off, len(b)) // before the write: a file it creates is the torrent's even if the write fails
-	return l.p.WriteAt(b, off)
+	n, err := l.p.WriteAt(b, off)
+	// Only the files the storage reached: a write that stopped short claims none past it.
+	l.st.wrote.mark(l.index, off, n)
+	if err != nil {
+		l.st.wrote.markCreated(l.index, off+int64(n))
+	}
+	return n, err
 }
 
 func (l lockedPiece) MarkComplete() error {

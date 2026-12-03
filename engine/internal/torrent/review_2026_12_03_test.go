@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -899,5 +900,42 @@ func TestReplaceLeavesAFolderAtTheTorrentsPath(t *testing.T) { // not parallel: 
 	})
 	if string(rvRead(inside)) != "mine" || len(recycled) > 0 {
 		t.Fatalf("a folder at the torrent's path went: recycled %q", recycled)
+	}
+}
+
+// failingPiece writes n bytes of a block, then fails.
+type failingPiece struct {
+	storage.PieceImpl
+	n int
+}
+
+func (p failingPiece) WriteAt(b []byte, off int64) (int, error) {
+	return min(p.n, len(b)), errors.New("disk gone")
+}
+
+// A write that spans the end of one file and the start of the next but fails
+// before the storage reaches the second claims only the first: a file later put
+// at the second's path is not the torrent's (Codex review, shared.go:190).
+func TestAShortWriteClaimsOnlyTheFilesItReached(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.bin"), filepath.Join(dir, "b.bin")
+	info := &metainfo.Info{PieceLength: 32 << 10, Files: []metainfo.FileInfo{{Length: 24 << 10, Path: []string{"a.bin"}}, {Length: 24 << 10, Path: []string{"b.bin"}}}}
+	w := newWrites(info, []string{a, b})
+	st := &sharedTorrent{wrote: w}
+	blk := make([]byte, 16<<10) // 16 KiB at 16 KiB: 8 KiB of a, then 8 KiB of b
+	if _, err := (lockedPiece{failingPiece{n: 4 << 10}, st, 0, 32 << 10}).WriteAt(blk, 16<<10); err == nil {
+		t.Fatal("the failed write reported no error")
+	}
+	if !w.file[0].Load() || w.file[1].Load() {
+		t.Fatalf("a %v, b %v: want only a, the file the write reached", w.file[0].Load(), w.file[1].Load())
+	}
+	// Failing as it starts b, after the storage created b's .part: b is the torrent's.
+	os.WriteFile(b+".part", nil, 0o644)
+	if _, err := (lockedPiece{failingPiece{n: 8 << 10}, st, 0, 32 << 10}).WriteAt(blk, 16<<10); err == nil {
+		t.Fatal("the failed write reported no error")
+	}
+	if !w.file[1].Load() {
+		t.Fatal("the .part a failed write created was not counted as the torrent's")
 	}
 }
