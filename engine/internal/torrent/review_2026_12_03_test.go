@@ -583,6 +583,38 @@ func TestLegacyStateThatNeverRanLeavesAFileThatWasThere(t *testing.T) {
 	}
 }
 
+// A state from an older version that never ran does not own a lone .part at
+// a chosen path either: another program's .part follows the setting too.
+func TestLegacyStateThatNeverRanLeavesALonePart(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	s := rvSession(t, Config{Completion: rvBolt(t)})
+	dir := t.TempDir()
+	part := filepath.Join(dir, sw.info.Name+".part")
+	mine := []byte("another program's download")
+	os.WriteFile(part, mine, 0o644)
+	b, _ := json.Marshal(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	var raw map[string]any
+	json.Unmarshal(b, &raw)
+	delete(raw, "owned") // as an older version saved it
+	b, _ = json.Marshal(raw)
+	var st State
+	if err := json.Unmarshal(b, &st); err != nil || !st.legacy {
+		t.Fatalf("read as legacy %v (%v)", st.legacy, err)
+	}
+	tor, err := s.Add(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	waitFor(t, "the download to start", 20*time.Second, func() bool { return tor.Status() == download.StatusRunning })
+	tor.Stop(download.StatusPaused)
+	tor.Discard(true)
+	if !bytes.Equal(rvRead(part), mine) {
+		t.Fatal("the .part that was there was changed or deleted with the torrent")
+	}
+}
+
 // Check and use it on one file of several, the other missing: the piece they
 // share fails, so the file can't be used, and it is left as it is.
 func TestCheckAndUseWithASharedPieceLeavesTheFile(t *testing.T) {

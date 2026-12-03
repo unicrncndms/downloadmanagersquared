@@ -211,13 +211,16 @@ func (t *Torrent) ranLocked(info *metainfo.Info) bool {
 }
 
 // legacyOwned are the files a state that kept no record owns: if it ran, what
-// is at its chosen paths, as an older version had it; if not, only a chosen
-// file's .part with no file beside it, which only the torrent writes.
+// is at its chosen paths, as an older version had it; if not, none: even a
+// lone .part may be another program's.
 func legacyOwned(paths []string, skip []int, ran bool) []string {
 	skipped := skipSet(skip)
 	out := []string{}
+	if !ran {
+		return out
+	}
 	for i, p := range paths {
-		if p != "" && !has(skipped, i) && (ran && exists(p) || !exists(p) && exists(p+".part")) {
+		if p != "" && !has(skipped, i) && (exists(p) || exists(p+".part")) {
 			out = append(out, p)
 		}
 	}
