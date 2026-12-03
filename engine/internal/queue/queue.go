@@ -310,6 +310,7 @@ func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
 		q.startMu.Lock()
 		q.mu.Lock()
 		delete(q.byID, id)
+		delete(q.now, id)
 		q.mu.Unlock()
 		q.startMu.Unlock()
 		e.Discard(deleteFiles)
