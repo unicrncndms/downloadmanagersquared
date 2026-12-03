@@ -184,7 +184,7 @@ func (s *Session) Add(st State) (*Torrent, error) {
 	if st.Owned == nil && !st.legacy {
 		st.Owned = []string{} // saved as [], not null: a record, if an empty one
 	}
-	if st.Size == 0 {
+	if st.Size == 0 && st.Info == nil {
 		st.Size = -1 // unknown until the metadata arrives
 	}
 	short := spec.InfoHash // the hash the file storage names a nameless file by: v1, or v2 cut short
