@@ -2,8 +2,10 @@ package torrent
 
 import (
 	"bytes"
+	"crypto/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -185,4 +187,210 @@ func TestReview36FileTickedAsItFinishesIsFetched(t *testing.T) {
 		fi, err := os.Stat(filepath.Join(dir, "pack", "f1.bin"))
 		return err == nil && fi.Size() == 256<<10
 	})
+}
+
+// A different file of the torrent's name and length, on a clean run with the
+// kept completion database, must not count as downloaded.
+func TestReview37SameSizeFileNotTrusted(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	s := rvSession(t, Config{Completion: rvBolt(t), Ratio: rvForever})
+	dir := t.TempDir()
+	other := make([]byte, len(sw.data))
+	rand.Read(other)
+	os.WriteFile(filepath.Join(dir, sw.info.Name), other, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "a line to carry it", 10*time.Second, func() bool { return rvComplete(tor) >= 0 })
+	time.Sleep(2 * time.Second) // a hash check, if one runs, is over long before
+	if n := rvComplete(tor); n != 0 {
+		t.Fatalf("%d of %d pieces of an unrelated file count as complete (status %s)", n, sw.info.NumPieces(), tor.Status())
+	}
+}
+
+// A partial file with trailing bytes from an older, larger torrent must not be
+// promoted whole. It is not the torrent's: it stays as it is, and the torrent
+// downloads under another name (the default, Keep both), or is refused.
+func TestReview44OversizedPartNotPromoted(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	s := rvSession(t, Config{})
+	dir := t.TempDir()
+	junk := append(bytes.Clone(sw.data), bytes.Repeat([]byte{7}, 4096)...)
+	part := filepath.Join(dir, sw.info.Name+".part")
+	os.WriteFile(part, junk, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	final := filepath.Join(dir, sw.info.Name)
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if fi, err := os.Stat(final); err == nil {
+			if fi.Size() != int64(len(sw.data)) {
+				t.Fatalf("promoted file is %d bytes, torrent declares %d", fi.Size(), len(sw.data))
+			}
+			return
+		}
+		if tor.Status() == download.StatusFailed {
+			return // refusing the conflicting path is fine too
+		}
+		if st := tor.State(); st.Root != "" && st.Status == download.StatusRunning {
+			if !bytes.Equal(rvRead(part), junk) {
+				t.Fatal("the .part that was not the torrent's changed")
+			}
+			return // kept both: the torrent went under another name
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("neither promoted nor refused:", tor.Summary().Status)
+}
+
+// A recovery check that rejects an unrelated file at the output path must leave
+// that file where it is.
+func TestReview45RecheckKeepsUnrelatedFile(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	s := rvSession(t, Config{Completion: rvBolt(t), Unclean: true})
+	dir := t.TempDir()
+	other := make([]byte, len(sw.data))
+	rand.Read(other)
+	final := filepath.Join(dir, sw.info.Name)
+	os.WriteFile(final, other, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the check to end", 20*time.Second, func() bool { return tor.Status() == download.StatusRunning })
+	time.Sleep(500 * time.Millisecond)
+	if !bytes.Equal(rvRead(final), other) {
+		t.Fatal("the unrelated file at the output path was moved or changed by the recovery check")
+	}
+}
+
+func rvCheck() string { return ExistsCheck }
+
+// Check and use it: a file already there with the torrent's data is hashed and
+// seeded, nothing downloaded.
+func TestCheckAndUseSeedsAGoodFile(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20) // no peers: nothing can be downloaded
+	s := rvSession(t, Config{OnExists: rvCheck, Ratio: rvForever})
+	dir := t.TempDir()
+	final := filepath.Join(dir, sw.info.Name)
+	os.WriteFile(final, sw.data, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the checked file to seed", 10*time.Second, func() bool { return tor.Status() == StatusSeeding })
+	st := tor.State()
+	if len(st.Adopted) != 0 || len(st.Owned) != 1 || st.Owned[0] != final {
+		t.Fatalf("owned %q, adopted %q; want the file owned and the adoption over", st.Owned, st.Adopted)
+	}
+	if !bytes.Equal(rvRead(final), sw.data) {
+		t.Fatal("the checked file changed")
+	}
+}
+
+// Check and use it: a file with a damaged piece stops the torrent, and the file
+// is neither renamed to .part, written nor deleted.
+func TestCheckAndUseLeavesADamagedFileAsItIs(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 1, 1<<20) // a seeder: the damaged piece could be fetched again
+	var peers atomic.Int32
+	s := rvSession(t, Config{OnExists: rvCheck, Ratio: rvForever})
+	s.SetIfaces([]Iface{sw.iface("eth", &peers)})
+	dir := t.TempDir()
+	final := filepath.Join(dir, sw.info.Name)
+	bad := bytes.Clone(sw.data)
+	bad[len(bad)/2] ^= 0xff
+	os.WriteFile(final, bad, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the check to refuse it", 10*time.Second, func() bool { return tor.Status() == download.StatusFailed })
+	time.Sleep(300 * time.Millisecond)
+	if !bytes.Equal(rvRead(final), bad) {
+		t.Fatal("the damaged file was moved or changed")
+	}
+	if exists(final + ".part") {
+		t.Fatal("a .part was made of it")
+	}
+	if st := tor.State(); slices.Contains(st.Owned, final) {
+		t.Fatal("the refused file still counts as the torrent's:", st.Owned)
+	}
+}
+
+// Keep both: the torrent downloads under a numbered name, the file there stays.
+func TestKeepBothDownloadsUnderANumberedName(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 1, 1<<20)
+	var peers atomic.Int32
+	s := rvSession(t, Config{Ratio: rvForever})
+	s.SetIfaces([]Iface{sw.iface("eth", &peers)})
+	dir := t.TempDir()
+	mine := filepath.Join(dir, sw.info.Name)
+	os.WriteFile(mine, []byte("mine"), 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the torrent to seed", 30*time.Second, func() bool { return tor.Status() == StatusSeeding })
+	numbered := filepath.Join(dir, "file (1).bin")
+	waitFor(t, "the numbered file", 10*time.Second, func() bool { return bytes.Equal(rvRead(numbered), sw.data) })
+	if string(rvRead(mine)) != "mine" {
+		t.Fatal("the file already there changed")
+	}
+	if tor.Path() != numbered {
+		t.Fatalf("path %q, want %q", tor.Path(), numbered)
+	}
+}
+
+// Ask: the torrent waits paused until the answer, then does what it says.
+func TestAskWaitsForTheAnswer(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	asked := make(chan bool, 1)
+	s := rvSession(t, Config{OnExists: func() string { return ExistsOverwrite }, Ratio: rvForever,
+		Ask: func(_ *Torrent, _ string, overwrite bool) { asked <- overwrite }})
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	select {
+	case ow := <-asked:
+		if !ow {
+			t.Fatal("the overwrite setting asked without its warning")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("never asked")
+	}
+	if st := tor.State(); st.Status != download.StatusPaused || st.Error == "" || tor.Active() {
+		t.Fatalf("waiting for the answer as %s (%q), in the swarm %v", st.Status, st.Error, tor.Active())
+	}
+	if err := tor.AnswerExists(ExistsCheck); err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	waitFor(t, "the checked file to seed", 10*time.Second, func() bool { return tor.Status() == StatusSeeding })
 }

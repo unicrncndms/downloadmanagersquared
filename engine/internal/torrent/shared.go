@@ -24,6 +24,11 @@ type sharedStorage struct {
 	mu   sync.Mutex
 	open map[metainfo.Hash]*sharedTorrent
 	read func(piece int) // tests: called as a piece is read whole, for its hash
+	// protect are the pieces of files the torrent adopts (ExistsCheck): never
+	// written, and a failed hash only marks them incomplete, through pc, where
+	// the storage would rename the file to its .part and write into it.
+	protect []bool
+	pc      storage.PieceCompletion
 }
 
 type sharedTorrent struct {
@@ -32,6 +37,9 @@ type sharedTorrent struct {
 	mu   sync.RWMutex // the pieces': writes share it, marking complete or not holds it alone
 	done sync.Map     // piece index: marked complete through it, and not found incomplete since
 	read func(piece int)
+	ih   metainfo.Hash
+	pc   storage.PieceCompletion
+	prot []bool
 }
 
 func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih metainfo.Hash) (storage.TorrentImpl, error) {
@@ -46,7 +54,7 @@ func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih
 		if err != nil {
 			return impl, err
 		}
-		st = &sharedTorrent{impl: impl, read: s.read}
+		st = &sharedTorrent{impl: impl, read: s.read, ih: ih, pc: s.pc, prot: s.protect}
 		if piece := impl.Piece; piece != nil {
 			st.impl.Piece = func(p metainfo.Piece) storage.PieceImpl { return st.lock(piece(p), p) }
 		}
@@ -97,6 +105,8 @@ func (s *sharedStorage) settle() {
 	}
 }
 
+func (st *sharedTorrent) protected(i int) bool { return i < len(st.prot) && st.prot[i] }
+
 func (st *sharedTorrent) lock(p storage.PieceImpl, mp metainfo.Piece) storage.PieceImpl {
 	return lockedPiece{p, st, mp.Index(), mp.Length()}
 }
@@ -123,7 +133,7 @@ func (l lockedPiece) ReadAt(b []byte, off int64) (int, error) {
 func (l lockedPiece) WriteAt(b []byte, off int64) (int, error) {
 	l.st.mu.RLock()
 	defer l.st.mu.RUnlock()
-	if _, ok := l.st.done.Load(l.index); ok {
+	if _, ok := l.st.done.Load(l.index); ok || l.st.protected(l.index) {
 		return len(b), nil
 	}
 	return l.p.WriteAt(b, off)
@@ -143,6 +153,9 @@ func (l lockedPiece) MarkNotComplete() error {
 	l.st.mu.Lock()
 	defer l.st.mu.Unlock()
 	l.st.done.Delete(l.index)
+	if l.st.protected(l.index) {
+		return l.st.pc.Set(metainfo.PieceKey{InfoHash: l.st.ih, Index: l.index}, g.Some(false))
+	}
 	return l.p.MarkNotComplete()
 }
 

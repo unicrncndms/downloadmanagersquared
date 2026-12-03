@@ -167,6 +167,18 @@ func (t *Torrent) retire(lt *lineTor) {
 	t.drop(lt)
 }
 
+// openStorage opens the storage of the lines carrying the torrent, once claim
+// settled its files; a line joining later opens its own (addLine).
+func (t *Torrent) openStorage(ctx context.Context) {
+	for _, lt := range t.lineTors() {
+		if lt.at.Info() != nil {
+			if err := lt.at.OpenStorage(ctx, nil); err != nil {
+				log.Printf("torrent %s on %s: %v", t.hash, lt.is.ID, err)
+			}
+		}
+	}
+}
+
 // addLine puts the torrent in is's client. main: it is the main line, which
 // also carries web seeds.
 func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*lineTor, error) {
@@ -177,6 +189,8 @@ func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*li
 	t.mu.Lock()
 	spec.InfoBytes = t.st.Info
 	spec.Storage = t.shared
+	spec.DeferStorageOpen = true // nothing on disk is touched until claim settled which files are the torrent's
+	opened := t.opened
 	t.mu.Unlock()
 	if !main {
 		spec.Webseeds = nil
@@ -186,6 +200,12 @@ func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*li
 	at, _, err := is.cl.AddTorrentSpec(spec)
 	if err != nil {
 		return nil, err
+	}
+	if opened && at.Info() != nil {
+		if err := at.OpenStorage(ctx, nil); err != nil {
+			at.Drop()
+			return nil, err
+		}
 	}
 	lctx, cancel := context.WithCancel(ctx)
 	lt := &lineTor{t: t, is: is, at: at, ctx: lctx, cancel: cancel, added: time.Now()}

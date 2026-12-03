@@ -54,21 +54,33 @@ type State struct {
 	Error    string          `json:"error,omitempty"`
 	Added    time.Time       `json:"added"`
 	Finished time.Time       `json:"finished,omitzero"` // when the download completed
+	Root     string          `json:"root,omitempty"`    // its name on disk when not its own: renamed to keep a file already there
+	// Owned are the files it created or adopted, by final path: the only ones it
+	// writes over or deletes. Never omitted, and never null once added: a state
+	// without it, or with null, is from a version that kept no such record (legacy).
+	Owned   []string `json:"owned"`
+	Adopted []string `json:"adopted,omitempty"` // of Owned, files that were already there, used once a whole check passes
+	Exists  string   `json:"exists,omitempty"`  // the answer about files already there, for its next start: Exists*; "" = the setting
 
 	plainMagnet bool // read with the magnet saved readable, before it was sealed
+	legacy      bool // read without Owned: what is on disk at its paths counts as its own, as it did
 }
 
 // UnmarshalJSON notes whether the magnet was saved readable, by a version before
-// it was sealed, so the state can be saved again sealed right away.
+// it was sealed, so the state can be saved again sealed right away, and whether
+// the state is from a version that kept no record of the torrent's files.
 func (st *State) UnmarshalJSON(b []byte) error {
 	type saved State // without this method
 	if err := json.Unmarshal(b, (*saved)(st)); err != nil {
 		return err
 	}
 	var raw struct {
-		Magnet string `json:"magnet"`
+		Magnet string          `json:"magnet"`
+		Owned  json.RawMessage `json:"owned"`
 	}
-	st.plainMagnet = json.Unmarshal(b, &raw) == nil && raw.Magnet != "" && !strings.HasPrefix(raw.Magnet, "dpapi:")
+	err := json.Unmarshal(b, &raw)
+	st.plainMagnet = err == nil && raw.Magnet != "" && !strings.HasPrefix(raw.Magnet, "dpapi:")
+	st.legacy = err == nil && (raw.Owned == nil || string(raw.Owned) == "null")
 	return nil
 }
 
@@ -98,6 +110,7 @@ type Torrent struct {
 	cancel   context.CancelFunc
 	active   bool       // in the swarm, in any phase
 	held     bool       // holds the session's lines (acquire, matched by release)
+	opened   bool       // claim settled its files: its lines open their storage
 	slot     bool       // checking or downloading after the queue started it: holds a queue slot
 	upBase   int64      // st.Uploaded when this run joined the swarm
 	upDone   int64      // what lines that left since then uploaded
@@ -160,6 +173,9 @@ func (s *Session) Add(st State) (*Torrent, error) {
 	}
 	if st.Name == "" {
 		st.Name = download.SanitizeFilename(spec.DisplayName)
+	}
+	if st.Owned == nil && !st.legacy {
+		st.Owned = []string{} // saved as [], not null: a record, if an empty one
 	}
 	if st.Size == 0 {
 		st.Size = -1 // unknown until the metadata arrives
@@ -315,12 +331,18 @@ func (t *Torrent) join(ctx context.Context) error {
 		return ctx.Err()
 	}
 	t.held = true
+	pc := t.completion()
 	t.stor = storage.NewFileOpts(storage.NewFileClientOpts{
-		ClientBaseDir: t.st.Dir, PieceCompletion: t.completion(),
-		FilePathMaker: func(o storage.FilePathMakerOpts) string { return filepath.Join(diskParts(o.Info, o.File)...) },
-		Logger:        libLog("torrent storage", slog.LevelWarn), // a .part it can't flush or promote
+		ClientBaseDir: t.st.Dir, PieceCompletion: pc,
+		FilePathMaker: func(o storage.FilePathMakerOpts) string {
+			t.mu.Lock() // the storage opens outside t.mu, after claim may have renamed the root
+			root := t.rootLocked(o.Info)
+			t.mu.Unlock()
+			return filepath.Join(diskParts(root, o.File)...)
+		},
+		Logger: libLog("torrent storage", slog.LevelWarn), // a .part it can't flush or promote
 	})
-	t.shared = &sharedStorage{ClientImpl: t.stor, read: t.hashHook}
+	t.shared = &sharedStorage{ClientImpl: t.stor, pc: pc, read: t.hashHook}
 	t.upBase, t.upDone, t.downDone, t.maxConns = t.st.Uploaded, 0, 0, 0
 	t.mu.Unlock()
 	if err := t.syncLines(ctx); err != nil && len(t.lineTors()) == 0 {
@@ -383,10 +405,10 @@ func (t *Torrent) run(ctx context.Context) {
 	}
 	if !t.update(ctx, func() {
 		// Peers choose the name; never let it be a path.
-		t.st.Name, t.st.Size = diskName(at.Info()), at.Length()
+		t.st.Name, t.st.Size = t.rootLocked(at.Info()), at.Length()
 		t.st.Info = at.Metainfo().InfoBytes
 		t.st.Status = StatusChecking
-		if p := samePath(diskPaths(t.st.Dir, at.Info())); p != "" {
+		if p := samePath(diskPaths(t.st.Dir, t.rootLocked(at.Info()), at.Info())); p != "" {
 			t.dropLocked()
 			t.st.Status = download.StatusFailed
 			t.st.Error = "Two of its files would have the same name on Windows (" + filepath.Base(p) + ")"
@@ -400,15 +422,28 @@ func (t *Torrent) run(ctx context.Context) {
 	if s := t.State().Status; s == StatusChoosing || s == download.StatusFailed {
 		return
 	}
-	t.syncLines(ctx) // the other lines get the info from here
+	legacy := t.State().legacy
+	if !t.claim(ctx, at.Info()) {
+		return
+	}
 	// The file storage trusts a full-size file and distrusts a .part one without
 	// reading either, so hash whatever is on disk unless the pieces kept as
-	// complete can be trusted.
+	// complete can be trusted. Decided before the storage opens: opening it
+	// keeps every full-size file's pieces as complete.
+	verify := legacy || t.mustVerify(at)
+	t.mu.Lock()
+	t.opened = true
+	if t.shared != nil {
+		t.shared.protect = t.adoptedPiecesLocked(at.Info())
+	}
+	t.mu.Unlock()
+	t.openStorage(ctx)
+	t.syncLines(ctx) // the other lines get the info from here
 	// The check queues one piece at a time, so between two pieces nothing is
 	// "checking": it is over only when VerifyDataContext returns. Only a whole
 	// check counts as verified; a paused one runs again at the next start.
 	main := t.waitMain(ctx)
-	pending := main != nil && t.hasData(main) && t.mustVerify(main)
+	pending := main != nil && verify && t.hasData(main)
 	var check chan error
 	if !t.poll(ctx, pollEvery, false, func() bool {
 		if pending && check == nil { // first, or again on the main line after the last one left
@@ -433,6 +468,13 @@ func (t *Torrent) run(ctx context.Context) {
 		}
 		return !pending && !t.checking()
 	}) {
+		return
+	}
+	if !t.update(ctx, func() {
+		if len(t.lts) > 0 {
+			t.settleAdoptedLocked(at.Info(), viewOf(t.lts[0].at, at.Info().NumPieces()).complete)
+		}
+	}) || t.Status() == download.StatusFailed {
 		return
 	}
 	complete := func() bool { // reads the choice afresh: SetFiles may change it while this runs
@@ -548,7 +590,8 @@ func (t *Torrent) update(ctx context.Context, f func()) bool {
 	old := t.st
 	f()
 	save := old.Status != t.st.Status || old.Error != t.st.Error || old.Size != t.st.Size ||
-		len(old.Info) != len(t.st.Info) || !slices.Equal(old.Skip, t.st.Skip)
+		len(old.Info) != len(t.st.Info) || !slices.Equal(old.Skip, t.st.Skip) || old.Root != t.st.Root ||
+		!slices.Equal(old.Owned, t.st.Owned) || !slices.Equal(old.Adopted, t.st.Adopted) || old.Exists != t.st.Exists
 	if !save && old.Uploaded != t.st.Uploaded && now().Sub(t.upSaved) >= upSaveEvery {
 		save = true
 	}
@@ -844,6 +887,12 @@ func (t *Torrent) SetFiles(files []bool) error {
 	if err != nil {
 		return err
 	}
+	// Once claim settled its files, a file ticked now must not write into one that is not its own.
+	if paths := diskPaths(t.st.Dir, t.rootLocked(info), info); len(t.st.Owned) > 0 {
+		if c := t.conflictsLocked(info, paths, skip); len(c) > 0 {
+			return fmt.Errorf("%s is already there and is not this torrent's: move it away first", filepath.Base(paths[c[0]]))
+		}
+	}
 	t.st.Skip, t.st.Size = skip, size
 	// Only while downloading does run apply it (balance); before that it applies the choice itself.
 	t.wakeUp()
@@ -906,8 +955,11 @@ func (t *Torrent) filesLocked() []download.FileSummary {
 // rarest-first may not have piece 0 yet, and hashing all of it at every start
 // showed its progress as lost until the check ended.
 func (t *Torrent) mustVerify(at *atorrent.Torrent) bool {
+	t.mu.Lock()
+	adopted := len(t.st.Adopted) > 0 // files already there: hashed whole before any piece counts
+	t.mu.Unlock()
 	pc := t.s.cfg.Completion
-	if pc == nil || t.s.cfg.Unclean && !t.verified.Load() {
+	if adopted || pc == nil || t.s.cfg.Unclean && !t.verified.Load() {
 		return true
 	}
 	return !keptAny(pc, at.InfoHash(), at.NumPieces())
@@ -929,9 +981,9 @@ func keptAny(pc storage.PieceCompletion, ih metainfo.Hash, n int) bool {
 
 func (t *Torrent) hasData(at *atorrent.Torrent) bool {
 	t.mu.Lock()
-	dir := t.st.Dir
+	dir, root := t.st.Dir, t.rootLocked(at.Info())
 	t.mu.Unlock()
-	for _, p := range diskPaths(dir, at.Info()) {
+	for _, p := range diskPaths(dir, root, at.Info()) {
 		if p == "" {
 			continue
 		}
@@ -1022,6 +1074,10 @@ func (t *Torrent) Discard(deleteFiles bool) {
 	t.mu.Lock()
 	info, err := t.infoLocked()
 	dir, skip := filepath.Clean(t.st.Dir), t.st.Skip
+	root := ""
+	if err == nil {
+		root = t.rootLocked(info)
+	}
 	t.mu.Unlock()
 	if err != nil {
 		if p != "" {
@@ -1030,7 +1086,7 @@ func (t *Torrent) Discard(deleteFiles bool) {
 		return
 	}
 	skipped := skipSet(skip)
-	for i, p := range diskPaths(dir, info) {
+	for i, p := range diskPaths(dir, root, info) {
 		if p == "" {
 			continue
 		}
@@ -1048,11 +1104,11 @@ func (t *Torrent) Discard(deleteFiles bool) {
 // in the torrent's order: dir/name for one file, dir/name/path for several.
 // A path that would leave dir (peers choose them) is "": the storage refuses
 // to open it, and Discard must not delete it.
-func diskPaths(dir string, info *metainfo.Info) []string {
+func diskPaths(dir, root string, info *metainfo.Info) []string {
 	var out []string
 	for _, f := range info.UpvertedFiles() {
-		p := filepath.Join(append([]string{dir}, diskParts(info, &f)...)...)
-		if rel, err := filepath.Rel(dir, p); err != nil || !filepath.IsLocal(rel) {
+		p := filepath.Join(append([]string{dir}, diskParts(root, &f)...)...)
+		if rel, err := filepath.Rel(dir, p); err != nil || !filepath.IsLocal(rel) || rel == "." { // no name: the storage names it otherwise
 			p = ""
 		}
 		out = append(out, p)
@@ -1067,10 +1123,10 @@ func diskPaths(dir string, info *metainfo.Info) []string {
 // SanitizeFilename cuts at 200 bytes): two long names that differ only at
 // their end would become one file. So a name that worked before is unchanged,
 // and a torrent fetched under it keeps its data.
-func diskParts(info *metainfo.Info, f *metainfo.FileInfo) []string {
+func diskParts(root string, f *metainfo.FileInfo) []string {
 	var parts []string
-	if n := diskName(info); n != "" {
-		parts = append(parts, n)
+	if root != "" {
+		parts = append(parts, root)
 	}
 	for _, p := range f.BestPath() {
 		parts = append(parts, diskPart(p))
@@ -1183,7 +1239,7 @@ func (t *Torrent) dropLocked() {
 	t.dupMu.Lock()
 	t.firstLine = nil
 	t.dupMu.Unlock()
-	t.lts, t.stor, t.shared, t.active, t.slot, t.allIn = nil, nil, nil, false, false, false
+	t.lts, t.stor, t.shared, t.active, t.slot, t.allIn, t.opened = nil, nil, nil, false, false, false, false
 	t.speed, t.upSpeed = rate.EWMA{}, rate.EWMA{}
 	t.meter, t.eta = rate.Meter{}, rate.ETA{}
 	t.paths, t.peers, t.seeds, t.swarm = nil, 0, 0, 0

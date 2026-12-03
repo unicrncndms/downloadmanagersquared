@@ -1,0 +1,243 @@
+package torrent
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/anacrolix/torrent/metainfo"
+
+	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/winutil"
+)
+
+// What a torrent does about a file already at one of its paths that is not its
+// own: the "If the file exists" setting's values, and the answers to its question.
+const (
+	ExistsRename    = "rename"    // keep both: the torrent goes under another name (name (1))
+	ExistsOverwrite = "overwrite" // setting only: warn, then replace
+	ExistsReplace   = "replace"   // the file goes to the Recycle Bin, the torrent downloads in its place
+	ExistsCheck     = "check"     // hash the file whole; used if every piece passes, left as it is if not
+	ExistsSkip      = "skip"      // the torrent is not downloaded
+	ExistsAsk       = "ask"       // setting only: ask each time
+)
+
+// recycle is a var for tests.
+var recycle = winutil.Recycle
+
+func (s *Session) onExists() string {
+	if s.cfg.OnExists == nil {
+		return ExistsRename
+	}
+	return cmp.Or(s.cfg.OnExists(), ExistsRename)
+}
+
+// rootLocked is the torrent's name on disk: its own, unless it was renamed to
+// keep a file already there.
+func (t *Torrent) rootLocked(info *metainfo.Info) string {
+	return cmp.Or(t.st.Root, diskName(info))
+}
+
+func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
+
+// conflictsLocked are the indexes of the files whose path, or its .part, holds
+// something the torrent may not write: not its own, or a .part of its own
+// longer than the file (trailing bytes the storage would keep). A skipped file
+// counts only when a piece it shares with a chosen file would be written into it.
+func (t *Torrent) conflictsLocked(info *metainfo.Info, paths []string, skip []int) []int {
+	files := info.UpvertedFiles()
+	skipped := skipSet(skip)
+	written := make([]bool, info.NumPieces())
+	for i := range files {
+		if !has(skipped, i) {
+			for p := files[i].BeginPieceIndex(info.PieceLength); p < files[i].EndPieceIndex(info.PieceLength) && p < len(written); p++ {
+				written[p] = true
+			}
+		}
+	}
+	var out []int
+	for i, p := range paths {
+		if p == "" {
+			continue
+		}
+		part, perr := os.Lstat(p + ".part")
+		if perr != nil && !exists(p) {
+			continue
+		}
+		if slices.Contains(t.st.Owned, p) && (perr != nil || part.Size() <= files[i].Length) {
+			continue
+		}
+		if has(skipped, i) && !slices.Contains(written[min(files[i].BeginPieceIndex(info.PieceLength), len(written)):min(files[i].EndPieceIndex(info.PieceLength), len(written))], true) {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
+}
+
+// claimLocked settles, before the storage opens, which files on disk are the
+// torrent's. Files already there that are not its own follow Exists or the
+// setting (OnExists). ok false: the torrent stopped, failed or waits for the
+// answer to ask (with overwrite: the setting is to overwrite).
+func (t *Torrent) claimLocked(info *metainfo.Info) (ok bool, ask string, overwrite bool) {
+	dir := t.st.Dir
+	paths := diskPaths(dir, t.rootLocked(info), info)
+	if t.st.legacy { // kept no record: what is there was its own, as before
+		t.st.legacy = false
+		t.st.Owned = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return p == "" })
+		return true, "", false
+	}
+	fail := func(msg string) (bool, string, bool) {
+		t.dropLocked()
+		t.st.Status, t.st.Error = download.StatusFailed, msg
+		return false, "", false
+	}
+	if conflicts := t.conflictsLocked(info, paths, t.st.Skip); len(conflicts) > 0 {
+		rel, _ := filepath.Rel(dir, paths[conflicts[0]])
+		here := `"` + rel + `" is already in ` + dir
+		if n := len(conflicts) - 1; n > 0 {
+			here += fmt.Sprintf(", and %d more of its files", n)
+		}
+		here += "."
+		how := cmp.Or(t.st.Exists, t.s.onExists())
+		t.st.Exists = "" // an answer is for the files there now, not for later ones
+		files := info.UpvertedFiles()
+		switch how {
+		case ExistsRename:
+			root := t.rootLocked(info)
+			if root == "" {
+				return fail(here + " The torrent has no name to number.")
+			}
+			if info.IsDir() {
+				root = download.UniqueName(dir, root, "")
+			} else {
+				root = download.UniqueName(dir, root, "", ".part")
+			}
+			t.st.Root, t.st.Name = root, root
+			paths = diskPaths(dir, root, info)
+		case ExistsReplace:
+			for _, i := range conflicts {
+				for _, p := range []string{paths[i], paths[i] + ".part"} {
+					if err := recycle(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+						return fail(fmt.Sprintf("%s could not be replaced: %v", here, err))
+					}
+				}
+			}
+		case ExistsCheck:
+			for _, i := range conflicts {
+				// Only a whole file is checked: the storage reads a .part first and would
+				// keep a longer file's trailing bytes.
+				if fi, err := os.Lstat(paths[i]); err != nil || !fi.Mode().IsRegular() || fi.Size() != files[i].Length || exists(paths[i]+".part") {
+					rel, _ := filepath.Rel(dir, paths[i])
+					return fail(`"` + rel + `" can't be checked: it is not a whole file of the size the torrent has. It was left as it is.`)
+				}
+				t.st.Owned = append(t.st.Owned, paths[i])
+				t.st.Adopted = append(t.st.Adopted, paths[i])
+			}
+		case ExistsSkip:
+			return fail("Not downloaded: " + here)
+		default: // ask, or overwrite's warning
+			if t.s.cfg.Ask == nil {
+				return fail(here)
+			}
+			t.dropLocked()
+			t.st.Status, t.st.Error = download.StatusPaused, here+" Waiting for your answer."
+			return false, here, how == ExistsOverwrite
+		}
+	}
+	for _, p := range paths { // what is not there yet, the torrent creates
+		if p != "" && !slices.Contains(t.st.Owned, p) && !exists(p) && !exists(p+".part") {
+			t.st.Owned = append(t.st.Owned, p)
+		}
+	}
+	return true, "", false
+}
+
+// claim is claimLocked as run calls it: false if the torrent left the swarm.
+func (t *Torrent) claim(ctx context.Context, info *metainfo.Info) bool {
+	var ok, overwrite bool
+	var ask string
+	if !t.update(ctx, func() { ok, ask, overwrite = t.claimLocked(info) }) {
+		return false
+	}
+	if ask != "" {
+		t.s.cfg.Ask(t, ask, overwrite)
+	}
+	return ok
+}
+
+// AnswerExists settles the question about files already there (Config.Ask):
+// one of ExistsRename, ExistsReplace, ExistsCheck or ExistsSkip. The torrent
+// queues again and does that at its next start.
+func (t *Torrent) AnswerExists(how string) error {
+	switch how {
+	case ExistsRename, ExistsReplace, ExistsCheck, ExistsSkip:
+	default:
+		return errors.New("not an answer about a file already there")
+	}
+	t.mu.Lock()
+	if t.active || t.st.Status != download.StatusPaused {
+		t.mu.Unlock()
+		return errors.New("the torrent no longer waits for that answer")
+	}
+	t.st.Exists = how
+	t.mu.Unlock()
+	t.Resume()
+	return nil
+}
+
+// adoptedPiecesLocked are the pieces of the files being adopted, which the
+// storage must never write, nor move aside on a failed hash.
+func (t *Torrent) adoptedPiecesLocked(info *metainfo.Info) []bool {
+	if len(t.st.Adopted) == 0 {
+		return nil
+	}
+	out := make([]bool, info.NumPieces())
+	files := info.UpvertedFiles()
+	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
+		if p != "" && slices.Contains(t.st.Adopted, p) {
+			for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(out); k++ {
+				out[k] = true
+			}
+		}
+	}
+	return out
+}
+
+// settleAdoptedLocked ends the adoption once the whole check is over: a file
+// all of whose pieces passed is the torrent's like any other; one with a piece
+// that failed stops the torrent, the file left as it is.
+func (t *Torrent) settleAdoptedLocked(info *metainfo.Info, complete []bool) {
+	if len(t.st.Adopted) == 0 {
+		return
+	}
+	files := info.UpvertedFiles()
+	var bad []string
+	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
+		if p == "" || !slices.Contains(t.st.Adopted, p) {
+			continue
+		}
+		for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(complete); k++ {
+			if !complete[k] {
+				rel, _ := filepath.Rel(t.st.Dir, p)
+				bad = append(bad, `"`+rel+`"`)
+				break
+			}
+		}
+	}
+	if len(bad) == 0 {
+		t.st.Adopted = nil
+		return
+	}
+	// The files stay the user's: not deleted with the torrent.
+	t.st.Owned = slices.DeleteFunc(slices.Clone(t.st.Owned), func(p string) bool { return slices.Contains(t.st.Adopted, p) })
+	t.st.Adopted = nil
+	t.dropLocked()
+	t.st.Status = download.StatusFailed
+	t.st.Error = strings.Join(bad, ", ") + " differs from the torrent: some pieces failed the check. It was left as it is."
+}

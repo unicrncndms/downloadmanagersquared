@@ -151,6 +151,10 @@ func newSwarmOn(t *testing.T, seeders int, src, name string, private, v6 bool) *
 	return s
 }
 
+// owned says the torrent's file in dir is its own, from an earlier run: what
+// is there is its data, not a file someone else put at its path.
+func (s *swarm) owned(dir string) []string { return []string{filepath.Join(dir, s.info.Name)} }
+
 func (s *swarm) magnet() download.Secret {
 	m := metainfo.Magnet{InfoHash: s.hash, DisplayName: s.info.Name, Params: map[string][]string{}}
 	for public := range s.addrs {
@@ -337,7 +341,7 @@ func TestCompleteTorrentChecksItsDataThenSeedsToTheRatioTarget(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +374,7 @@ func TestHalfDoneTorrentChecksItsDataAndKeepsIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sw.info.Name+".part"), half, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir), Status: download.StatusQueued})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +413,7 @@ func TestKeptPiecesAreTrustedOnlyAfterACleanStop(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, sw.info.Name+".part"), sw.data, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+			tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir), Status: download.StatusQueued})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -504,7 +508,7 @@ func TestSeedingTorrentRestartsWithoutAQueueSlot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir,
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir),
 		Status: StatusSeeding, Finished: time.Now()})
 	if err != nil {
 		t.Fatal(err)
@@ -625,7 +629,7 @@ func TestInterfaceWithUploadOffNeverUploads(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +674,7 @@ func TestPeerConnectsInThroughTheInterfacesListener(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1027,7 +1031,7 @@ func TestDiskPathsStayInTheSaveFolderAndFitWindows(t *testing.T) {
 		{Path: []string{"..", "..", "x.docx"}},
 		{Path: []string{"a?b", "CON.txt"}},
 	}}
-	got := diskPaths(dir, info)
+	got := diskPaths(dir, diskName(info), info)
 	want := []string{
 		filepath.Join(dir, "Show_ Part 1", "ok.bin"),
 		filepath.Join(dir, "Show_ Part 1", "_", "_", "x.docx"),
@@ -1036,8 +1040,8 @@ func TestDiskPathsStayInTheSaveFolderAndFitWindows(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("diskPaths = %q, want %q", got, want)
 	}
-	if one := (&metainfo.Info{Name: "film: cut.mkv", Length: 1}); diskPaths(dir, one)[0] != filepath.Join(dir, "film_ cut.mkv") {
-		t.Fatalf("one file: %q", diskPaths(dir, one))
+	if one := (&metainfo.Info{Name: "film: cut.mkv", Length: 1}); diskPaths(dir, diskName(one), one)[0] != filepath.Join(dir, "film_ cut.mkv") {
+		t.Fatalf("one file: %q", diskPaths(dir, diskName(one), one))
 	}
 }
 
@@ -1111,11 +1115,11 @@ func TestFilesThatCleanToOnePathAreFound(t *testing.T) {
 	info := &metainfo.Info{Name: "pack", Files: []metainfo.FileInfo{
 		{Path: []string{"a?b.txt"}}, {Path: []string{"ok.txt"}}, {Path: []string{"A*B.txt"}},
 	}}
-	if got := samePath(diskPaths(dir, info)); got != filepath.Join(dir, "pack", "A_B.txt") {
+	if got := samePath(diskPaths(dir, diskName(info), info)); got != filepath.Join(dir, "pack", "A_B.txt") {
 		t.Fatalf("samePath = %q", got)
 	}
 	info.Files = info.Files[:2]
-	if got := samePath(diskPaths(dir, info)); got != "" {
+	if got := samePath(diskPaths(dir, diskName(info), info)); got != "" {
 		t.Fatalf("samePath = %q, want none", got)
 	}
 }
