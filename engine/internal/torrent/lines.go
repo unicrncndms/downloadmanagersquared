@@ -152,14 +152,18 @@ func (t *Torrent) syncLines(ctx context.Context) error {
 			lt.allowUploads(t.s.maxPeers())
 		}
 	}
-	// A line kept as the main line when the old one left joined without the web seeds.
+	// Web seeds follow the main line: a line kept as the main line joined without them,
+	// and the line that stopped being main must not keep fetching over HTTP.
 	if len(want) > 0 {
+		spec, e := atorrent.TorrentSpecFromMagnetUri(string(t.st.Magnet))
 		for _, lt := range t.lineTors() {
-			if lt.is == want[0] && !lt.web {
-				if spec, e := atorrent.TorrentSpecFromMagnetUri(string(t.st.Magnet)); e == nil {
-					lt.at.AddWebSeeds(spec.Webseeds)
-					lt.web = true
-				}
+			switch {
+			case lt.is == want[0] && !lt.web && e == nil:
+				lt.at.AddWebSeeds(spec.Webseeds)
+				lt.web = true
+			case lt.is != want[0] && lt.web:
+				lt.at.RemoveWebSeeds()
+				lt.web = false
 			}
 		}
 	}

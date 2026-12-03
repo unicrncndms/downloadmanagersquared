@@ -1,7 +1,9 @@
 package torrent
 
 import (
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/anacrolix/generics"
 	"github.com/anacrolix/torrent/metainfo"
@@ -29,4 +31,36 @@ func TestLegacyV2OnlyTorrentFindsItsKeptCompletion(t *testing.T) {
 	if !tor.ranLocked(&metainfo.Info{PieceLength: 1 << 14, Length: 1 << 15, Pieces: make([]byte, 40)}) {
 		t.Fatal("a v2-only torrent with kept completion is not seen as having run")
 	}
+}
+
+// Web seeds follow the main line: when the lines swap order, the old main line lets go of them.
+func TestWebSeedsMoveWithTheMainLine(t *testing.T) {
+	sw := newSwarm(t, 1, 2<<20)
+	var n1, n2 atomic.Int32
+	lines := []Iface{sw.iface("wlan", &n1), sw.iface("eth", &n2)}
+	s, err := NewSession(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.SetIfaces(lines)
+	m := metainfo.Magnet{InfoHash: sw.hash, DisplayName: "file.bin", Params: map[string][]string{
+		"ws": {"http://192.0.2.50/file.bin"},
+	}}
+	tor, err := s.Add(State{ID: "ws", Magnet: download.Secret(m.String()), Info: sw.infoBytes(t), Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "both lines to carry the torrent", 20*time.Second, func() bool { return len(tor.lineTors()) == 2 })
+	s.SetIfaces([]Iface{lines[1], lines[0]}) // eth is main now
+	waitFor(t, "the web seeds to be on eth only", 10*time.Second, func() bool {
+		for _, lt := range tor.lineTors() {
+			if lt.web != (lt.is.ID == "eth") {
+				return false
+			}
+		}
+		return true
+	})
 }
