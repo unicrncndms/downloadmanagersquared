@@ -129,6 +129,7 @@ type Torrent struct {
 
 	verified atomic.Bool // its data was hashed since the engine started
 
+	key      metainfo.Hash   // what the piece completion is kept under: v1, or v2 cut short
 	hashHook func(piece int) // tests: called as a piece is read for its hash
 	openHook func()          // tests: called as its storage opens, under the shared storage's lock
 
@@ -192,7 +193,7 @@ func (s *Session) Add(st State) (*Torrent, error) {
 		short = *spec.InfoHashV2.Value.ToShort()
 		hash = spec.InfoHashV2.Value.HexString() // the identity of a v2-only torrent
 	}
-	return &Torrent{s: s, st: st, hash: hash, noName: short.HexString(), wake: make(chan struct{}, 1)}, nil
+	return &Torrent{s: s, st: st, hash: hash, key: short, noName: short.HexString(), wake: make(chan struct{}, 1)}, nil
 }
 
 // Path is the torrent's file, or its folder when it has several; "" while its
