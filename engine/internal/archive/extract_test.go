@@ -143,6 +143,39 @@ func covered(missing []Range, e Entry) bool {
 	return true
 }
 
+func TestIdleExtractorReleasesItsOutputFolder(t *testing.T) {
+	d := newDownload(t, goZip(t, "", goFile{name: "file.txt", data: []byte("hello")}))
+	a := d.tail()
+	parent := t.TempDir()
+	out, moved := filepath.Join(parent, "out"), filepath.Join(parent, "moved")
+	x := extractor(t, a, d.f, out)
+	extract(t, x, d.missing)
+	if err := os.Rename(out, moved); err != nil {
+		t.Fatalf("moving the idle output: %v", err)
+	}
+	d.arrive(0, a.DirStart)
+	if _, err := x.Extract(context.Background(), d.missing); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed output: got %v", err)
+	}
+	if err := os.Mkdir(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.Extract(context.Background(), d.missing); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replaced output: got %v", err)
+	}
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(moved, out); err != nil {
+		t.Fatal(err)
+	}
+	extract(t, x, d.missing)
+	got, err := os.ReadFile(filepath.Join(out, "file.txt"))
+	if err != nil || string(got) != "hello" {
+		t.Fatalf("restored output: %q, %v", got, err)
+	}
+}
+
 func TestProgressCountsTheFilesWrittenWhileAWholeArchiveIsExtracted(t *testing.T) {
 	t.Parallel()
 	var files []goFile

@@ -49,8 +49,11 @@ type Extractor struct {
 	a         *Archive
 	f         File
 	dir       string
-	out       *os.Root
-	rel       []string // per Entry: its path under dir, '/'-separated; "" is dir itself
+	out       *os.Root // valid while an output operation holds a reference
+	outMu     sync.Mutex
+	outRefs   int
+	outID     os.FileInfo // original folder, including while its handle is closed
+	rel       []string    // per Entry: its path under dir, '/'-separated; "" is dir itself
 	done      []bool
 	files     int          // Entries that are files
 	extracted atomic.Int64 // of those, done; read by Progress from other goroutines
@@ -152,10 +155,10 @@ func NewExtractorFrom(a *Archive, f File, dir string, done []int64) (*Extractor,
 	if err != nil {
 		return nil, err
 	}
-	x.out, err = openOutput(dir)
-	if err != nil {
+	if err := x.holdOutput(); err != nil {
 		return nil, err
 	}
+	defer x.releaseOutput()
 	// A large ZIP Entry left unfinished starts over.
 	if a.z == nil && !a.rar {
 		for i, e := range a.Entries {
@@ -165,7 +168,6 @@ func NewExtractorFrom(a *Archive, f File, dir string, done []int64) (*Extractor,
 					err = x.removeTemp(path)
 				}
 				if err != nil {
-					x.out.Close()
 					return nil, err
 				}
 			}
@@ -283,6 +285,10 @@ func (x *Extractor) Finished() bool { return x.first == len(x.done) && (x.z == n
 // has it. It stops at the first error that isn't the Entry's own fault (the
 // disk, the output folder, ctx), returning what it did up to then.
 func (x *Extractor) Extract(ctx context.Context, missing []Range) (r Result, err error) {
+	if err := x.holdOutput(); err != nil {
+		return r, err
+	}
+	defer x.releaseOutput()
 	missing = merge(missing)
 	if x.z != nil && x.z.rar != nil {
 		return x.extractRar(ctx, missing)

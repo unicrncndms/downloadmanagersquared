@@ -162,7 +162,6 @@ func (x *Extractor) Close() {
 		x.stopBlock()
 	}
 	x.fl.drain()
-	x.out.Close()
 }
 
 // Passed is how many of the archive's bytes are extracted: every Entry done,

@@ -261,9 +261,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 			x.fl.wait(0) // files already handed over finish before the caller goes on
 		}
 		if errors.Is(err, errNoRoom) {
-			for _, p := range s.made {
-				x.out.Remove(p) // the drive is full: what it got is junk
-			}
+			x.removeOutputs(s.made) // the drive is full: what it got is junk
 			s.made = nil
 		}
 	}()

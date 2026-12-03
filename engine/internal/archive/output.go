@@ -56,18 +56,49 @@ func outputInfo(root *os.Root, path string) (os.FileInfo, error) {
 	return info, nil
 }
 
-func openOutput(dir string) (*os.Root, error) {
+// An Extract call and background output operations share the rooted handle.
+// Release it between calls so Explorer can move an idle or paused folder.
+func (x *Extractor) holdOutput() error {
+	x.outMu.Lock()
+	defer x.outMu.Unlock()
+	if x.outRefs == 0 {
+		out, err := x.openOutput()
+		if err != nil {
+			return err
+		}
+		x.out = out
+	}
+	x.outRefs++
+	return nil
+}
+
+func (x *Extractor) releaseOutput() {
+	x.outMu.Lock()
+	defer x.outMu.Unlock()
+	x.outRefs--
+	if x.outRefs == 0 {
+		x.out.Close()
+		x.out = nil
+	}
+}
+
+func (x *Extractor) openOutput() (*os.Root, error) {
+	dir := x.dir
 	parent, name := filepath.Dir(dir), filepath.Base(dir)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return nil, err
+	if x.outID == nil {
+		if err := os.MkdirAll(parent, 0o755); err != nil {
+			return nil, err
+		}
 	}
 	root, err := os.OpenRoot(parent)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	if err := root.Mkdir(name, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
-		return nil, err
+	if x.outID == nil {
+		if err := root.Mkdir(name, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, err
+		}
 	}
 	info, err := outputInfo(root, name)
 	if err != nil {
@@ -86,6 +117,12 @@ func openOutput(dir string) (*os.Root, error) {
 		out.Close()
 		return nil, &os.PathError{Op: "extract", Path: dir, Err: errOutputLink}
 	}
+	if x.outID == nil {
+		x.outID = opened
+	} else if !os.SameFile(x.outID, opened) {
+		out.Close()
+		return nil, &os.PathError{Op: "extract", Path: dir, Err: os.ErrNotExist}
+	}
 	return out, nil
 }
 
@@ -101,6 +138,10 @@ func (x *Extractor) checkOutput(path string) error {
 }
 
 func (x *Extractor) mkdir(path string) error {
+	if err := x.holdOutput(); err != nil {
+		return err
+	}
+	defer x.releaseOutput()
 	if err := x.checkOutput(path); err != nil {
 		return err
 	}
@@ -108,6 +149,10 @@ func (x *Extractor) mkdir(path string) error {
 }
 
 func (x *Extractor) setFolderTime(path string, t time.Time) {
+	if err := x.holdOutput(); err != nil {
+		return
+	}
+	defer x.releaseOutput()
 	if x.checkOutput(path) == nil {
 		x.out.Chtimes(path, t, t)
 	}
@@ -140,6 +185,10 @@ func (x *Extractor) removeTemp(path string) error {
 }
 
 func (x *Extractor) create(path string) (*os.File, error) {
+	if err := x.holdOutput(); err != nil {
+		return nil, err
+	}
+	defer x.releaseOutput()
 	if err := x.checkOutput(path); err != nil {
 		return nil, err
 	}
@@ -156,12 +205,28 @@ func (x *Extractor) create(path string) (*os.File, error) {
 
 func (x *Extractor) discard(path string, out *os.File) {
 	out.Close()
-	x.out.Remove(tempPath(path))
+	x.removeOutputs([]string{tempPath(path)})
+}
+
+// Best-effort cleanup, including when a parked decoder is dropped.
+func (x *Extractor) removeOutputs(paths []string) {
+	if err := x.holdOutput(); err != nil {
+		return
+	}
+	defer x.releaseOutput()
+	for _, path := range paths {
+		x.out.Remove(path)
+	}
 }
 
 // finish marks and timestamps the opened temporary file and publishes it
 // through the extraction root. A failed publish removes the temporary file.
 func (x *Extractor) finish(e Entry, out *os.File, path string) (err error) {
+	if err := x.holdOutput(); err != nil {
+		out.Close()
+		return err
+	}
+	defer x.releaseOutput()
 	tmp := tempPath(path)
 	defer func() {
 		if err != nil {
