@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,6 +29,33 @@ func TestReview13SettingsSaveFailureIsReported(t *testing.T) {
 	rwBlock(t, filepath.Join(dir, "settings.json"))
 	if _, err := e.Call(nil, "setSettings", []byte(`{"speedUnit":"bits"}`)); err == nil {
 		t.Fatal("setSettings reported success though settings.json could not be written")
+	}
+}
+
+func TestReview66ForgetInterfaceReportsTunnelRemovalFailure(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	e, err := open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	td := filepath.Join(dir, "tunnels")
+	if err := os.MkdirAll(td, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	conf := filepath.Join(td, hex.EncodeToString([]byte("lo"))+".conf")
+	f, err := os.Create(conf) // open without delete sharing: Windows refuses to remove it
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	_, err = e.Call(nil, "forgetInterface", []byte(`{"id":"lo"}`))
+	if _, serr := os.Stat(conf); serr != nil {
+		t.Fatalf("setup: the config was removed, so the lock did not hold: %v", serr)
+	}
+	if err == nil {
+		t.Fatal("forgetInterface reported success though the tunnel config could not be removed")
 	}
 }
 
