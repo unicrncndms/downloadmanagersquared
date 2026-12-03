@@ -102,3 +102,21 @@ func TestReview50RarLaterFilePassword(t *testing.T) {
 		}
 	}
 }
+
+// Review 52: a comment that holds something shaped like an end record.
+func TestReview52SplitZipCommentPartCount(t *testing.T) {
+	t.Parallel()
+	end := func(disk uint16, comment []byte) []byte {
+		b := binary.LittleEndian.AppendUint32(nil, sigEnd)
+		b = binary.LittleEndian.AppendUint16(b, disk) // this disk
+		b = binary.LittleEndian.AppendUint16(b, disk) // directory disk
+		b = append(b, make([]byte, 4)...)             // entries
+		b = append(b, make([]byte, 8)...)             // size, offset
+		b = binary.LittleEndian.AppendUint16(b, uint16(len(comment)))
+		return append(b, comment...)
+	}
+	tail := append([]byte("some central directory bytes"), end(2, end(9, nil))...)
+	if n, err := ZipParts(tail); err != nil || n != 3 {
+		t.Fatalf("ZipParts = %d, %v; want 3 parts", n, err)
+	}
+}

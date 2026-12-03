@@ -181,8 +181,15 @@ func ReadWith(r io.ReaderAt, size int64, password string) (*Archive, error) {
 func readZip(r io.ReaderAt, size int64) (*Archive, error) {
 	// Start from the shortest possible end record and widen to what the
 	// end records say, so nothing before the central directory is read.
+	have := int64(endLen)
+	if p, ok := r.(*Parts); ok && p.Len() > 0 {
+		// Split ZIP layout has already looked for the end record in this tail.
+		// Use the same window so a signature inside its comment cannot win.
+		last := p.Span(p.Len() - 1)
+		have = min(endSearch, last.End-last.Start)
+	}
 	var t tail
-	for have := int64(endLen); ; {
+	for {
 		var err error
 		if t, err = findTail(r, size, have); err != nil {
 			return nil, err
@@ -258,6 +265,22 @@ type tail struct {
 	lastDisk uint32 // the disk the end record is on, from 0: a split ZIP's parts less one
 }
 
+// zipEnd finds an end record whose comment fits in the tail. A signature
+// within an earlier record's complete comment belongs to that comment.
+func zipEnd(buf []byte) int {
+	at := -1
+	for i := len(buf) - endLen; i >= max(0, len(buf)-endSearch); i-- {
+		if binary.LittleEndian.Uint32(buf[i:]) != sigEnd {
+			continue
+		}
+		end := i + endLen + int(binary.LittleEndian.Uint16(buf[i+20:]))
+		if end <= len(buf) && (at < 0 || i+endLen <= at && end >= at+endLen) {
+			at = i
+		}
+	}
+	return at
+}
+
 // findTail finds the end records and the central directory, reading only the
 // last have bytes.
 func findTail(r io.ReaderAt, size, have int64) (tail, error) {
@@ -269,16 +292,7 @@ func findTail(r io.ReaderAt, size, have int64) (tail, error) {
 	if _, err := r.ReadAt(buf, size-window); err != nil && err != io.EOF {
 		return tail{}, err
 	}
-	at := -1
-	for i := len(buf) - endLen; i >= 0; i-- {
-		if binary.LittleEndian.Uint32(buf[i:]) == sigEnd {
-			// The comment must end within the file.
-			if n := int(binary.LittleEndian.Uint16(buf[i+20:])); i+endLen+n <= len(buf) {
-				at = i
-				break
-			}
-		}
-	}
+	at := zipEnd(buf)
 	if at < 0 {
 		if window < min(size, endSearch) {
 			// A comment hides the end record: widen the search.
