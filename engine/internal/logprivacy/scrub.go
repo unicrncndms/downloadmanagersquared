@@ -90,7 +90,7 @@ func replaceFold(s, old, new string) string {
 			return b.String() + s
 		}
 		b.WriteString(s[:i] + new)
-		s, lower = s[i+len(old):], lower[i+len(old):]
+		s, lower = s[i+len(lold):], lower[i+len(lold):] // the match is as long as lold, not old
 	}
 }
 

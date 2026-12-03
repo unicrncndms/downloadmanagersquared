@@ -87,10 +87,13 @@ type repeat struct {
 }
 
 func (l *logFile) open() error {
+	flags := os.O_CREATE | os.O_APPEND | os.O_WRONLY
 	if fi, err := os.Stat(l.path); err == nil && fi.Size() > l.max {
-		os.Rename(l.path, l.path+".old")
+		if os.Rename(l.path, l.path+".old") != nil {
+			flags = os.O_CREATE | os.O_WRONLY | os.O_TRUNC // .old is locked: start over, so the log stays bounded
+		}
 	}
-	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(l.path, flags, 0o644)
 	if err != nil {
 		return err
 	}
@@ -130,7 +133,7 @@ func (l *logFile) Write(p []byte) (int, error) {
 			if now.Sub(r.first) >= dupWindow {
 				delete(l.seen, k)
 				if r.n > 0 {
-					l.write([]byte(fmt.Sprintf("%s (repeated %d times) %s\n", now.Format("2006/01/02 15:04:05.000000"), r.n, strings.TrimSpace(r.msg))))
+					l.write([]byte(fmt.Sprintf("%s (repeated %d times) %s\n", now.Format("2006/01/02 15:04:05.000000"), r.n, logprivacy.Scrub(strings.TrimSpace(r.msg), l.data, l.levelNow())))) // cached at the old level
 				}
 			}
 		}

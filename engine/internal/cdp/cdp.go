@@ -176,9 +176,24 @@ func (b *Browser) Call(ctx context.Context, sessionID, method string, params any
 		forget()
 		return nil, fmt.Errorf("%s: %w", method, err)
 	}
-	b.wmu.Lock()
-	_, err = b.w.Write(append(msg, 0))
-	b.wmu.Unlock()
+	wrote := make(chan error, 1)
+	go func() {
+		b.wmu.Lock()
+		_, err := b.w.Write(append(msg, 0))
+		b.wmu.Unlock()
+		wrote <- err
+	}()
+	select {
+	case err = <-wrote:
+	case <-ctx.Done():
+		select {
+		case err = <-wrote:
+		default: // a browser that reads nothing: closing the pipe frees the writer and the calls queued behind it
+			forget()
+			b.end(fmt.Errorf("%w: the browser stopped reading its commands", ErrClosed))
+			return nil, fmt.Errorf("%s: %w", method, ctx.Err())
+		}
+	}
 	if err != nil {
 		b.end(fmt.Errorf("%w: %v", ErrClosed, err))
 	}

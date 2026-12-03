@@ -68,6 +68,8 @@ func (w Week) Open(t time.Time) bool {
 // resumes those still paused. While closed, Schedule starts nothing but
 // entries started by hand.
 func (q *Queue) SetWindow(open bool) {
+	q.winMu.Lock() // a Pause all meanwhile wins: see PauseAll
+	defer q.winMu.Unlock()
 	q.mu.Lock()
 	was := !q.closed
 	q.closed = !open

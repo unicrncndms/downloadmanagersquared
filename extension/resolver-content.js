@@ -128,6 +128,7 @@
   async function replay(step, index, next, budget) {
     const run = ++replaying;
     await untilNoCaptcha();
+    if (run !== replaying) return; // a newer replay took over while the captcha held this one
     let start = Date.now();
     let el = null;
     while (!(el = find(step)) && Date.now() - start < budget) {
@@ -156,6 +157,7 @@
       if (run !== replaying) return;
       if (!el.isConnected && !(el = find(step))) return replay(step, index, next, budget - (Date.now() - start));
     }
+    if (run !== replaying) return;
     browser.runtime.sendMessage({ resolver: true, type: "clicked", index }).catch(() => {}); // background not listening
     el.click();
     if (!next) return;

@@ -85,6 +85,7 @@ type Queue struct {
 	slotless  int             // cap on torrents in the swarm without a slot; 0 = MaxSlotless (SetSlotlessCap)
 	closed    bool            // the time window is closed (SetWindow): Schedule starts nothing but entries started by hand
 	winPaused map[string]bool // entries the closing window stopped; only these resume when it opens
+	winMu     sync.Mutex      // SetWindow and PauseAll, one at a time; taken before mu
 	now       map[string]bool // entries started by hand (StartNow): they run beside the slots, not in them
 }
 
@@ -190,7 +191,7 @@ func (q *Queue) Move(id, before string) error {
 		q.order = slices.Insert(q.order, at, id)
 	}
 	me, b := q.byID[id], q.byID[before]
-	swap := b != nil && b != me && b.Running() && me.Status() == download.StatusQueued && !q.held[id]
+	swap := b != nil && b != me && b.Running() && me.Status() == download.StatusQueued && !q.held[id] && !q.closed // closed window: leave it queued
 	q.mu.Unlock()
 	if swap {
 		// Not under saveMu: a download stopping may save its state at once (SaveNow).
@@ -279,7 +280,7 @@ func (q *Queue) startIfListed(e Entry) {
 	q.startMu.Lock()
 	defer q.startMu.Unlock()
 	q.mu.Lock()
-	_, listed := q.byID[e.ID()]
+	listed := q.byID[e.ID()] == e // the same instance: Replace may have put another under this id
 	q.mu.Unlock()
 	if listed {
 		e.Start()
@@ -310,6 +311,7 @@ func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
 		q.startMu.Lock()
 		q.mu.Lock()
 		delete(q.byID, id)
+		delete(q.now, id)
 		q.mu.Unlock()
 		q.startMu.Unlock()
 		e.Discard(deleteFiles)
@@ -369,6 +371,13 @@ func (q *Queue) byHand(id string) {
 }
 
 func (q *Queue) PauseAll() {
+	// Not between SetWindow's check and its marker: a download it saw running and
+	// marked after this cleared the markers would resume when the window opens.
+	q.winMu.Lock()
+	defer q.winMu.Unlock()
+	for _, e := range q.List() {
+		q.unwinPause(e.ID()) // paused by the user now: the window no longer resumes it
+	}
 	q.stopAll(func(Entry) bool { return true }, download.StatusPaused)
 }
 

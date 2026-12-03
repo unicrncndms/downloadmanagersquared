@@ -231,6 +231,8 @@ func Download(ctx context.Context, client *http.Client, assetURL, digest string)
 		if err != nil {
 			return fail(err)
 		}
+		zr.Close()         // Windows won't delete an open file
+		os.Remove(zipPath) // the release ZIP is dead weight once the exe is out
 		return exe, hex.EncodeToString(sum.Sum(nil)), nil
 	}
 	return fail(errors.New("the update has no dms-engine.exe, so it is not installed"))

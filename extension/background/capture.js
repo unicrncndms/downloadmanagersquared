@@ -188,7 +188,12 @@ const Capture = {
     await Promise.all([Resolver.ready, this.historyRead]);
     const owner = Resolver.ownerOf(item);
     if (owner) return Resolver.onDownload(item, owner);
-    if (!Engine.connected || !Engine.settings || item.byExtensionId === browser.runtime.id) return;
+    if (item.byExtensionId === browser.runtime.id) { // our own fallback download: the exemption is used up
+      this.bypass.delete(item.url);
+      this.bypass.delete(item.finalUrl);
+      return;
+    }
+    if (!Engine.connected || !Engine.settings) return;
     let url = item.finalUrl || item.url;
     if (this.bypass.delete(item.url) || this.bypass.delete(url)) return;
     let kind = captureDownload(item, thresholdFor(Engine.settings, url, item.referrer));

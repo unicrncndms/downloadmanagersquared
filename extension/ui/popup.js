@@ -355,12 +355,13 @@ $("addBox").addEventListener("submit", async (e) => {
   e.preventDefault();
   const { urls, bad } = addLines($("addUrl").value);
   const many = urls.length + bad.length > 1;
-  const pageProblem = addPageProblem($("addPage").value);
+  const page = $("addPage").parentElement.hidden ? "" : $("addPage").value.trim(); // a hidden field is not the user's
+  const pageProblem = addPageProblem(page);
   if (pageProblem) return toast(pageProblem, true);
   const failed = bad.map((b) => ({ ...b, error: "not a link" }));
   let asked = 0;
   for (const { line, url } of urls) {
-    const add = { url: many ? url : withLogin(url, $("addUser").value.trim(), $("addPass").value), pageUrl: $("addPage").value.trim(), vpn: $("addVpn").value, checkDup: true, ask: true };
+    const add = { url: many ? url : withLogin(url, $("addUser").value.trim(), $("addPass").value), pageUrl: page, vpn: $("addVpn").value, checkDup: true, ask: true };
     if (!many && $("addName").value.trim()) add.filename = $("addName").value.trim();
     if (!many && $("addSum").value.trim()) add.checksum = $("addSum").value.trim();
     if (!many && $("addKey").value.trim() && /^sftp:/i.test(url)) { add.keyFile = $("addKey").value.trim(); add.keyPass = $("addKeyPass").value; }
