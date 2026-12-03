@@ -871,7 +871,7 @@ func TestDiscardDeletesOnlyAnUnfinishedFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	done := New(&testEnv{}, State{ID: "c1", Dir: dir, Filename: "done.bin", Status: StatusCompleted, Links: map[string]*Link{}})
-	half := New(&testEnv{}, State{ID: "c2", Dir: dir, Filename: "half.bin", Status: StatusPaused, Links: map[string]*Link{}})
+	half := New(&testEnv{}, State{ID: "c2", Dir: dir, Filename: "half.bin", Status: StatusPaused, Allocated: true, Links: map[string]*Link{}})
 	for _, d := range []*Download{done, half} {
 		if err := os.WriteFile(d.Path(), []byte("data"), 0o644); err != nil {
 			t.Fatal(err)
