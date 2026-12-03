@@ -202,7 +202,7 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 	seg := *segp
 	start, end, ranged := seg.pos, seg.end, d.plan.splittable
 	size, ver, login := d.st.Size, d.st.Version, string(d.st.Login)
-	if d.mirrorLocked(w.link.URL) != nil {
+	if !d.st.SingleMirror && d.mirrorLocked(w.link.URL) != nil {
 		ver = w.link.Version // each mirror's server has its own ETag and dates
 	}
 	sweep := start < end && ranged && isHTTP && d.plan.sweep && d.plan.sweeper == nil
@@ -235,11 +235,17 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 	if IsFTP(w.link.URL) {
 		body, err = w.openFTP(ctx, rctx, start, end, ranged, size, ver, login)
 	} else if IsSFTP(w.link.URL) {
-		body, err = w.openSFTP(ctx, rctx, start, end, ranged, size, ver)
+		body, err = w.openSFTP(rctx, start, end, ranged, size, ver)
 	} else {
 		body, err = w.openHTTP(rctx, start, end, ranged, sweep, size, ver)
 	}
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if rctx.Err() != nil {
+			return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s"}
+		}
 		return err
 	}
 	defer body.Close()
@@ -276,6 +282,17 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 				n, rerr = io.ReadFull(r, buf[:want])
 			}
 			at += int64(n)
+		}
+		if isHTTP && !ranged && size >= 0 && at == size {
+			// Check the end of the body before committing the last bytes to the
+			// plan. A response without a Content-Length can still be too long.
+			var extra [1]byte
+			if _, err := io.ReadFull(r, extra[:]); err != io.EOF {
+				if err != nil {
+					return err
+				}
+				return &fetchError{kind: kindChanged, msg: versionMsg}
+			}
 		}
 		if n > 0 {
 			stall.Reset(stallTimeout)
@@ -383,7 +400,7 @@ func (w *worker) openHTTP(rctx context.Context, start, end int64, ranged, sweep 
 		resp.Body.Close()
 		return nil, &fetchError{kind: kindExpired, msg: "link now leads to " + pageAnswer}
 	}
-	if sweep {
+	if sweep || !ranged {
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
 			return nil, &fetchError{kind: kindRange, msg: "server sent part of the file when asked for all of it (" + resp.Status + ")"}
@@ -392,7 +409,7 @@ func (w *worker) openHTTP(rctx context.Context, start, end int64, ranged, sweep 
 			resp.Body.Close()
 			return nil, &fetchError{kind: kindChanged, msg: versionMsg}
 		}
-	} else if ranged {
+	} else {
 		if resp.StatusCode != http.StatusPartialContent {
 			resp.Body.Close()
 			return nil, &fetchError{kind: kindRange, msg: "server ignored the range request (" + resp.Status + ")"}

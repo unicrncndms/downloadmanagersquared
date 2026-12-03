@@ -87,6 +87,7 @@ type State struct {
 	WaitVPN     bool             `json:"waitVpn,omitempty"`   // paused because no tunnel is up under VPN only
 	WaitDrive   string           `json:"waitDrive,omitempty"` // paused because this drive (its root) is gone; resumes once it is back
 	Allocated   bool             `json:"allocated"`
+	MovePart    string           `json:"movePart,omitempty"` // owned target copy of the .part during a move
 	SHA256      string           `json:"sha256,omitempty"`
 	MD5         string           `json:"md5,omitempty"`
 	HashResult  string           `json:"hashResult,omitempty"` // "match", or why the checksums don't match the finished file
@@ -103,6 +104,8 @@ type State struct {
 	Group       string           `json:"group,omitempty"`     // the files of one Metalink share it, and the parts of a split archive
 	GroupName   string           `json:"groupName,omitempty"` // the Metalink's name, or the split archive's
 	Log         []Event          `json:"log,omitempty"`       // the activity log, oldest first, at most maxEvents
+
+	SingleMirror bool `json:"singleMirror,omitempty"` // use only URL for the lifetime of the partial file
 
 	plainCookies bool // read with a cookie saved readable, before encryption
 }
@@ -223,6 +226,14 @@ type Download struct {
 }
 
 func New(env Env, st State) *Download {
+	if f := st.Folder; f != nil && f.MovePart != "" {
+		folder := *f
+		if st.MovePart == "" {
+			st.MovePart = folder.MovePart
+		}
+		folder.MovePart = ""
+		st.Folder = &folder
+	}
 	if st.Links == nil {
 		st.Links = map[string]*Link{}
 	}
@@ -231,6 +242,19 @@ func New(env Env, st State) *Download {
 	}
 	st.Limit = max(st.Limit, 0)
 	d := &Download{env: env, st: st, limit: rate.NewShaper()}
+	if st.Status != StatusCompleted && d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
+		// Old states could already contain bytes from different mirrors.
+		// Refetch a regular file from the source; an extraction may already
+		// have used the old bytes and is stopped by tick instead.
+		if !st.Allocated || !d.folderOnLocked() {
+			if st.Allocated {
+				d.st.Probed, d.st.Version = false, Version{}
+				d.st.Remaining = []Range{{0, st.Size}}
+				d.st.Links = map[string]*Link{}
+			}
+			d.pinMirrorLocked()
+		}
+	}
 	d.limit.SetLimits(0, st.Limit)
 	return d
 }
@@ -399,6 +423,14 @@ func (d *Download) Stop(as Status) {
 func (d *Download) SetResolved(ifaceID, url, cookie, referer string) {
 	d.mu.Lock()
 	l := d.st.Links[ifaceID]
+	if d.st.SingleMirror && url != d.st.URL {
+		if l != nil {
+			l.resolveFailed("the download is pinned to its original mirror")
+		}
+		d.mu.Unlock()
+		d.changed()
+		return
+	}
 	if l == nil {
 		l = &Link{}
 		d.st.Links[ifaceID] = l
@@ -585,6 +617,9 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 			d.changed()
 		}
 	}()
+	if d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
+		return false, errUnverifiedMirrors
+	}
 
 	byID := map[string]Iface{}
 	for _, ifc := range usable {

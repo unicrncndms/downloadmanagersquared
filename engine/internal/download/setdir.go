@@ -40,14 +40,19 @@ func (d *Download) SetDir(dir string) error {
 		d.dropParked() // its .part can't move while open
 		d.mu.Lock()
 	}
-	m := &move{target: dir, oldPart: d.partPath(), partName: d.st.Filename, hasPart: d.st.Allocated}
+	m := &move{target: dir, oldPart: d.partPath(), partName: d.st.Filename, hasPart: d.st.Allocated, movePart: d.st.MovePart}
 	d.mu.Unlock()
-	if err := d.doMove(context.Background(), m); err != nil {
+	err := d.doMove(context.Background(), m)
+	d.mu.Lock()
+	d.st.MovePart = ""
+	if err != nil {
+		d.mu.Unlock()
+		d.changed()
 		return err
 	}
-	d.mu.Lock()
 	d.st.Dir = dir
 	if m.newPart != "" {
+		d.st.Dir = filepath.Dir(m.newPart)
 		d.st.Filename = strings.TrimSuffix(filepath.Base(m.newPart), partSuffix)
 	}
 	d.mu.Unlock()

@@ -16,6 +16,8 @@ func (d *Download) Resume() { d.Stop(StatusQueued) }
 func (d *Download) Discard(deleteFile bool) {
 	finished := d.Status() == StatusCompleted
 	d.Stop(StatusPaused)
+	d.mvmu.Lock()
+	defer d.mvmu.Unlock()
 	d.dropParked()
 	d.mu.Lock()
 	set, inSet := d.set, d.inSetLocked()
@@ -25,19 +27,26 @@ func (d *Download) Discard(deleteFile bool) {
 		return
 	}
 	d.mu.Lock()
-	part, out, moveOut, movePart := d.partPath(), "", "", ""
+	var part, out, moveOut string
+	movePart := d.st.MovePart
+	if d.st.Allocated {
+		part = d.partPath()
+	}
 	if f := d.st.Folder; f != nil {
-		// With the copies a move between drives left halfway, as after a crash.
-		movePart = f.MovePart
 		if f.Made { // a folder the engine did not make may be the user's own
 			out, moveOut = f.Out, f.MoveOut
 		}
 	}
 	d.mu.Unlock()
-	if set != nil {
-		set.discard(part)
-	} else {
-		os.Remove(part)
+	if part != "" {
+		if set != nil {
+			set.discard(part)
+		} else {
+			os.Remove(part)
+		}
+	}
+	if movePart != "" {
+		os.Remove(movePart)
 	}
 	if finished {
 		return // what is extracted stays, as a finished download's file does
@@ -46,9 +55,6 @@ func (d *Download) Discard(deleteFile bool) {
 		if dir != "" {
 			os.RemoveAll(dir)
 		}
-	}
-	if movePart != "" {
-		os.Remove(movePart)
 	}
 }
 
