@@ -930,6 +930,15 @@ func TestAShortWriteClaimsOnlyTheFilesItReached(t *testing.T) {
 	if !w.file[0].Load() || w.file[1].Load() {
 		t.Fatalf("a %v, b %v: want only a, the file the write reached", w.file[0].Load(), w.file[1].Load())
 	}
+	// A folder at b's .part (another program's) is not the storage's: a failed write keeps b unclaimed.
+	os.MkdirAll(b+".part", 0o755)
+	if _, err := (lockedPiece{failingPiece{n: 8 << 10}, st, 0, 32 << 10}).WriteAt(blk, 16<<10); err == nil {
+		t.Fatal("the failed write reported no error")
+	}
+	if w.file[1].Load() {
+		t.Fatal("a folder at the .part path made b the torrent's")
+	}
+	os.Remove(b + ".part")
 	// Failing as it starts b, after the storage created b's .part: b is the torrent's.
 	os.WriteFile(b+".part", nil, 0o644)
 	if _, err := (lockedPiece{failingPiece{n: 8 << 10}, st, 0, 32 << 10}).WriteAt(blk, 16<<10); err == nil {

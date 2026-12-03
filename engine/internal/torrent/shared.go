@@ -3,6 +3,7 @@ package torrent
 import (
 	"context"
 	"io"
+	"os"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -79,14 +80,18 @@ func (w *writes) mark(piece int, off int64, n int) {
 }
 
 // markCreated notes the file at off into piece if a write that failed there
-// left its .part: the storage creates it before writing, so it is the torrent's.
+// left its .part as a regular file: the storage creates it before writing.
 func (w *writes) markCreated(piece int, off int64) {
 	if w == nil {
 		return
 	}
 	at := int64(piece)*w.pieceLen + off
 	i := sort.Search(len(w.ends), func(i int) bool { return w.ends[i] > at })
-	if i < len(w.ends) && i < len(w.paths) && w.paths[i] != "" && exists(w.paths[i]+".part") {
+	if i >= len(w.ends) || i >= len(w.paths) || w.paths[i] == "" {
+		return
+	}
+	// Only a file: a folder (or link) there is not one the storage created.
+	if fi, err := os.Lstat(w.paths[i] + ".part"); err == nil && fi.Mode().IsRegular() {
 		w.file[i].Store(true)
 	}
 }
