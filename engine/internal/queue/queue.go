@@ -190,7 +190,7 @@ func (q *Queue) Move(id, before string) error {
 		q.order = slices.Insert(q.order, at, id)
 	}
 	me, b := q.byID[id], q.byID[before]
-	swap := b != nil && b != me && b.Running() && me.Status() == download.StatusQueued && !q.held[id]
+	swap := b != nil && b != me && b.Running() && me.Status() == download.StatusQueued && !q.held[id] && !q.closed // closed window: leave it queued
 	q.mu.Unlock()
 	if swap {
 		// Not under saveMu: a download stopping may save its state at once (SaveNow).
