@@ -1062,42 +1062,63 @@ func (t *Torrent) Resume() {
 
 // Discard stops the torrent for good. With deleteFiles, unfinished files go;
 // once its download completed (seeding, or checking to seed again) they are the user's.
-// Only the torrent's own files go, never a folder by name: its name may be
-// that of a folder the user already had.
+// Only files the torrent created go, never a folder by name: its name may be
+// that of a folder the user already had, and a file of its name may be one
+// the user had before it.
 func (t *Torrent) Discard(deleteFiles bool) {
 	finished := t.Status() == download.StatusCompleted || !t.State().Finished.IsZero()
 	t.Stop(download.StatusPaused)
 	if !deleteFiles || finished {
 		return
 	}
-	p := t.Path()
+	t.DeleteFiles(os.Remove)
+}
+
+// DeleteFiles deletes the torrent's own files with del, each with its .part,
+// then the folders that leaves empty, up to the save folder: never a file it
+// did not create or adopt, nor one still being checked for adoption. It
+// returns the first error but del's not-exist.
+func (t *Torrent) DeleteFiles(del func(string) error) error {
 	t.mu.Lock()
-	info, err := t.infoLocked()
-	dir, skip := filepath.Clean(t.st.Dir), t.st.Skip
-	root := ""
-	if err == nil {
-		root = t.rootLocked(info)
-	}
+	owned, adopted, dir := slices.Clone(t.ownedLocked()), t.st.Adopted, filepath.Clean(t.st.Dir)
 	t.mu.Unlock()
-	if err != nil {
-		if p != "" {
-			os.Remove(p + ".part") // files unknown: at most a single file's .part, never a folder
-		}
-		return
-	}
-	skipped := skipSet(skip)
-	for i, p := range diskPaths(dir, root, info) {
-		if p == "" {
+	var first error
+	for _, p := range owned {
+		if slices.Contains(adopted, p) {
 			continue
 		}
-		os.Remove(p + ".part") // a file waits under .part until complete
-		if !has(skipped, i) {
-			os.Remove(p) // a skipped file of that name was never the torrent's
+		for _, q := range []string{p + ".part", p} {
+			if !exists(q) {
+				continue
+			}
+			if err := del(q); err != nil && !errors.Is(err, os.ErrNotExist) && first == nil {
+				first = err
+			}
 		}
-		// Folders the torrent's files leave empty go too, up to the save folder.
 		for d := filepath.Dir(p); len(d) > len(dir) && os.Remove(d) == nil; d = filepath.Dir(d) {
 		}
 	}
+	return first
+}
+
+// ownedLocked are the files the torrent created or adopted; for a state from
+// an older version not started since (legacy), its chosen files, as it had them.
+func (t *Torrent) ownedLocked() []string {
+	if !t.st.legacy {
+		return t.st.Owned
+	}
+	info, err := t.infoLocked()
+	if err != nil {
+		return nil
+	}
+	skipped := skipSet(t.st.Skip)
+	var out []string
+	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
+		if p != "" && !has(skipped, i) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // diskPaths are where the file storage keeps the torrent's files under dir,

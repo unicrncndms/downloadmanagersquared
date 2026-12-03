@@ -333,6 +333,10 @@ func TestCheckAndUseLeavesADamagedFileAsItIs(t *testing.T) {
 	if st := tor.State(); slices.Contains(st.Owned, final) {
 		t.Fatal("the refused file still counts as the torrent's:", st.Owned)
 	}
+	tor.Discard(true)
+	if !bytes.Equal(rvRead(final), bad) {
+		t.Fatal("deleting the torrent deleted the file it refused")
+	}
 }
 
 // Keep both: the torrent downloads under a numbered name, the file there stays.
@@ -393,4 +397,29 @@ func TestAskWaitsForTheAnswer(t *testing.T) {
 	}
 	tor.Start()
 	waitFor(t, "the checked file to seed", 10*time.Second, func() bool { return tor.Status() == StatusSeeding })
+}
+
+// A torrent that never started opened none of its files: Discard must leave a
+// file the user already had at the torrent's path.
+func TestReview05DiscardKeepsUnadoptedFiles(t *testing.T) {
+	t.Parallel()
+	sw := newMultiSwarm(t, 0, 256<<10, 256<<10)
+	s := rvSession(t, Config{})
+	dir := t.TempDir()
+	pack := filepath.Join(dir, "pack")
+	os.MkdirAll(pack, 0o755)
+	mine, skippedPart := filepath.Join(pack, "f0.bin"), filepath.Join(pack, "f1.bin.part")
+	os.WriteFile(mine, []byte("mine"), 0o644)
+	os.WriteFile(skippedPart, []byte("also mine"), 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Skip: []int{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Discard(true) // never started
+	if string(rvRead(mine)) != "mine" {
+		t.Error("Discard deleted a file the torrent never opened")
+	}
+	if string(rvRead(skippedPart)) != "also mine" {
+		t.Error("Discard deleted the .part of a skipped file")
+	}
 }

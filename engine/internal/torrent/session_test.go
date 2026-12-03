@@ -940,13 +940,14 @@ func TestDiscardDeletesOnlyTheTorrentsOwnFiles(t *testing.T) {
 	}
 	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
 
-	// The user already had a folder of the torrent's name.
+	// The user already had a folder of the torrent's name. Its files the torrent
+	// created (owned) go; the others stay, at its paths or not.
 	dir := t.TempDir()
 	pack := filepath.Join(dir, "pack")
 	write(filepath.Join(pack, "mine.txt"))
 	write(filepath.Join(pack, "f0.bin.part"))
 	write(filepath.Join(pack, "f1.bin"))
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack"})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Owned: []string{filepath.Join(pack, "f0.bin")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -954,14 +955,17 @@ func TestDiscardDeletesOnlyTheTorrentsOwnFiles(t *testing.T) {
 	if !exists(filepath.Join(pack, "mine.txt")) {
 		t.Fatal("deleting the torrent deleted the user's own file")
 	}
-	if exists(filepath.Join(pack, "f0.bin.part")) || exists(filepath.Join(pack, "f1.bin")) {
-		t.Fatal("the torrent's files were kept")
+	if exists(filepath.Join(pack, "f0.bin.part")) {
+		t.Fatal("the torrent's file was kept")
+	}
+	if !exists(filepath.Join(pack, "f1.bin")) {
+		t.Fatal("a file at the torrent's path that it never created was deleted")
 	}
 
 	// A folder only the torrent filled goes with its files.
 	dir = t.TempDir()
 	write(filepath.Join(dir, "pack", "f0.bin.part"))
-	tor, _ = s.Add(State{ID: "t2", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack"})
+	tor, _ = s.Add(State{ID: "t2", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Owned: []string{filepath.Join(dir, "pack", "f0.bin")}})
 	tor.Discard(true)
 	if exists(filepath.Join(dir, "pack")) || !exists(dir) {
 		t.Fatal("want the torrent's emptied folder gone and the save folder kept")
