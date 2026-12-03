@@ -129,6 +129,7 @@ type Torrent struct {
 
 	verified atomic.Bool // its data was hashed since the engine started
 
+	key      metainfo.Hash   // what the piece completion is kept under: v1, or v2 cut short
 	hashHook func(piece int) // tests: called as a piece is read for its hash
 	openHook func()          // tests: called as its storage opens, under the shared storage's lock
 
@@ -137,6 +138,7 @@ type Torrent struct {
 	peers, seeds, swarm int
 
 	maxConns           int    // the peer limit at gave last: only run's goroutine reads or writes it
+	wantKnown          bool   // wantSize was read, so zero means no bytes to fetch
 	wantDone, wantSize int64  // of the files to download, as of the last poll
 	allIn              bool   // every piece of the files to download passed its hash, as of the last poll
 	allInSkip          []int  // the choice allIn was reckoned for
@@ -182,14 +184,16 @@ func (s *Session) Add(st State) (*Torrent, error) {
 	if st.Owned == nil && !st.legacy {
 		st.Owned = []string{} // saved as [], not null: a record, if an empty one
 	}
-	if st.Size == 0 {
+	if st.Size == 0 && st.Info == nil {
 		st.Size = -1 // unknown until the metadata arrives
 	}
 	short := spec.InfoHash // the hash the file storage names a nameless file by: v1, or v2 cut short
+	hash := spec.InfoHash.HexString()
 	if short.IsZero() {
 		short = *spec.InfoHashV2.Value.ToShort()
+		hash = spec.InfoHashV2.Value.HexString() // the identity of a v2-only torrent
 	}
-	return &Torrent{s: s, st: st, hash: spec.InfoHash.HexString(), noName: short.HexString(), wake: make(chan struct{}, 1)}, nil
+	return &Torrent{s: s, st: st, hash: hash, key: short, noName: short.HexString(), wake: make(chan struct{}, 1)}, nil
 }
 
 // Path is the torrent's file, or its folder when it has several; "" while its
@@ -549,7 +553,7 @@ func (t *Torrent) run(ctx context.Context) {
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		size := t.wantedSizeLocked()
-		return size > 0 && float64(t.st.Uploaded) >= t.s.ratio()*float64(size)
+		return size == 0 || size > 0 && float64(t.st.Uploaded) >= t.s.ratio()*float64(size)
 	}) {
 		return
 	}
@@ -651,8 +655,20 @@ func spaceShort(dir string, need int64) string {
 // wantedSizeLocked is the size of the files chosen to download, once known;
 // the whole torrent's until then.
 func (t *Torrent) wantedSizeLocked() int64 {
-	if t.wantSize > 0 {
+	if t.wantKnown || t.wantSize > 0 {
 		return t.wantSize
+	}
+	if len(t.st.Skip) > 0 { // not polled yet (a restored row): from the files and the choice
+		if info, err := t.infoLocked(); err == nil {
+			var size int64
+			skipped := skipSet(t.st.Skip)
+			for i, f := range info.UpvertedFiles() {
+				if !has(skipped, i) {
+					size += f.Length
+				}
+			}
+			return size
+		}
 	}
 	return t.st.Size
 }
@@ -706,6 +722,7 @@ func (t *Torrent) poll(ctx context.Context, every time.Duration, fetch bool, don
 		if !t.update(ctx, func() {
 			if len(lts) > 0 && lts[0].at.Info() != nil { // the one walk of the files: Summary and the finish check read it
 				t.wantDone, t.wantSize = wanted(lts[0].at, t.st.Skip)
+				t.wantKnown = true
 				t.allIn, t.allInSkip = allVerified(lts[0].at, t.st.Skip), t.st.Skip
 				t.recordWrittenLocked()
 				t.pmap, t.pmapBy, t.pmapPart = t.pieceMapOf(lts[0].at)

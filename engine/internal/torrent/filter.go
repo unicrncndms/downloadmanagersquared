@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 
 	pp "github.com/anacrolix/torrent/peer_protocol"
 )
@@ -37,6 +38,8 @@ type uploadGate struct {
 	net.Conn
 
 	mu        sync.Mutex
+	want      atomic.Bool // what SetUpload asked for, applied under mu when it is free
+	dirty     atomic.Bool // want not applied yet
 	upload    bool
 	encrypted bool
 	err       error
@@ -56,8 +59,33 @@ func newUploadGate(c net.Conn, upload bool) *uploadGate {
 
 // SetUpload switches uploading to this peer.
 func (g *uploadGate) SetUpload(on bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	g.request(on)
+	g.flush()
+}
+
+// request records the wanted state without waiting on the peer's socket.
+func (g *uploadGate) request(on bool) {
+	g.want.Store(on)
+	g.dirty.Store(true)
+}
+
+// flush applies a requested state if no Write holds mu. A Write in progress
+// (maybe stuck on a slow peer) calls flush when it ends, so it never blocks
+// the caller.
+func (g *uploadGate) flush() {
+	for g.dirty.Load() {
+		if !g.mu.TryLock() {
+			return
+		}
+		if g.dirty.Swap(false) {
+			g.apply(g.want.Load())
+		}
+		g.mu.Unlock()
+	}
+}
+
+// apply is called with mu held.
+func (g *uploadGate) apply(on bool) {
 	if g.err != nil || on == g.upload {
 		return
 	}
@@ -92,8 +120,12 @@ func (g *uploadGate) send(b []byte) {
 }
 
 func (g *uploadGate) Write(p []byte) (int, error) {
+	defer g.flush()
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.dirty.Swap(false) {
+		g.apply(g.want.Load())
+	}
 	if g.err != nil {
 		return 0, g.err
 	}

@@ -341,7 +341,8 @@ func (s *Session) applyLocked(ifaces []Iface) {
 	s.ifs = kept
 	s.mu.Unlock()
 	for _, p := range switching {
-		p.gate.SetUpload(p.is.Upload)
+		p.gate.request(p.is.Upload)
+		go p.gate.flush() // a peer's stuck socket write must not hold up the session
 	}
 	for _, is := range gone {
 		is.close() // its client closes with its peers

@@ -205,9 +205,17 @@ func (t *Torrent) ranLocked(info *metainfo.Info) bool {
 	if !t.st.Finished.IsZero() {
 		return true
 	}
-	var ih metainfo.Hash
 	pc := t.s.cfg.Completion
-	return pc != nil && ih.FromHexString(t.hash) == nil && !ih.IsZero() && keptAny(pc, ih, info.NumPieces())
+	if pc == nil {
+		return false
+	}
+	// A hybrid torrent added by a v2 magnet is kept under its v1 hash, which the info gives.
+	for _, ih := range []metainfo.Hash{t.key, metainfo.HashBytes(t.st.Info)} {
+		if !ih.IsZero() && keptAny(pc, ih, info.NumPieces()) {
+			return true
+		}
+	}
+	return false
 }
 
 // legacyOwned are the files a state that kept no record owns: if it ran, what
