@@ -538,6 +538,7 @@ func (e *Extraction) record(parts []archivePart, res archive.Result) {
 		changed := len(res.Done) > 0 || len(res.Failed) > 0 || f.Files != files || f.Of != of
 		for _, en := range res.Done {
 			f.Done = append(f.Done, en.Start)
+			f.Written = append(f.Written, en.Name)
 		}
 		f.Files, f.Of = files, of
 		for _, fl := range res.Failed {

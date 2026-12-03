@@ -26,6 +26,8 @@ type Folder struct {
 	Out  string `json:"out,omitempty"`  // the output folder in it, once named
 	Made bool   `json:"made,omitempty"` // the engine made Out: only then is removing the download with its files allowed to remove the folder
 
+	Written []string `json:"written,omitempty"` // the extracted Entries' names in Out, '/'-separated: all the engine put there, so removing the download deletes only these
+
 	Done   []int64 `json:"done,omitempty"`   // the Start of every Entry done
 	Freed  []Range `json:"freed,omitempty"`  // bytes of the .part freed; any lock the mode
 	Failed []int64 `json:"failed,omitempty"` // Entries whose bytes came out wrong once, by Start
@@ -95,7 +97,7 @@ func (f *Folder) clone() *Folder {
 	}
 	c := *f
 	c.Done, c.Freed, c.Failed = slices.Clone(f.Done), slices.Clone(f.Freed), slices.Clone(f.Failed)
-	c.Renamed = slices.Clone(f.Renamed)
+	c.Renamed, c.Written = slices.Clone(f.Renamed), slices.Clone(f.Written)
 	return &c
 }
 
