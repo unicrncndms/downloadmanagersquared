@@ -13,6 +13,7 @@ function connect(url) {
   const ws = new WebSocket(url);
   let id = 0;
   const pending = new Map();
+  ws.onclose = () => { for (const p of pending.values()) p.reject(new Error("the browser closed the socket")); pending.clear(); };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     const p = pending.get(m.id);
@@ -31,7 +32,15 @@ function connect(url) {
 
 async function chromium() {
   const targets = await (await fetch(`${base}/json/list`)).json();
-  const page = () => targets.filter((t) => t.type === "page" && !t.url.startsWith("chrome-extension:")).at(-1);
+  // Not chrome://intro (a fresh profile's sign-in page) or an extension page.
+  const page = () => targets.filter((t) => t.type === "page" && (process.env.DMS_PAGE_URL ? t.url === process.env.DMS_PAGE_URL : /^(https?|data|file):/.test(t.url))).at(-1);
+  if (cmd === "load") {
+    // Chrome and Edge 137+ ignore --load-extension: load over the browser's own CDP socket (browser started with --enable-unsafe-extension-debugging).
+    const c = await connect((await (await fetch(`${base}/json/version`)).json()).webSocketDebuggerUrl);
+    const r = await c.send("Extensions.loadUnpacked", { path: arg });
+    c.close();
+    return r.id;
+  }
   if (cmd === "open") {
     await fetch(`${base}/json/new?${encodeURI(arg)}`, { method: "PUT" });
     return null;
@@ -45,7 +54,8 @@ async function chromium() {
   }
   if (cmd === "bg") {
     // The MV3 service worker, or an MV2 background page. A sleeping worker is not in the list until something wakes it: poke the extension's page.
-    const ext = () => targets.find((t) => (t.type === "service_worker" || t.type === "background_page") && t.url.startsWith("chrome-extension://"));
+    // Not the browser's own component extensions (Web Store, Edge, Google): ours is background/sw.js.
+    const ext = () => targets.find((t) => (t.type === "service_worker" || t.type === "background_page") && /^chrome-extension:\/\/[a-p]{32}\/background\/sw\.js$/.test(t.url));
     const t = ext();
     if (!t) throw new Error("no extension background target: the extension is not loaded, or its worker is asleep (open its popup, or retry)");
     const c = await connect(t.webSocketDebuggerUrl);
@@ -60,7 +70,10 @@ async function chromium() {
 async function firefox() {
   const c = await connect(`ws://127.0.0.1:${port}/session`);
   try {
-    await c.send("session.new", { capabilities: {} }).catch(() => {}); // a second session on a running browser may be refused: the first one's commands still work
+    // Firefox allows one session at a time and frees it a moment after the last client left: retry.
+    for (let i = 0; ; i++) {
+      try { await c.send("session.new", { capabilities: {} }); break; } catch (e) { if (i >= 10) throw e; await new Promise((r) => setTimeout(r, 1000)); }
+    }
     const ctx = async () => (await c.send("browsingContext.getTree", {})).contexts.at(-1).context;
     const run = async (context, expression) => {
       const r = await c.send("script.evaluate", { expression, target: { context }, awaitPromise: true, userActivation: true, resultOwnership: "none" });
@@ -92,6 +105,7 @@ async function firefox() {
     }
     throw new Error(`unknown command ${cmd}`);
   } finally {
+    await c.send("session.end", {}).catch(() => {}); // closing the socket alone leaves the session: the next call would get "Maximum number of active sessions"
     c.close();
   }
 }

@@ -10,7 +10,7 @@ param(
     [string]$RecipeJson,                        # {"host":"...","recipe":{...}} recorded once (as in test\vm\upgrade)
     [string]$FirefoxExtension = 'C:\dmst\ffx',
     [string]$ChromiumExtension = 'C:\dmst\chromtest\chromium',
-    [string]$FirefoxUuid = $env:DMS_FF_UUID,    # the extension's internal UUID (about:debugging), for the background steps
+    [string]$FirefoxUuid = '5b1c0f7e-3a64-4d21-9a8e-2f6c7d10b9e4', # the extension's internal UUID: set in the fresh profile's user.js, so the background steps can open its pages
     [string]$Results
 )
 # In a script with [Parameter()], PowerShell 5.1 binds defaults before $PSScriptRoot is set: the defaults that use it are filled here.
@@ -18,6 +18,7 @@ if (-not $Results) { $Results = Join-Path $PSScriptRoot 'results.csv' }
 . (Join-Path $PSScriptRoot '..\common.ps1')
 . Import-VmLib # dot-sourced: lib.ps1's Call must land in this script's scope
 $driver = Join-Path $PSScriptRoot 'driver.mjs'
+$env:DMS_PAGE_URL = $PageUrl # the driver clicks in this page, not in a sign-in or engine window opened beside it
 $exe = @{
     firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
     chrome  = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
@@ -49,13 +50,19 @@ foreach ($b in $names) {
         Get-Process dms-engine | Out-Null
         # 1. load the build
         if ($b -eq 'firefox') {
-            $p = Start-Process $exe.firefox -PassThru -ArgumentList '--no-remote', '--profile', "`"$profile`"", '--remote-debugging-port', $port, 'about:blank'
-            Wait-Until { try { (Invoke-WebRequest "http://127.0.0.1:$port/json/version" -UseBasicParsing -TimeoutSec 2) -ne $null } catch { $false } } 30 'Firefox remote debugging'
+            New-Item -ItemType Directory -Force $profile | Out-Null
+            Set-Content -Encoding ascii (Join-Path $profile 'user.js') ('user_pref("extensions.webextensions.uuids", "{\"downloadmanagersquared@dms\":\"' + $FirefoxUuid + '\"}");')
+            # Firefox started over ssh (session 0) opens no remote agent: start it in luxus's own desktop session through a scheduled task (needs that session, e.g. the saved RDP login).
+            Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+            Set-Content -Encoding ascii 'C:\dmst\ffbidi.cmd' "@start `"`" `"$($exe.firefox)`" --no-remote --profile `"$profile`" --remote-debugging-port $port about:blank"
+            schtasks /create /tn dmsffbidi /tr 'C:\dmst\ffbidi.cmd' /sc once /st 23:59 /it /ru luxus /f | Out-Null
+            schtasks /run /tn dmsffbidi | Out-Null
+            Wait-Until { try { $t = New-Object Net.Sockets.TcpClient; $t.Connect('127.0.0.1', $port); $t.Close(); $true } catch { $false } } 30 'Firefox remote debugging' # Firefox 141+ has no /json/version (CDP is gone): the BiDi socket is enough
             Check "$b load the build" { Drive firefox $port install $FirefoxExtension | Out-Null; if (-not $FirefoxUuid) { throw 'set -FirefoxUuid / DMS_FF_UUID (about:debugging) for the background steps' }; $true }
             $env:DMS_FF_UUID = $FirefoxUuid
         } else {
-            $p = Start-Process $exe[$b] -PassThru -ArgumentList "--remote-debugging-port=$port", "--user-data-dir=`"$profile`"", "--load-extension=`"$ChromiumExtension`"", '--disable-features=DisableLoadExtensionCommandLineSwitch', 'about:blank'
-            Check "$b load the build" { Wait-Until { try { (Drive chromium $port bg 'Engine.connected') -ne $null } catch { $false } } 30 'the extension background'; $true }
+            $p = Start-Process $exe[$b] -PassThru -ArgumentList "--remote-debugging-port=$port", "--user-data-dir=`"$profile`"", '--enable-unsafe-extension-debugging', 'about:blank'
+            Check "$b load the build" { Wait-Until { try { (Drive chromium $port load $ChromiumExtension) -ne $null } catch { $false } } 30 'the browser takes the extension'; Wait-Until { try { (Drive chromium $port bg 'Engine.connected') -ne $null } catch { $false } } 30 'the extension background'; $true }
         }
         Wait-Until { try { (Drive $kind $port bg 'Engine.connected') -eq 'true' } catch { $false } } 60 'extension connected to the engine'
         Drive $kind $port open $PageUrl | Out-Null; Start-Sleep 3
@@ -75,10 +82,13 @@ foreach ($b in $names) {
             Wait-Until { Find-Job 'ctx=1' } 30 'the engine got the link'; $true
         }
         # 4. magnet
-        Check "$b magnet link reaches the engine" {
-            Drive $kind $port click '#magnet' | Out-Null
-            Wait-Until { Find-Job 'magnet:' } 30 'the engine got the magnet'; $true
-        }
+        # Chromium catches a magnet link in a page only with the "Catch magnet and ftp links in pages" setting and the Page access switch on (capture.js): off in a fresh build, so manual there.
+        if ($kind -eq 'firefox') {
+            Check "$b magnet link reaches the engine" {
+                Drive $kind $port click '#magnet' | Out-Null
+                Wait-Until { Find-Job 'magnet:' } 30 'the engine got the magnet'; $true
+            }
+        } else { Write-Host "skip $b magnet: needs the Page access switch on, manual" }
         # 5. resolve: replay a recorded recipe, one link per line
         if ($ResolveUrl -and $RecipeJson) {
             Check "$b resolve gives one link per line" {
@@ -100,11 +110,12 @@ foreach ($b in $names) {
         if ($kind -eq 'chromium') {
             Check "$b service worker asleep, then capture" {
                 Start-Sleep 45 # no driver connection meanwhile: DevTools attached keeps a worker awake
+                Drive $kind $port open $PageUrl | Out-Null; Start-Sleep 3 # a page of our own again: the earlier steps can leave another tab in front
                 Drive $kind $port click '#big' | Out-Null # the page is still open; a click wakes the worker through the browser's download event
                 Wait-Until { @((Call getState @{}).downloads | Where-Object { $_.url -like "*$([uri]$BigUrl | ForEach-Object Host)*" }).Count -ge 3 } 60 'a fresh download after the sleep'; $true
             }
         }
     } catch { Check "$b setup" { throw $_.Exception.Message } }
-    finally { if ($p) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+    finally { if ($p) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }; if ($b -eq 'firefox') { Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force } }
 }
 Show-Results $Results
