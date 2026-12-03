@@ -2,6 +2,7 @@ package download
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -11,6 +12,26 @@ import (
 // MaxMirrors caps the mirrors a download keeps: the state goes to the
 // browser every second, and more mirrors than interfaces help little.
 const MaxMirrors = 16
+
+var errUnverifiedMirrors = errors.New("this download needs a whole-file checksum for its mirrors; add the download again to use one mirror")
+
+func (d *Download) needsMirrorCheckLocked() bool {
+	return len(d.st.Mirrors) > 1 && !d.st.SingleMirror
+}
+
+func (d *Download) canCheckMirrorsLocked() bool {
+	sha, md, _ := d.hashesLocked()
+	return !d.folderOnLocked() && (sha != "" || md != "")
+}
+
+func (d *Download) pinMirrorLocked() {
+	d.st.SingleMirror = true
+	for _, l := range d.st.Links {
+		if l.URL != d.st.URL {
+			l.moveTo(d.st.URL, d.st)
+		}
+	}
+}
 
 // Mirror is one source of the file, from a Metalink or a server's
 // Link: rel=duplicate. A download with mirrors lists its source URL among them.
@@ -36,7 +57,7 @@ func (d *Download) mirrorLocked(u string) *Mirror {
 // the fewest other interfaces use, in the mirrors' order. "" when every
 // mirror is dropped.
 func (d *Download) sourceLocked(ifaceID string, main bool) string {
-	if len(d.st.Mirrors) == 0 {
+	if len(d.st.Mirrors) == 0 || d.st.SingleMirror {
 		return d.st.URL
 	}
 	if m := d.mirrorLocked(d.st.URL); main && (m == nil || m.Dropped == "") {
@@ -68,6 +89,9 @@ func (d *Download) newLinkLocked(ifaceID string, main bool) *Link {
 // leaveMirrorLocked: a link stuck on a mirror drops the mirror and moves to
 // the next one, so the interface goes on.
 func (d *Download) leaveMirrorLocked(ifaceID string, l *Link) {
+	if d.st.SingleMirror {
+		return
+	}
 	m := d.mirrorLocked(l.URL)
 	if m == nil || !l.stuck() {
 		return

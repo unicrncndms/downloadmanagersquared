@@ -105,6 +105,8 @@ type State struct {
 	GroupName   string           `json:"groupName,omitempty"` // the Metalink's name, or the split archive's
 	Log         []Event          `json:"log,omitempty"`       // the activity log, oldest first, at most maxEvents
 
+	SingleMirror bool `json:"singleMirror,omitempty"` // use only URL for the lifetime of the partial file
+
 	plainCookies bool // read with a cookie saved readable, before encryption
 }
 
@@ -240,6 +242,19 @@ func New(env Env, st State) *Download {
 	}
 	st.Limit = max(st.Limit, 0)
 	d := &Download{env: env, st: st, limit: rate.NewShaper()}
+	if st.Status != StatusCompleted && d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
+		// Old states could already contain bytes from different mirrors.
+		// Refetch a regular file from the source; an extraction may already
+		// have used the old bytes and is stopped by tick instead.
+		if !st.Allocated || !d.folderOnLocked() {
+			if st.Allocated {
+				d.st.Probed, d.st.Version = false, Version{}
+				d.st.Remaining = []Range{{0, st.Size}}
+				d.st.Links = map[string]*Link{}
+			}
+			d.pinMirrorLocked()
+		}
+	}
 	d.limit.SetLimits(0, st.Limit)
 	return d
 }
@@ -407,6 +422,10 @@ func (d *Download) Stop(as Status) {
 // SetResolved stores a link the browser fetched through the given interface.
 func (d *Download) SetResolved(ifaceID, url, cookie, referer string) {
 	d.mu.Lock()
+	if d.st.SingleMirror && url != d.st.URL {
+		d.mu.Unlock()
+		return
+	}
 	l := d.st.Links[ifaceID]
 	if l == nil {
 		l = &Link{}
@@ -594,6 +613,9 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 			d.changed()
 		}
 	}()
+	if d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
+		return false, errUnverifiedMirrors
+	}
 
 	byID := map[string]Iface{}
 	for _, ifc := range usable {

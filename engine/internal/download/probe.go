@@ -361,7 +361,7 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 			d.st.Filename = "download"
 		}
 		d.folderProbedLocked()
-		if len(d.st.Mirrors) == 0 && len(r.dups) > 0 && r.version.hashed() {
+		if len(d.st.Mirrors) == 0 && len(r.dups) > 0 && r.version.hashed() && !d.folderOnLocked() {
 			// Only with the server's checksum: it is what tells the mirrors' copies apart.
 			d.addMirrorsLocked(ifaceID, r.dups)
 		}
@@ -378,7 +378,7 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 			l.fail("this link does not allow split downloading")
 			return
 		}
-		if d.st.RangeOK && !mirror && !r.version.same(d.st.Version) {
+		if d.st.RangeOK && (!mirror || d.st.SingleMirror) && !r.version.same(d.st.Version) {
 			l.mismatch(versionMsg) // its bytes don't belong with the ones on disk
 			return
 		}

@@ -284,7 +284,7 @@ func (s *Set) step(ctx context.Context, run *setRun) (more bool, err error) {
 	if ok && !p1.on && !p1.completed && strings.HasPrefix(p1.note, archive.ErrSplit.Error()) {
 		// A plain x.rar read as one archive before its x.r00 was there: it is the set's part 1.
 		p1.d.mu.Lock()
-		if f := p1.d.st.Folder; f != nil && !f.locked() {
+		if f := p1.d.st.Folder; f != nil && !f.locked() && !p1.d.needsMirrorCheckLocked() {
 			f.On, f.Note = true, ""
 			p1.on = true
 		}
@@ -667,12 +667,15 @@ func (s *Set) follow(p1 partInfo, members map[int]partInfo) {
 		if d.st.Folder == nil {
 			d.st.Folder = &Folder{}
 		}
-		if d.st.Folder.locked() {
+		if d.st.Folder.locked() || d.st.Allocated && d.needsMirrorCheckLocked() {
 			d.mu.Unlock()
 			continue // its bytes are freed: its choice can't change any more
 		}
 		// The Note goes too: one read alone before its set was known says it is a part of one.
 		d.st.Folder.On, d.st.Folder.Auto, d.st.Folder.Note = true, false, ""
+		if d.needsMirrorCheckLocked() {
+			d.pinMirrorLocked()
+		}
 		d.st.Folder.Keep, d.st.Folder.Keeping = keep, keeping
 		// Part 1 with no folder of its own doesn't undo one the user gave a part:
 		// SetFolder reaches part 1 just after (ApplyToMates), and a part whose

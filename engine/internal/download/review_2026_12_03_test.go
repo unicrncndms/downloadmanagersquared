@@ -109,3 +109,31 @@ func TestReview17SetDirAcrossDrivesRegularDownload(t *testing.T) {
 		t.Fatalf("partial file not in the new folder: %v", err)
 	}
 }
+
+// Ticket 19: mirrors without a common checksum must not mix their bytes.
+func TestReview19MirrorsWithoutChecksumDontMix(t *testing.T) {
+	data := randomData(16 << 20)
+	old := bytes.Clone(data)
+	for i := 0; i < len(old); i += 4096 {
+		old[i] ^= 0xff // same size, another version
+	}
+	a, _ := mirror(t, data, t0, nil)
+	b, _ := mirror(t, old, t0, nil)
+	env := &testEnv{ifaces: []Iface{iface("eth", 1, 40*time.Millisecond), iface("wifi", 2, 5*time.Millisecond)}, main: "eth"}
+	d := runToEnd(t, env, State{
+		ID: "r19", URL: a.URL + "/big.iso", Dir: t.TempDir(), Filename: "big.iso", Size: -1,
+		Mirrors:  []Mirror{{URL: a.URL + "/big.iso"}, {URL: b.URL + "/big.iso"}},
+		MetaSize: int64(len(data)),
+	})
+	s := d.Summary()
+	if s.Status != StatusCompleted {
+		return
+	}
+	got, err := os.ReadFile(filepath.Join(s.Dir, s.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, data) && !bytes.Equal(got, old) {
+		t.Fatal("marked complete with bytes of both versions")
+	}
+}

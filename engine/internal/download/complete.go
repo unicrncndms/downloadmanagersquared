@@ -33,6 +33,13 @@ func (d *Download) SetHashes(sha, md string) error {
 		return err
 	}
 	d.mu.Lock()
+	if sha == "" && md == "" && !d.st.Version.hashed() && d.needsMirrorCheckLocked() && d.st.Status != StatusCompleted {
+		if d.st.Allocated {
+			d.mu.Unlock()
+			return errUnverifiedMirrors
+		}
+		d.pinMirrorLocked()
+	}
 	if f := d.st.Folder; (sha != "" || md != "") && f != nil {
 		if f.locked() {
 			d.mu.Unlock()

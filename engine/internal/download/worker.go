@@ -202,7 +202,7 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 	seg := *segp
 	start, end, ranged := seg.pos, seg.end, d.plan.splittable
 	size, ver, login := d.st.Size, d.st.Version, string(d.st.Login)
-	if d.mirrorLocked(w.link.URL) != nil {
+	if !d.st.SingleMirror && d.mirrorLocked(w.link.URL) != nil {
 		ver = w.link.Version // each mirror's server has its own ETag and dates
 	}
 	sweep := start < end && ranged && isHTTP && d.plan.sweep && d.plan.sweeper == nil
