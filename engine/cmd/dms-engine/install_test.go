@@ -68,3 +68,13 @@ func TestCancelledElevationKeepsData(t *testing.T) {
 		t.Errorf("data folder wiped although DMS² stays installed: %v", err)
 	}
 }
+
+func TestStopEngineReportsAnEngineThatDidNotExit(t *testing.T) {
+	// installFrom replaces nothing unless this says the engine has exited.
+	if stopEngine(`C:\nowhere\dms-engine.exe`, "", func() (bool, bool) { return true, false }) {
+		t.Error("reported exited for an engine that answered but did not exit")
+	}
+	if !stopEngine(`C:\nowhere\dms-engine.exe`, "", func() (bool, bool) { return true, true }) {
+		t.Error("reported running for an engine that exited")
+	}
+}
