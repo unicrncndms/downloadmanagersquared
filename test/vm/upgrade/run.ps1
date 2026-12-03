@@ -35,7 +35,14 @@ function Start-Engine {
     for ($i = 0; $i -lt 30; $i++) { Start-Sleep 1; try { Call version @{} | Out-Null; return } catch {} }
     throw 'the engine did not answer in 30 s'
 }
-function Install-Zip([string]$Zip) { Expand-Archive -Force $Zip $InstallDir }
+# A running browser's extension relaunches dms-host and the engine, which then lock dms-engine.exe: close the browsers, stop again before each try.
+function Install-Zip([string]$Zip) {
+    Get-Process firefox, chrome, msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+    for ($i = 0; ; $i++) {
+        Stop-Engine
+        try { Expand-Archive -Force $Zip $InstallDir -ErrorAction Stop; return } catch { if ($i -ge 4) { throw }; Start-Sleep 2 }
+    }
+}
 # A new build may add fields: every field the old one had must be unchanged.
 function Test-Kept([string]$OldJson, [string]$NewJson) {
     $o = $OldJson | ConvertFrom-Json; $n = $NewJson | ConvertFrom-Json
