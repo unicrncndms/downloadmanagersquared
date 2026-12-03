@@ -546,18 +546,15 @@ func (l Layout) removeCommand() string {
 // exe, as the user: if the exe stays (held open past RemoveLater's tries),
 // so does the data. Never elevated: the data folder is the user's to retarget.
 func (l Layout) WipeLater(data string) error {
-	if data == "" || strings.Contains(data, `"`) || strings.Contains(l.Engine(), `"`) {
+	if data == "" || strings.ContainsAny(data, "%\"^&") {
 		return fmt.Errorf("%s was not deleted; delete it yourself once DMS² is gone", data)
 	}
 	cmd := exec.Command(winutil.System32Exe("cmd.exe"))
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CmdLine:       `cmd.exe ` + wipeCommand,
+		CmdLine:       `cmd.exe ` + l.wipeCommand(data),
 		HideWindow:    true,
 		CreationFlags: windows.CREATE_NO_WINDOW | windows.DETACHED_PROCESS,
 	}
-	// In the environment, not on the command line: cmd expands a variable's
-	// value once and never reads %VAR% or !VAR! inside it.
-	cmd.Env = append(os.Environ(), "DMS_EXE="+l.Engine(), "DMS_DATA="+data)
 	cmd.Dir = os.TempDir() // not the folder it deletes
 	if err := cmd.Start(); err != nil {
 		return err
@@ -567,9 +564,10 @@ func (l Layout) WipeLater(data string) error {
 
 // wipeCommand is cmd's arguments for WipeLater. It waits each second while the
 // engine's exe is there, longer than removeCommand keeps trying (600 tries of
-// up to two seconds), then deletes the data only if the exe is gone. /d skips
-// AutoRun, /v:off any delayed expansion turned on in the registry.
-const wipeCommand = `/d /v:off /c (for /l %i in (1,1,1300) do @(if exist "%DMS_EXE%" ping -n 2 127.0.0.1 >nul)) & if not exist "%DMS_EXE%" rmdir /s /q "%DMS_DATA%"`
+// up to two seconds), then deletes data only if the exe is gone.
+func (l Layout) wipeCommand(data string) string {
+	return `/d /c (for /l %i in (1,1,1300) do @(if exist "` + l.Engine() + `" ping -n 2 127.0.0.1 >nul)) & if not exist "` + l.Engine() + `" rmdir /s /q "` + data + `"`
+}
 
 func setValue(key, name, v string) error {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, key, registry.QUERY_VALUE|registry.SET_VALUE)

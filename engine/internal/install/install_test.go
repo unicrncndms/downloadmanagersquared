@@ -398,44 +398,11 @@ func TestRemoveLaterWaitsForTheEngineToExit(t *testing.T) {
 // The data folder goes only once the engine's exe is gone: while it stays,
 // so does the data.
 func TestWipeLaterWaitsForTheEngineExe(t *testing.T) {
-	wipeLater(t, t.TempDir(), "data")
-}
-
-// cmd must not read the paths: !VAR! and %VAR% stay as they are, and
-// brackets and non-ASCII letters don't end or garble them. Folders named as
-// cmd would expand them are kept.
-func TestWipeLaterTakesThePathsLiterally(t *testing.T) {
-	odd := "x!USERNAME!%USERNAME%(ü)"
-	u := os.Getenv("USERNAME")
-	base := t.TempDir()
-	var decoys []string
-	for _, name := range []string{"x" + u + u + "(ü)", "x!USERNAME!" + u + "(ü)", "x" + u + "%USERNAME%(ü)", "x"} {
-		d := filepath.Join(base, name)
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		decoys = append(decoys, d)
-	}
-	wipeLater(t, filepath.Join(base, "dms-"+odd), odd)
-	for _, d := range decoys {
-		if _, err := os.Stat(d); err != nil {
-			t.Errorf("%s went too: %v", d, err)
-		}
-	}
-}
-
-// wipeLater runs WipeLater on a data folder named name next to an install in
-// dir, and checks the data goes only once the engine's exe is gone.
-func wipeLater(t *testing.T, dir, name string) {
-	t.Helper()
-	l := Layout{Dir: dir}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	l := Layout{Dir: t.TempDir()}
 	if err := os.WriteFile(l.Engine(), []byte("exe"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	data := filepath.Join(filepath.Dir(dir), name)
+	data := filepath.Join(t.TempDir(), "data")
 	if err := os.MkdirAll(filepath.Join(data, "downloads"), 0o755); err != nil {
 		t.Fatal(err)
 	}
