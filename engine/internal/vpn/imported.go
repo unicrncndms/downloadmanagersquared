@@ -258,14 +258,27 @@ func (t *Tunnels) Import(ifaceID, conf string) error {
 // Remove takes an interface's imported tunnel down and deletes its config,
 // with the port typed in for it.
 func (t *Tunnels) Remove(ifaceID string) error {
+	config := t.imported.file(ifaceID)
+	options := t.imported.optionsFile(ifaceID)
+	// Keep the options so a failed config deletion can restore them.
+	data, readErr := os.ReadFile(options)
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		return readErr
+	}
+	if err := os.Remove(options); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Remove(config); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if readErr == nil {
+			if restoreErr := atomicfile.Write(options, data, 0o600); restoreErr != nil {
+				return errors.Join(err, fmt.Errorf("restore tunnel options: %w", restoreErr))
+			}
+		}
+		return err
+	}
 	t.removeEntry(ifaceID)
 	t.mu.Lock()
 	t.imported.setPortLocked(ifaceID, 0)
 	t.mu.Unlock()
-	for _, f := range []string{t.imported.file(ifaceID), t.imported.optionsFile(ifaceID)} {
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
 	return nil
 }
