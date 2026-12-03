@@ -277,8 +277,7 @@ var methods = map[string]handler{
 		IDs        []string `json:"ids"`
 		DeleteFile bool     `json:"deleteFile"`
 	}) (any, error) {
-		e.RemoveMany(p.IDs, p.DeleteFile)
-		return nil, nil
+		return nil, e.RemoveMany(p.IDs, p.DeleteFile)
 	}),
 	"retryLink": jobCall(func(e *Engine, _ queue.Entry, p idParams) (any, error) {
 		d, err := e.get(p.ID)

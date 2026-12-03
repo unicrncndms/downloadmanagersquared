@@ -421,7 +421,7 @@ func TestRemoveManyRemovesTheListedAndSkipsTheRest(t *testing.T) {
 	q.Add(a)
 	q.Add(b)
 	q.Add(c)
-	gone := q.RemoveMany([]string{a.id, "nope", c.id}, false)
+	gone, _ := q.RemoveMany([]string{a.id, "nope", c.id}, false)
 	if len(gone) != 2 {
 		t.Fatalf("removed %v, want two", gone)
 	}

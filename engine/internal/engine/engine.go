@@ -1109,9 +1109,18 @@ func (e *Engine) Remove(id string, deleteFile bool) error {
 	return nil
 }
 
-// RemoveMany removes these downloads in one pass; an id that is gone is skipped.
-func (e *Engine) RemoveMany(ids []string, deleteFile bool) {
-	e.forgetResolves(e.queue.RemoveMany(ids, deleteFile))
+// RemoveMany removes these downloads in one pass; an id that is gone is
+// skipped. The error names each one that stayed because its state couldn't be deleted.
+func (e *Engine) RemoveMany(ids []string, deleteFile bool) error {
+	gone, failed := e.queue.RemoveMany(ids, deleteFile)
+	e.forgetResolves(gone)
+	var errs []error
+	for _, id := range ids { // in the order asked
+		if err := failed[id]; err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (e *Engine) forgetResolves(ids []string) {

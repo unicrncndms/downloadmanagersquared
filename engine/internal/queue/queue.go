@@ -5,6 +5,7 @@ package queue
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -294,21 +295,21 @@ func (q *Queue) Remove(id string, deleteFiles bool) error {
 	if _, err := q.Get(id); err != nil {
 		return err
 	}
-	q.RemoveMany([]string{id}, deleteFiles)
-	return nil
+	_, failed := q.RemoveMany([]string{id}, deleteFiles)
+	return failed[id]
 }
 
 // RemoveMany discards the entries with these ids (an id in no row is skipped)
-// and their saved state, taking the save lock once and walking the order once.
-// It returns the ids it removed.
-func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
-	var gone []string
-	var entries []Entry
+// and their saved state. It returns the ids it removed, and the error for each
+// id whose state file could not be deleted: that row stays, and its files too,
+// as a restart would restore the row.
+func (q *Queue) RemoveMany(ids []string, deleteFiles bool) (gone []string, failed map[string]error) {
 	goneSet := map[string]bool{}
 	for _, id := range ids {
 		q.startMu.Lock()
 		q.mu.Lock()
 		e := q.byID[id] // the instance taken out is the one discarded: Replace may have put another under id
+		wasNow := q.now[id]
 		delete(q.byID, id)
 		delete(q.now, id)
 		q.mu.Unlock()
@@ -316,11 +317,29 @@ func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
 		if e == nil {
 			continue
 		}
+		// The state goes first: only once it is gone is the removal done.
+		if err := q.removeState(e); err != nil {
+			q.startMu.Lock()
+			q.mu.Lock()
+			if q.byID[id] == nil {
+				q.byID[id], q.dirty[id] = e, true
+				if wasNow {
+					q.now[id] = true
+				}
+			}
+			q.mu.Unlock()
+			q.startMu.Unlock()
+			if failed == nil {
+				failed = map[string]error{}
+			}
+			failed[id] = err
+			continue
+		}
 		e.Discard(deleteFiles)
-		gone, entries, goneSet[id] = append(gone, id), append(entries, e), true
+		gone, goneSet[id] = append(gone, id), true
 	}
 	if len(gone) == 0 {
-		return nil
+		return nil, failed
 	}
 	q.saveMu.Lock()
 	defer q.saveMu.Unlock()
@@ -330,11 +349,21 @@ func (q *Queue) RemoveMany(ids []string, deleteFiles bool) []string {
 	}
 	q.order = slices.DeleteFunc(q.order, func(x string) bool { return goneSet[x] })
 	q.mu.Unlock()
-	for i, e := range entries {
-		kind, _ := e.Saved()
-		os.Remove(q.statePath(kind, gone[i]))
+	return gone, failed
+}
+
+// removeState deletes e's state file. It is out of byID, so no Save writes it back.
+func (q *Queue) removeState(e Entry) error {
+	kind, _ := e.Saved()
+	if kind == "" {
+		return nil
 	}
-	return gone
+	q.saveMu.Lock() // not while a Save that began before is still writing it
+	defer q.saveMu.Unlock()
+	if err := os.Remove(q.statePath(kind, e.ID())); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func (q *Queue) Pause(id string) error {
