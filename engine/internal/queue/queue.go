@@ -85,6 +85,7 @@ type Queue struct {
 	slotless  int             // cap on torrents in the swarm without a slot; 0 = MaxSlotless (SetSlotlessCap)
 	closed    bool            // the time window is closed (SetWindow): Schedule starts nothing but entries started by hand
 	winPaused map[string]bool // entries the closing window stopped; only these resume when it opens
+	winMu     sync.Mutex      // SetWindow and PauseAll, one at a time; taken before mu
 	now       map[string]bool // entries started by hand (StartNow): they run beside the slots, not in them
 }
 
@@ -370,6 +371,10 @@ func (q *Queue) byHand(id string) {
 }
 
 func (q *Queue) PauseAll() {
+	// Not between SetWindow's check and its marker: a download it saw running and
+	// marked after this cleared the markers would resume when the window opens.
+	q.winMu.Lock()
+	defer q.winMu.Unlock()
 	for _, e := range q.List() {
 		q.unwinPause(e.ID()) // paused by the user now: the window no longer resumes it
 	}
