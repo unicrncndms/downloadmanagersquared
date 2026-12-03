@@ -128,6 +128,14 @@ func (t *Torrent) claimLocked(info *metainfo.Info, setting string) (ok bool, ask
 			t.st.Root, t.st.Name = root, root
 			paths = diskPaths(dir, root, info)
 		case ExistsReplace:
+			for _, i := range conflicts { // the question named a file: a folder (or link) there is not replaced
+				for _, p := range []string{paths[i], paths[i] + ".part"} {
+					if fi, err := os.Lstat(p); err == nil && !fi.Mode().IsRegular() {
+						rel, _ := filepath.Rel(dir, p)
+						return fail(`"` + rel + `" is not a file, so it was not replaced. It was left as it is.`)
+					}
+				}
+			}
 			for _, i := range conflicts {
 				for _, p := range []string{paths[i], paths[i] + ".part"} {
 					if err := recycle(p); err != nil && !errors.Is(err, os.ErrNotExist) {

@@ -630,3 +630,42 @@ func TestAStorageThatCantOpenFailsTheTorrent(t *testing.T) {
 		t.Fatal("the file in the way changed")
 	}
 }
+
+// Replace it replaces a file, never a folder at the file's path or its .part:
+// the question named a file.
+func TestReplaceLeavesAFolderAtTheTorrentsPath(t *testing.T) { // not parallel: it swaps recycle
+	var recycled []string
+	old := recycle
+	recycle = func(p string) error { recycled = append(recycled, p); return os.RemoveAll(p) }
+	t.Cleanup(func() { recycle = old })
+	sw := newSwarm(t, 0, 1<<20)
+	asked := make(chan struct{}, 1)
+	s := rvSession(t, Config{OnExists: func() string { return ExistsAsk },
+		Ask: func(*Torrent, string, bool) { asked <- struct{}{} }})
+	dir := t.TempDir()
+	inside := filepath.Join(dir, sw.info.Name+".part", "mine.txt")
+	os.MkdirAll(filepath.Dir(inside), 0o755)
+	os.WriteFile(inside, []byte("mine"), 0o644)
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("never asked")
+	}
+	if err := tor.AnswerExists(ExistsReplace); err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	waitFor(t, "the answer to be done", 10*time.Second, func() bool {
+		st := tor.Status()
+		return st == download.StatusFailed || st == download.StatusRunning
+	})
+	if string(rvRead(inside)) != "mine" || len(recycled) > 0 {
+		t.Fatalf("a folder at the torrent's path went: recycled %q", recycled)
+	}
+}
