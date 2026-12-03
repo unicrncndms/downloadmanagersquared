@@ -79,7 +79,7 @@ func TestReview43PausedRecoveryCheckRestarts(t *testing.T) {
 	bad := bytes.Clone(sw.data)
 	bad[len(bad)-1] ^= 0xff // damage in the last piece
 	os.WriteFile(filepath.Join(dir, sw.info.Name), bad, 0o644)
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir), Status: download.StatusQueued})
 	if err != nil {
 		t.Fatal(err)
 	}
