@@ -487,3 +487,46 @@ func TestCheckAndUseWithASharedPieceLeavesTheFile(t *testing.T) {
 		t.Fatal("the file was moved or changed")
 	}
 }
+
+// Pausing while the deferred storage opens must not hang: the storage asks for
+// the torrent's paths while it holds its own lock, which the pause waits for.
+func TestPauseWhileTheStorageOpensDoesNotHang(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20)
+	s, err := NewSession(Config{}) // closed only if nothing hung: a hung Close would hang the test binary
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: t.TempDir(), Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opening := make(chan struct{})
+	var once sync.Once
+	tor.openHook = func() { // under the storage's lock, before the file storage asks for paths
+		once.Do(func() {
+			close(opening)
+			for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+				if !tor.mu.TryLock() { // the pause holds the torrent's lock
+					time.Sleep(50 * time.Millisecond)
+					return
+				}
+				tor.mu.Unlock()
+			}
+		})
+	}
+	tor.Start()
+	select {
+	case <-opening:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the storage never opened")
+	}
+	paused := make(chan struct{})
+	go func() { tor.Stop(download.StatusPaused); close(paused) }()
+	select {
+	case <-paused:
+	case <-time.After(10 * time.Second):
+		t.Fatal("pausing while the storage opens hung")
+	}
+	s.Close()
+}

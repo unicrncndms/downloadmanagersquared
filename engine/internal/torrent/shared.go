@@ -24,6 +24,11 @@ type sharedStorage struct {
 	mu   sync.Mutex
 	open map[metainfo.Hash]*sharedTorrent
 	read func(piece int) // tests: called as a piece is read whole, for its hash
+	hook func()          // tests: called as a torrent's storage opens, under mu
+	// root is the torrent's name on disk, set by claim before the storage opens.
+	// The file storage asks for paths under mu: it must not wait for the
+	// torrent's lock, which a pause holds while it waits for mu (settle).
+	root string
 	// protect are the pieces of files not the torrent's, or that it adopts
 	// (ExistsCheck): never written, and a failed hash only marks them
 	// incomplete, through pc, where the storage would rename the file to its
@@ -51,6 +56,9 @@ func (s *sharedStorage) OpenTorrent(ctx context.Context, info *metainfo.Info, ih
 	}
 	st := s.open[ih]
 	if st == nil {
+		if s.hook != nil {
+			s.hook()
+		}
 		impl, err := s.ClientImpl.OpenTorrent(ctx, info, ih)
 		if err != nil {
 			return impl, err

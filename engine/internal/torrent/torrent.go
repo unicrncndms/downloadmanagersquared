@@ -126,6 +126,7 @@ type Torrent struct {
 	verified atomic.Bool // its data was hashed since the engine started
 
 	hashHook func(piece int) // tests: called as a piece is read for its hash
+	openHook func()          // tests: called as its storage opens, under the shared storage's lock
 
 	// What the swarm looks like, as of the last poll.
 	paths               map[string]*pathRate
@@ -332,17 +333,14 @@ func (t *Torrent) join(ctx context.Context) error {
 	}
 	t.held = true
 	pc := t.completion()
+	shared := &sharedStorage{pc: pc, read: t.hashHook, hook: t.openHook}
 	t.stor = storage.NewFileOpts(storage.NewFileClientOpts{
 		ClientBaseDir: t.st.Dir, PieceCompletion: pc,
-		FilePathMaker: func(o storage.FilePathMakerOpts) string {
-			t.mu.Lock() // the storage opens outside t.mu, after claim may have renamed the root
-			root := t.rootLocked(o.Info)
-			t.mu.Unlock()
-			return filepath.Join(diskParts(root, o.File)...)
-		},
-		Logger: libLog("torrent storage", slog.LevelWarn), // a .part it can't flush or promote
+		FilePathMaker: func(o storage.FilePathMakerOpts) string { return filepath.Join(diskParts(shared.root, o.File)...) },
+		Logger:        libLog("torrent storage", slog.LevelWarn), // a .part it can't flush or promote
 	})
-	t.shared = &sharedStorage{ClientImpl: t.stor, pc: pc, read: t.hashHook}
+	shared.ClientImpl = t.stor
+	t.shared = shared
 	t.upBase, t.upDone, t.downDone, t.maxConns = t.st.Uploaded, 0, 0, 0
 	t.mu.Unlock()
 	if err := t.syncLines(ctx); err != nil && len(t.lineTors()) == 0 {
@@ -433,8 +431,9 @@ func (t *Torrent) run(ctx context.Context) {
 	verify := legacy || t.mustVerify(at)
 	t.mu.Lock()
 	t.opened = true
-	if t.shared != nil {
+	if t.shared != nil { // read as the storage opens: by this goroutine, or by addLine after it reads opened
 		t.shared.protect = t.protectedPiecesLocked(at.Info())
+		t.shared.root = t.rootLocked(at.Info())
 	}
 	t.mu.Unlock()
 	t.openStorage(ctx)
