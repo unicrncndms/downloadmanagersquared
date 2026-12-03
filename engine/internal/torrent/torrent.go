@@ -137,6 +137,7 @@ type Torrent struct {
 	peers, seeds, swarm int
 
 	maxConns           int    // the peer limit at gave last: only run's goroutine reads or writes it
+	wantKnown          bool   // wantSize was read, so zero means no bytes to fetch
 	wantDone, wantSize int64  // of the files to download, as of the last poll
 	allIn              bool   // every piece of the files to download passed its hash, as of the last poll
 	allInSkip          []int  // the choice allIn was reckoned for
@@ -551,7 +552,7 @@ func (t *Torrent) run(ctx context.Context) {
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		size := t.wantedSizeLocked()
-		return size > 0 && float64(t.st.Uploaded) >= t.s.ratio()*float64(size)
+		return size == 0 || size > 0 && float64(t.st.Uploaded) >= t.s.ratio()*float64(size)
 	}) {
 		return
 	}
@@ -653,7 +654,7 @@ func spaceShort(dir string, need int64) string {
 // wantedSizeLocked is the size of the files chosen to download, once known;
 // the whole torrent's until then.
 func (t *Torrent) wantedSizeLocked() int64 {
-	if t.wantSize > 0 {
+	if t.wantKnown || t.wantSize > 0 {
 		return t.wantSize
 	}
 	return t.st.Size
@@ -708,6 +709,7 @@ func (t *Torrent) poll(ctx context.Context, every time.Duration, fetch bool, don
 		if !t.update(ctx, func() {
 			if len(lts) > 0 && lts[0].at.Info() != nil { // the one walk of the files: Summary and the finish check read it
 				t.wantDone, t.wantSize = wanted(lts[0].at, t.st.Skip)
+				t.wantKnown = true
 				t.allIn, t.allInSkip = allVerified(lts[0].at, t.st.Skip), t.st.Skip
 				t.recordWrittenLocked()
 				t.pmap, t.pmapBy, t.pmapPart = t.pieceMapOf(lts[0].at)
