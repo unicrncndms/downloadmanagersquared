@@ -290,6 +290,7 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 		}
 		rr = r
 	}
+	names := outputNames{} // each decoding attempt starts at the front
 	for {
 		h, err := decoderCall(rr.Next)
 		if errors.Is(err, io.EOF) {
@@ -309,16 +310,19 @@ func (x *Extractor) decodeRar(ctx context.Context, _ int) (bad string, err error
 			return "", err // a name that can't be made safe: the extraction stops
 		}
 		rel := name
+		if h.Mode()&os.ModeSymlink != 0 || h.LinkType != 0 {
+			log.Printf("archive: skipped a link")
+			continue
+		}
+		if err := names.reserve(rel, h.IsDir); err != nil {
+			return "", err
+		}
 		if h.IsDir {
 			path := filepath.Join(x.dir, filepath.FromSlash(rel))
 			if err := os.MkdirAll(path, 0o755); err != nil {
 				return "", err
 			}
 			s.dirs[path] = h.ModificationTime
-			continue
-		}
-		if h.Mode()&os.ModeSymlink != 0 || h.LinkType != 0 {
-			log.Printf("archive: skipped a link")
 			continue
 		}
 		key := strings.ToLower(rel)

@@ -571,11 +571,31 @@ const maxTotal = 1 << 60
 
 var errNoName = &Unsupported{Reason: "A file in it has no name"}
 
+// outputNames records files and both explicit and implicit folders.
+type outputNames map[string]bool // folded name -> is folder
+
+func (names outputNames) reserve(name string, dir bool) error {
+	key := strings.ToLower(name)
+	if wasDir, exists := names[key]; exists && !(wasDir && dir) {
+		return unsupported("Two files in it have the same name (%s)", name)
+	}
+	names[key] = dir
+	for p := parent(key); p != ""; p = parent(p) {
+		if wasDir, exists := names[p]; exists {
+			if !wasDir {
+				return unsupported("Two files in it have the same name (%s)", p)
+			}
+			break
+		}
+		names[p] = true
+	}
+	return nil
+}
+
 // check cleans the names and finds the root, turning down archives whose
 // names can't be made safe.
 func (a *Archive) check() error {
-	files := map[string]string{} // folded cleaned name -> cleaned name
-	dirs := map[string]bool{}
+	names := outputNames{}
 	for i := range a.Entries {
 		e := &a.Entries[i]
 		if e.Dir && e.Stored == "" {
@@ -591,24 +611,12 @@ func (a *Archive) check() error {
 			}
 			return errNoName
 		}
-		key := strings.ToLower(name)
-		if e.Dir {
-			e.Name = name + "/"
-			dirs[key] = true
-		} else {
-			e.Name = name
-			if _, dup := files[key]; dup {
-				return unsupported("Two files in it have the same name (%s)", name)
-			}
-			files[key] = name
+		if err := names.reserve(name, e.Dir); err != nil {
+			return err
 		}
-		for p := key; ; {
-			j := strings.LastIndexByte(p, '/')
-			if j < 0 {
-				break
-			}
-			p = p[:j]
-			dirs[p] = true
+		e.Name = name
+		if e.Dir {
+			e.Name += "/"
 		}
 		if changed {
 			a.Renamed = append(a.Renamed, Rename{From: e.Stored, To: e.Name})
@@ -619,11 +627,6 @@ func (a *Archive) check() error {
 		}
 		a.Total += e.Size
 		a.LargestCompressed = max(a.LargestCompressed, e.CompressedSize)
-	}
-	for key, name := range files {
-		if dirs[key] {
-			return unsupported("Two files in it have the same name (%s)", name)
-		}
 	}
 	a.Root = root(a.Entries)
 	return nil

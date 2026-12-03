@@ -1,0 +1,43 @@
+package archive
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// rvExtractRar reads a hand-written RAR and extracts it into out, which the
+// caller may have prepared. The first Extract call is returned as is.
+func rvExtractRar(t *testing.T, b []byte, out string) (Result, []Range, error) {
+	t.Helper()
+	d := newDownload(t, b)
+	d.arrive(0, int64(len(b)))
+	a, err := Read(d.f, int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := extractor(t, a, d.f, out)
+	defer x.Close()
+	r, err := x.Extract(context.Background(), d.missing)
+	return r, d.missing, err
+}
+
+// Two RAR files whose names differ only by case are one output on Windows:
+// the extraction must say so, not let one replace the other.
+func TestReview51RarNameCollision(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	os.MkdirAll(out, 0o755)
+	b := rar5Bytes(rarFile{name: "A.txt", data: []byte("one")}, rarFile{name: "a.txt", data: []byte("two")})
+	r, _, err := rvExtractRar(t, b, out)
+	t.Logf("err %v failed %v done %v files %v", err, r.Failed, r.Done, filesUnder(t, out))
+	var u *Unsupported
+	if !errors.As(err, &u) {
+		var got []string
+		for _, p := range filesUnder(t, out) {
+			c, _ := os.ReadFile(filepath.Join(out, p))
+			got = append(got, p+"="+string(c))
+		}
+		t.Fatalf("name collision accepted without error; output %v", got)
+	}
+}
