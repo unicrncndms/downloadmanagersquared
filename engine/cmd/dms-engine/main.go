@@ -115,6 +115,7 @@ func browserTarget(b winutil.Browser) string {
 
 // run is the installed engine.
 func run(l install.Layout) {
+	keepData()
 	e, err := engine.New()
 	if errors.Is(err, engine.ErrAlreadyRunning) {
 		// Launched twice (e.g. from the Start menu): the running engine shows

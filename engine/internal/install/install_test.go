@@ -424,6 +424,32 @@ func TestWipeLaterTakesThePathsLiterally(t *testing.T) {
 	}
 }
 
+// DMS² installed again (elsewhere) while the old exe is still held open: the
+// new install takes the marker away, so the pending wipe keeps the data.
+func TestWipeLaterKeepsDataTakenBackMeanwhile(t *testing.T) {
+	l := Layout{Dir: t.TempDir()}
+	if err := os.WriteFile(l.Engine(), []byte("exe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.WipeLater(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(data, WipePending)); err != nil {
+		t.Fatalf("no marker: %v", err)
+	}
+	if err := os.Remove(l.Engine()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * time.Second) // the helper sees the exe gone within a second or two
+	if _, err := os.Stat(data); err != nil {
+		t.Fatalf("data wiped although it was taken back: %v", err)
+	}
+}
+
 // wipeLater runs WipeLater on a data folder named name next to an install in
 // dir, and checks the data goes only once the engine's exe is gone.
 func wipeLater(t *testing.T, dir, name string) {

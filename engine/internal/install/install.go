@@ -549,6 +549,9 @@ func (l Layout) WipeLater(data string) error {
 	if data == "" || strings.Contains(data, `"`) || strings.Contains(l.Engine(), `"`) {
 		return fmt.Errorf("%s was not deleted; delete it yourself once DMS² is gone", data)
 	}
+	if err := os.WriteFile(filepath.Join(data, WipePending), nil, 0o644); err != nil {
+		return err
+	}
 	cmd := exec.Command(winutil.System32Exe("cmd.exe"))
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CmdLine:       `cmd.exe ` + wipeCommand,
@@ -565,11 +568,16 @@ func (l Layout) WipeLater(data string) error {
 	return cmd.Process.Release()
 }
 
+// WipePending is the file WipeLater leaves in the data folder. Any install and
+// every engine start remove it: the data is in use again, so the wipe skips it.
+const WipePending = "wipe.pending"
+
 // wipeCommand is cmd's arguments for WipeLater. It waits each second while the
 // engine's exe is there, longer than removeCommand keeps trying (600 tries of
-// up to two seconds), then deletes the data only if the exe is gone. /d skips
-// AutoRun, /v:off any delayed expansion turned on in the registry.
-const wipeCommand = `/d /v:off /c (for /l %i in (1,1,1300) do @(if exist "%DMS_EXE%" ping -n 2 127.0.0.1 >nul)) & if not exist "%DMS_EXE%" rmdir /s /q "%DMS_DATA%"`
+// up to two seconds), then deletes the data only if the exe is gone and the
+// WipePending marker is still there. /d skips AutoRun, /v:off any delayed
+// expansion turned on in the registry.
+const wipeCommand = `/d /v:off /c (for /l %i in (1,1,1300) do @(if exist "%DMS_EXE%" ping -n 2 127.0.0.1 >nul)) & if not exist "%DMS_EXE%" if exist "%DMS_DATA%\` + WipePending + `" rmdir /s /q "%DMS_DATA%"`
 
 func setValue(key, name, v string) error {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, key, registry.QUERY_VALUE|registry.SET_VALUE)

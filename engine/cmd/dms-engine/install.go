@@ -51,6 +51,7 @@ func installFrom(l install.Layout, src string, first *install.Options) error {
 			winutil.WaitExit(pid, 30*time.Second)
 		}
 	}
+	keepData()
 	if err := l.Install(src, engine.Version, first); err != nil {
 		return err
 	}
@@ -127,6 +128,14 @@ func removeInstall(l remover, data string, wipe bool, quit func() (answered, exi
 		errs = append(errs, l.WipeLater(data))
 	}
 	return errors.Join(errs...)
+}
+
+// keepData takes back a wipe an uninstall left pending (install.WipeLater):
+// DMS² is installed or running again, so its data is in use.
+func keepData() {
+	if data, err := engine.DataDir(); err == nil {
+		os.Remove(filepath.Join(data, install.WipePending))
+	}
 }
 
 // unfinishedFolders are the folders that hold an unfinished download's
