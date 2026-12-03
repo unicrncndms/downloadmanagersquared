@@ -395,6 +395,36 @@ func TestRemoveLaterWaitsForTheEngineToExit(t *testing.T) {
 	}
 }
 
+// The data folder goes only once the engine's exe is gone: while it stays,
+// so does the data.
+func TestWipeLaterWaitsForTheEngineExe(t *testing.T) {
+	l := Layout{Dir: t.TempDir()}
+	if err := os.WriteFile(l.Engine(), []byte("exe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(filepath.Join(data, "downloads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.WipeLater(data); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * time.Second)
+	if _, err := os.Stat(data); err != nil {
+		t.Fatalf("data wiped while the engine's exe is still there: %v", err)
+	}
+	if err := os.Remove(l.Engine()); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50; i++ {
+		if _, err := os.Stat(data); os.IsNotExist(err) {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatal("data still there 10 s after the engine's exe went")
+}
+
 // A running exe is open for reading and deleting only: it can't be written,
 // but it can be renamed. An update writes the new one beside it and swaps it
 // in; the next install removes the one set aside.

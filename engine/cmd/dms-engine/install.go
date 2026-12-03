@@ -92,6 +92,7 @@ type remover interface {
 	Unregister() error
 	RemoveLater() error
 	Restore(version string) error
+	WipeLater(data string) error
 }
 
 // removeInstall is uninstall's Remove step: it stops the engine with quit
@@ -122,7 +123,8 @@ func removeInstall(l remover, data string, wipe bool, quit func() (answered, exi
 		return errors.Join(errs...)
 	}
 	if wipe && data != "" {
-		errs = append(errs, os.RemoveAll(data))
+		// Only once the engine's exe is gone: RemoveLater may still fail after this process exits.
+		errs = append(errs, l.WipeLater(data))
 	}
 	return errors.Join(errs...)
 }
