@@ -87,9 +87,15 @@ func (t *Torrent) conflictsLocked(info *metainfo.Info, paths []string, skip []in
 func (t *Torrent) claimLocked(info *metainfo.Info, setting string) (ok bool, ask string, overwrite bool) {
 	dir := t.st.Dir
 	paths := diskPaths(dir, t.rootLocked(info), info)
-	if t.st.legacy { // kept no record: what is there was its own, as before
+	if t.st.legacy { // kept no record: its chosen files were its own, as before; a skipped one only if not there
 		t.st.legacy = false
-		t.st.Owned = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return p == "" })
+		skipped := skipSet(t.st.Skip)
+		t.st.Owned = []string{}
+		for i, p := range paths {
+			if p != "" && (!has(skipped, i) || !exists(p) && !exists(p+".part")) {
+				t.st.Owned = append(t.st.Owned, p)
+			}
+		}
 		return true, "", false
 	}
 	fail := func(msg string) (bool, string, bool) {

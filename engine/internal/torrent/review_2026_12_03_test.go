@@ -3,6 +3,7 @@ package torrent
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -421,5 +422,36 @@ func TestReview05DiscardKeepsUnadoptedFiles(t *testing.T) {
 	}
 	if string(rvRead(skippedPart)) != "also mine" {
 		t.Error("Discard deleted the .part of a skipped file")
+	}
+}
+
+// A state from a version that kept no record of its files, started once, owns
+// its chosen files, not a skipped file the user had at its path.
+func TestLegacyStateOwnsNoSkippedFileThatWasThere(t *testing.T) {
+	t.Parallel()
+	sw := newMultiSwarm(t, 0, 256<<10, 256<<10)
+	s := rvSession(t, Config{})
+	dir := t.TempDir()
+	mine := filepath.Join(dir, "pack", "f1.bin")
+	os.MkdirAll(filepath.Dir(mine), 0o755)
+	os.WriteFile(mine, []byte("mine"), 0o644)
+	b, _ := json.Marshal(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Skip: []int{1}, Status: download.StatusQueued})
+	var raw map[string]any
+	json.Unmarshal(b, &raw)
+	delete(raw, "owned") // as an older version saved it
+	b, _ = json.Marshal(raw)
+	var st State
+	if err := json.Unmarshal(b, &st); err != nil || !st.legacy {
+		t.Fatalf("read as legacy %v (%v)", st.legacy, err)
+	}
+	tor, err := s.Add(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	waitFor(t, "its files claimed", 10*time.Second, func() bool { return len(tor.State().Owned) > 0 })
+	tor.Discard(true)
+	if string(rvRead(mine)) != "mine" {
+		t.Fatal("deleting the torrent deleted a skipped file the user had")
 	}
 }
