@@ -160,3 +160,18 @@ func TestReview22SetFolderIntoKeepsOccupiedPart(t *testing.T) {
 		t.Fatalf("the other partial file was replaced: %d bytes, %v", len(got), err)
 	}
 }
+
+// Ticket 23: Hold right after Start must not panic.
+func TestReview23HoldRightAfterStart(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("Hold panicked: %v", r)
+		}
+	}()
+	for range 3000 {
+		s := NewSet("k", "big.7z")
+		s.Start()
+		s.Hold()()
+		s.Stop()
+	}
+}
