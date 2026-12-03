@@ -588,7 +588,21 @@ var errNoName = &Unsupported{Reason: "A file in it has no name"}
 // outputNames records files and both explicit and implicit folders.
 type outputNames map[string]bool // folded name -> is folder
 
+// A generated 8.3 alias can select an existing output under another name.
+func resemblesShortName(part string) bool {
+	stem, ext, _ := strings.Cut(part, ".")
+	i := strings.LastIndexByte(stem, '~')
+	return i >= 0 && i < len(stem)-1 && utf8.RuneCountInString(stem) <= 8 &&
+		utf8.RuneCountInString(ext) <= 3 && !strings.Contains(ext, ".") &&
+		strings.Trim(stem[i+1:], "0123456789") == ""
+}
+
 func (names outputNames) reserve(name string, dir bool) error {
+	for part := range strings.SplitSeq(name, "/") {
+		if resemblesShortName(part) {
+			return unsupported("A file in it has a name that could be a Windows short name (%s)", name)
+		}
+	}
 	key := strings.ToLower(name)
 	if wasDir, exists := names[key]; exists && !(wasDir && dir) {
 		return unsupported("Two files in it have the same name (%s)", name)
