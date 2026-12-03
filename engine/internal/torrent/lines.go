@@ -1,6 +1,7 @@
 package torrent
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"slices"
@@ -21,6 +22,7 @@ type lineTor struct {
 	ctx    context.Context // ends when the line leaves the torrent
 	cancel context.CancelFunc
 	added  time.Time
+	held   bool // added while a file was being adopted: it uploads nothing until the check passed
 
 	// Below, the torrent's run goroutine only.
 
@@ -143,7 +145,11 @@ func (t *Torrent) syncLines(ctx context.Context) error {
 		lts := append(slices.Clone(t.lts), lt)
 		slices.SortStableFunc(lts, func(a, b *lineTor) int { return slices.Index(want, a.is) - slices.Index(want, b.is) })
 		t.lts = lts
+		allow := lt.held && len(t.st.Adopted) == 0 // the check passed as it joined: run, allowing the lines' uploads, missed it
 		t.mu.Unlock()
+		if allow {
+			lt.allowUploads(t.s.maxPeers())
+		}
 	}
 	return err
 }
@@ -167,6 +173,36 @@ func (t *Torrent) retire(lt *lineTor) {
 	t.drop(lt)
 }
 
+// allowUploads ends a hold on uploads (lineTor.held). The library dials no
+// peer while it may not upload and has nothing to fetch, and does not dial
+// again when uploads are allowed: setting the peer limit (max, as it is) does.
+func (lt *lineTor) allowUploads(max int) {
+	lt.at.AllowDataUpload()
+	lt.at.SetMaxEstablishedConns(max)
+}
+
+// openStorage opens the storage of the lines carrying the torrent, once claim
+// settled its files; a line joining later opens its own (addLine). The error
+// is the first line's, when none of the lines that tried could open it.
+func (t *Torrent) openStorage(ctx context.Context) error {
+	var first error
+	opened := false
+	for _, lt := range t.lineTors() {
+		if lt.at.Info() != nil {
+			if err := lt.at.OpenStorage(ctx, nil); err != nil {
+				log.Printf("torrent %s on %s: %v", t.hash, lt.is.ID, err)
+				first = cmp.Or(first, err)
+			} else {
+				opened = true
+			}
+		}
+	}
+	if opened {
+		return nil
+	}
+	return first
+}
+
 // addLine puts the torrent in is's client. main: it is the main line, which
 // also carries web seeds.
 func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*lineTor, error) {
@@ -177,6 +213,8 @@ func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*li
 	t.mu.Lock()
 	spec.InfoBytes = t.st.Info
 	spec.Storage = t.shared
+	spec.DeferStorageOpen = true // nothing on disk is touched until claim settled which files are the torrent's
+	opened, held := t.opened, len(t.st.Adopted) > 0
 	t.mu.Unlock()
 	if !main {
 		spec.Webseeds = nil
@@ -187,8 +225,17 @@ func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*li
 	if err != nil {
 		return nil, err
 	}
+	if held {
+		at.DisallowDataUpload()
+	}
+	if opened && at.Info() != nil {
+		if err := at.OpenStorage(ctx, nil); err != nil {
+			at.Drop()
+			return nil, err
+		}
+	}
 	lctx, cancel := context.WithCancel(ctx)
-	lt := &lineTor{t: t, is: is, at: at, ctx: lctx, cancel: cancel, added: time.Now()}
+	lt := &lineTor{t: t, is: is, at: at, ctx: lctx, cancel: cancel, added: time.Now(), held: held}
 	t.s.lineOf.Store(at, lt)
 	at.SetMaxEstablishedConns(t.s.maxPeers())
 	if len(missed) > 0 {

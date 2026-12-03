@@ -42,7 +42,7 @@ func TestAFloodOfInboundConnectionsLeavesTheListenerServing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tor, err := s.Add(State{ID: "flood", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir})
+	tor, err := s.Add(State{ID: "flood", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}

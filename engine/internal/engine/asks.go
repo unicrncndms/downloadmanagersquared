@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"downloadmanagersquared/engine/internal/torrent"
 )
 
 // A question the engine holds a new download back for (a file of that name is
@@ -39,8 +41,9 @@ type AskView struct {
 }
 
 type heldAdd struct {
-	view AskView
-	req  AddRequest
+	view    AskView
+	req     AddRequest
+	torrent string // instead of req: a torrent in the list, paused until the answer says what to do about its files already there
 }
 
 // maxHeld is how many questions wait at most: an older one is dropped.
@@ -135,8 +138,28 @@ func (e *Engine) hold(r AddRequest, text, existing string, choices []AskChoice) 
 	return map[string]string{"ask": h.view.ID}
 }
 
+// askTorrent puts a torrent's question about its files already there
+// (torrent.Config.Ask) beside the others; overwrite: the setting is to
+// overwrite, so it is the warning. A question it asked before goes.
+func (e *Engine) askTorrent(t *torrent.Torrent, text string, overwrite bool) {
+	choices := []AskChoice{{"rename", "Keep both"}, {"replace", "Replace it"}, {"check", "Check and use it"}, {"cancel", "Skip"}}
+	if overwrite {
+		text += " Downloading it again replaces that file."
+		choices = []AskChoice{{"replace", "Replace it"}, {"check", "Check and use it"}, {"cancel", "Cancel"}}
+	}
+	e.mu.Lock()
+	e.held = slices.DeleteFunc(e.held, func(h *heldAdd) bool { return h.torrent == t.ID() })
+	e.held = append(e.held, &heldAdd{view: AskView{ID: newID(), Text: text, Choices: choices, Existing: t.ID()}, torrent: t.ID()})
+	if len(e.held) > maxHeld {
+		e.held = e.held[1:]
+	}
+	e.mu.Unlock()
+}
+
 // answerAsk settles a held question with one of its choices. "rename",
 // "replace" and "again" add the download that way; any other choice drops it.
+// A torrent's question queues the torrent again with the answer ("cancel": not
+// downloaded).
 func (e *Engine) answerAsk(id, choice string) (any, error) {
 	e.mu.Lock()
 	i := slices.IndexFunc(e.held, func(h *heldAdd) bool { return h.view.ID == id })
@@ -151,6 +174,15 @@ func (e *Engine) answerAsk(id, choice string) (any, error) {
 	}
 	e.held = slices.Delete(e.held, i, i+1)
 	e.mu.Unlock()
+	if h.torrent != "" {
+		j, err := e.queue.Get(h.torrent)
+		t, ok := j.(*torrent.Torrent)
+		if err != nil || !ok {
+			return nil, errors.New("that torrent is no longer in the list")
+		}
+		how := map[string]string{"rename": torrent.ExistsRename, "replace": torrent.ExistsReplace, "check": torrent.ExistsCheck}[choice]
+		return nil, t.AnswerExists(cmp.Or(how, torrent.ExistsSkip))
+	}
 	switch choice {
 	case "rename", "replace", "again":
 		h.req.answered = choice

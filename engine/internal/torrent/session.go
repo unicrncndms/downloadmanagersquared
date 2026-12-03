@@ -53,6 +53,14 @@ type Config struct {
 	Version      string               // optional: the version peers and trackers are told, as "DMS² <version>"; "" = the torrent library's own name
 	DHTBootstrap []string             // optional: host:port of the DHT's first nodes; nil = the usual public ones
 	Port         int                  // optional: where peers connect in, TCP and uTP, on each interface that listens
+	// OnExists is what to do when a torrent's file is already there and is not
+	// its own: Exists*, as the "If the file exists" setting says; nil = ExistsRename.
+	OnExists func() string
+	// Ask, for OnExists ExistsAsk or ExistsOverwrite, puts the question to the
+	// user: the torrent waits paused, and AnswerExists settles it. text says
+	// what is there; overwrite: the setting is to overwrite, so it is a warning.
+	// nil: the torrent fails instead.
+	Ask func(t *Torrent, text string, overwrite bool)
 
 	// Completion, if set, keeps which pieces are complete between runs, for
 	// every torrent of the session; the caller closes it after the session.

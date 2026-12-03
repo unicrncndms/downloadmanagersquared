@@ -275,7 +275,7 @@ func TestUploadedKeepsWhatALeavingLineSent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sw.info.Name), sw.data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir})
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Owned: sw.owned(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func TestTimeLeftIgnoresTheDataTheCheckFinds(t *testing.T) {
 	defer s.Close()
 	var n atomic.Int32
 	s.SetIfaces([]Iface{slowed(sw.iface("wlan", &n), 256<<10)})
-	tor, _ := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: dir, Info: sw.infoBytes(t)})
+	tor, _ := s.Add(State{ID: "t1", Magnet: sw.magnet(), Dir: dir, Owned: sw.owned(dir), Info: sw.infoBytes(t)})
 	tor.Start()
 	defer tor.Stop(download.StatusPaused)
 	waitFor(t, "a time left", 30*time.Second, func() bool { return tor.Summary().ETA > 0 })

@@ -304,7 +304,13 @@ var methods = map[string]handler{
 		if !j.Summary().Actions.DeleteFile {
 			return nil, errors.New("only a finished download's file can be deleted")
 		}
-		if err := recycleFile(j.Path()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		var err error
+		if tor, ok := j.(*torrent.Torrent); ok {
+			err = tor.DeleteFiles(recycleFile) // its own files only: its folder can hold others'
+		} else {
+			err = recycleFile(j.Path())
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
 		return nil, e.Remove(p.ID, false) // the file is gone: so is its row

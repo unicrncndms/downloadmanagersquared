@@ -107,7 +107,7 @@ func TestAHundredThousandFilesStayInTheSaveFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "save")
-	for i, p := range diskPaths(dir, &inf) {
+	for i, p := range diskPaths(dir, diskName(&inf), &inf) {
 		if rel, err := filepath.Rel(dir, p); err != nil || !filepath.IsLocal(rel) {
 			t.Fatalf("file %d at %q leaves the save folder", i, p)
 		}
@@ -140,7 +140,7 @@ func TestHostileNamesStayInTheSaveFolderAndPlain(t *testing.T) {
 		"no name":          {Files: []metainfo.FileInfo{{Path: []string{"..", "x"}}}},
 		"8.3 and long":     {Name: "PROGRA~1", Files: []metainfo.FileInfo{{Path: []string{strings.Repeat("é", 300)}}}},
 	} {
-		for i, p := range diskPaths(dir, info) {
+		for i, p := range diskPaths(dir, diskName(info), info) {
 			if p == "" {
 				continue
 			}

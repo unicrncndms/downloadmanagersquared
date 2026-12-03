@@ -318,6 +318,12 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 				defer e.mu.Unlock()
 				return e.settings.PeersPerLine
 			},
+			OnExists: func() string { // the engine's values are the torrent's
+				e.mu.Lock()
+				defer e.mu.Unlock()
+				return e.settings.OnExists
+			},
+			Ask:        e.askTorrent,
 			ETAWindow:  e.ETAWindow,
 			Port:       ports[m],
 			Version:    Version,

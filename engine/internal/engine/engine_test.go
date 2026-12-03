@@ -476,15 +476,26 @@ func TestRemovingAnUnfinishedTorrentDeletesItsPartialFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Shutdown()
-	id := queuedTorrent(t, e, 7) // named t7
-	j, _ := e.queue.Get(id)
-	part := filepath.Join(j.(*torrent.Torrent).State().Dir, "t7.part")
+	dir := t.TempDir()
+	m := fmt.Sprintf("magnet:?xt=urn:btih:%040x&dn=t7", 7)
+	// Its own file, from an earlier run; a file of another's name beside it.
+	tor, err := e.session(paths.Off).Add(torrent.State{ID: newID(), Magnet: download.Secret(m), Dir: dir, Status: download.StatusQueued,
+		Added: time.Now(), Owned: []string{filepath.Join(dir, "t7")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.queue.Add(tor)
+	part, other := filepath.Join(dir, "t7.part"), filepath.Join(dir, "t8.part")
 	os.WriteFile(part, []byte("half"), 0o644)
-	if err := e.Remove(id, true); err != nil {
+	os.WriteFile(other, []byte("half"), 0o644)
+	if err := e.Remove(tor.ID(), true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(part); err == nil {
 		t.Fatal("the partial file of a removed unfinished torrent is still there")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("a file the torrent never created was deleted")
 	}
 }
 

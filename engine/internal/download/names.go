@@ -39,6 +39,11 @@ func uniqueName(dir, name string, suffixes ...string) string {
 	return cand
 }
 
+// UniqueName is name, or name (1), (2)... the first unused in dir with each of the suffixes.
+func UniqueName(dir, name string, suffixes ...string) string {
+	return uniqueName(dir, name, suffixes...)
+}
+
 // Landing is the landing page the download was added with and the file name it
 // has or will most likely get, for telling a repeat of it (ticket 07).
 func (d *Download) Landing() (page, name string) {
