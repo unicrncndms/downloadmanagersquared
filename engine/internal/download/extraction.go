@@ -561,17 +561,23 @@ func (e *Extraction) record(parts []archivePart, res archive.Result) {
 	// res.Freed is on the parts already: saveFreed recorded it before it was freed.
 	for _, fl := range res.Failed {
 		log.Printf("%s: a %s failed (%s), fetching it again", e.who, filepath.Ext(fl.Entry.Name), fl.Reason)
-		e.refetch(parts, fl.Range, nil)
+		if !slices.ContainsFunc(twice, func(t *archive.Failure) bool { return t.Range == fl.Range }) {
+			e.refetch(parts, fl.Range, nil)
+		}
 	}
 	for _, fl := range twice {
 		msg := fmt.Sprintf("Paused: %s came out wrong twice (%s). Resume to download it again", fl.Entry.Name, fl.Reason)
-		idx, _ := e.parts.Cut(fl.Range)
-		for _, i := range idx {
+		idx, local := e.parts.Cut(fl.Range)
+		for k, i := range idx {
 			if p := parts[i]; p != nil {
+				// Put back and paused in one go: refetched at once and paused after
+				// the step, a part could fetch it a third time and complete first.
+				w := Range{local[k].Start, local[k].End}
+				stop := func() { p.refetch(w); p.pause(msg) }
 				if e.later != nil {
-					e.later(func() { p.pause(msg) })
+					e.later(stop)
 				} else {
-					p.pause(msg)
+					stop()
 				}
 			}
 		}
