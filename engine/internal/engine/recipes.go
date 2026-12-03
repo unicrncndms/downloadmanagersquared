@@ -109,6 +109,9 @@ func openStepBacks(dir string) *stepBacks {
 func (e *Engine) addStepBacks(p stepBacksParams) (map[string]int, error) {
 	s := e.stepBacks
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := make(map[string]int, len(s.m))
+	maps.Copy(next, s.m)
 	changed := false
 	for host, n := range p.StepBacks {
 		if host == "" || n < 0 {
@@ -117,16 +120,15 @@ func (e *Engine) addStepBacks(p stepBacksParams) (map[string]int, error) {
 		if have, ok := s.m[host]; ok && (have == n || !p.Set) {
 			continue
 		}
-		s.m[host], changed = n, true
+		next[host], changed = n, true
 	}
-	all := maps.Clone(s.m)
-	var err error
-	if changed {
-		err = atomicfile.WriteJSON(s.path, all)
+	if !changed {
+		return next, nil
 	}
-	s.mu.Unlock()
-	if changed {
-		e.broadcast("stepBacks", all)
+	if err := atomicfile.WriteJSON(s.path, next); err != nil {
+		return nil, err
 	}
-	return all, err
+	s.m = next
+	e.broadcast("stepBacks", next)
+	return maps.Clone(next), nil
 }

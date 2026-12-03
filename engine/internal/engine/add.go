@@ -57,12 +57,13 @@ type AddRequest struct {
 	KeyPass   string `json:"keyPass"`  // its passphrase: never logged
 	CheckDup  bool   `json:"checkDup"` // asks before adding a link already in the list (the Add box); the list's id comes back instead
 	Ask       bool   `json:"ask"`      // with CheckDup: a link already in the list is held for the user's answer (asks.go) instead of answered with duplicate
-	Answered  string `json:"answered"` // set by the engine when a held question is answered: "rename" or "replace" (the file is already there), "again"
 	// CookieStore is the browser's cookie store (container) the download came from.
 	CookieStore string `json:"cookieStore"`
 	Private     bool   `json:"private"` // from a private window: kept in memory only, no state file
 
-	login download.Secret // the link's user:password, split off it: a .torrent or Metalink link sends it too
+	login       download.Secret // the link's user:password, split off it: a .torrent or Metalink link sends it too
+	answered    string          // the choice made for a held question
+	replacePath string          // the path shown in a held file question
 }
 
 // cleanDir is a folder the user chose: "" (none), or an absolute path on a
@@ -315,9 +316,14 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		CookieStore: r.CookieStore, Private: r.Private, Dir: dir, Filename: download.SanitizeFilename(r.Filename),
 		Size: -1, Status: download.StatusQueued, Added: time.Now(), SHA256: sha, MD5: md,
 	}
-	if name := nameOf(r); r.Answered == "replace" && name != "" && plainLink(r) {
+	if r.answered == "replace" {
+		name := nameOf(r)
+		if filepath.Join(dir, name) != r.replacePath {
+			e.mu.Unlock()
+			return "", errors.New("the download destination changed: add the link again to confirm where to save it")
+		}
 		// The file the user was warned about, by that name: the server's own name for it may differ.
-		st.Filename, st.Replace = name, filepath.Join(st.Dir, name)
+		st.Filename, st.Replace = name, r.replacePath
 	}
 	if st.Filename == "" {
 		// A link that names a part of a split archive: known as one before it

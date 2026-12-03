@@ -110,6 +110,9 @@ func (e *Engine) RecordRecipe(id string) error {
 		e.ownLearning[id] = true
 		own := e.own
 		e.mu.Unlock()
+		if err := e.checkRecordingDownload(id); err != nil {
+			return err
+		}
 		log.Printf("recording a recipe for %s via %s in the engine's browser", id, req.IfaceName)
 		go e.startOwn(own, req)
 		return nil
@@ -124,8 +127,25 @@ func (e *Engine) RecordRecipe(id string) error {
 	req.Learn = true
 	e.learning[id] = c
 	e.mu.Unlock()
+	if err := e.checkRecordingDownload(id); err != nil {
+		return err
+	}
 	log.Printf("recording a recipe for %s via %s", id, req.IfaceName)
 	c.Emit("resolve", req)
+	return nil
+}
+
+// checkRecordingDownload runs without e.mu: queue operations take their own
+// lock, and queue callbacks may need e.mu. Removal clears recordings after
+// removing the row, so either it or this check cleans up a racing recording.
+func (e *Engine) checkRecordingDownload(id string) error {
+	if _, err := e.queue.Get(id); err != nil {
+		e.mu.Lock()
+		delete(e.learning, id)
+		delete(e.ownLearning, id)
+		e.mu.Unlock()
+		return err
+	}
 	return nil
 }
 

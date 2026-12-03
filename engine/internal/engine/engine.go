@@ -593,9 +593,16 @@ func (e *Engine) noticeVPN(up bool) {
 }
 
 func (e *Engine) saveSettingsLocked() {
-	if err := atomicfile.WriteJSON(filepath.Join(e.dir, "settings.json"), e.settings); err != nil {
-		log.Printf("saving settings: %v", err)
+	e.saveSettings(e.settings)
+}
+
+func (e *Engine) saveSettings(s Settings) error {
+	if err := atomicfile.WriteJSON(filepath.Join(e.dir, "settings.json"), s); err != nil {
+		err = fmt.Errorf("saving settings: %w", err)
+		log.Print(err)
+		return err
 	}
+	return nil
 }
 
 func (e *Engine) ETAWindow() time.Duration {
@@ -660,8 +667,11 @@ func (e *Engine) Finished(d *download.Download) {
 }
 
 // groupNotice is the balloon for a group's files once all of them have ended:
-// "" and false while one still goes, waits or is paused.
+// "" and false if the group is empty or one still goes, waits or is paused.
 func groupNotice(group []download.Summary) (title, msg string, ok bool) {
+	if len(group) == 0 {
+		return "", "", false
+	}
 	failed := 0
 	for _, s := range group {
 		switch s.Status {
@@ -799,13 +809,18 @@ func (e *Engine) moveTorrent(t *torrent.Torrent, m paths.Mode) error {
 	if st.VPN == m {
 		return nil
 	}
-	if t.Active() {
+	active := t.Active()
+	if active || st.WaitVPN {
 		as := download.StatusQueued // back in line, keeping its place
 		if !st.Finished.IsZero() {
 			as = torrent.StatusSeeding
 		}
-		t.Stop(as)
-		st = t.State()
+		if active {
+			t.Stop(as)
+			st = t.State()
+		} else {
+			st.Status, st.Error = as, ""
+		}
 	}
 	st.VPN, st.WaitVPN = m, false
 	nt, err := e.session(m).Add(st)
@@ -1088,6 +1103,7 @@ func (e *Engine) forgetResolves(ids []string) {
 	e.mu.Lock()
 	own := e.own
 	for _, id := range ids {
+		delete(e.learning, id)
 		delete(e.ownLearning, id)
 	}
 	defer func() {

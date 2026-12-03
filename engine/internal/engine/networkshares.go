@@ -107,7 +107,9 @@ func (e *Engine) approvePickedDestination(dir string) (string, error) {
 		if root == "" {
 			return "", errors.New("choose the network path directly because Windows could not identify the mapped share")
 		}
-		e.applySettings(func(s *Settings) { s.rememberShare(root) })
+		if _, err := e.applySettings(func(s *Settings) { s.rememberShare(root) }); err != nil {
+			return "", err
+		}
 	}
 	return dir, nil
 }
