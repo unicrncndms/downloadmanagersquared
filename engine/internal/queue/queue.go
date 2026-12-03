@@ -279,7 +279,7 @@ func (q *Queue) startIfListed(e Entry) {
 	q.startMu.Lock()
 	defer q.startMu.Unlock()
 	q.mu.Lock()
-	_, listed := q.byID[e.ID()]
+	listed := q.byID[e.ID()] == e // the same instance: Replace may have put another under this id
 	q.mu.Unlock()
 	if listed {
 		e.Start()
