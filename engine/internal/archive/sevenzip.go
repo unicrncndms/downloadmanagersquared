@@ -237,7 +237,7 @@ func build7z(zr *sevenzip.Reader, dirStart int64, password bool) (a *Archive, er
 		empty := reflect.ValueOf(f).Elem().FieldByName("FileHeader").FieldByName("isEmptyStream").Bool()
 		sf := sevenFile{index: i, block: -1}
 		sf.Stored, sf.Dir, sf.Size = f.Name, mode.IsDir(), int64(f.UncompressedSize)
-		sf.CRC32, sf.noCRC, sf.Modified, sf.ReadOnly = f.CRC32, f.CRC32 == 0, f.Modified, f.Attributes&1 != 0
+		sf.CRC32, sf.noCRC, sf.Modified, sf.ReadOnly = f.CRC32, !f.CRC32Defined, f.Modified, f.Attributes&1 != 0
 		if !empty && !sf.Dir {
 			if f.Stream < 0 || f.Stream >= len(blocks) {
 				return nil, errNot7z

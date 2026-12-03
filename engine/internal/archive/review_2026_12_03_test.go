@@ -41,3 +41,14 @@ func TestReview51RarNameCollision(t *testing.T) {
 		t.Fatalf("name collision accepted without error; output %v", got)
 	}
 }
+
+// A 7z digest that is defined and zero is still a checksum.
+func TestReview54SevenZipDefinedZeroCRC(t *testing.T) {
+	b := sevenZipBytes(szFile{name: "a.txt", data: []byte("hello"), crc: 0}) // "hello" does not have CRC 0
+	parent := t.TempDir()
+	_, res, err := extract7zHere(t, b, parent)
+	if err == nil && len(res.Failed) == 0 {
+		got, _ := os.ReadFile(filepath.Join(parent, "out", "a.txt"))
+		t.Fatalf("wrong bytes published (%q) despite a defined CRC of 0; done %v", got, res.Done)
+	}
+}
