@@ -52,17 +52,26 @@ func (c *Cache) Lookup(ctx context.Context, key string, look func(context.Contex
 			}
 			e = &entry{done: make(chan struct{})}
 			c.hits[key] = e
+			done := e.done
 			c.mu.Unlock()
-			// The lookup must not die with the first caller's context.
-			e.ips, e.err = look(context.WithoutCancel(ctx))
-			c.mu.Lock()
-			e.at = c.now()
-			if e.err != nil || len(e.ips) == 0 {
-				delete(c.hits, key)
+			// The lookup must not die with the first caller's context, nor hold it up.
+			go func() {
+				ips, err := look(context.WithoutCancel(ctx))
+				c.mu.Lock()
+				e.ips, e.err = ips, err
+				e.at = c.now()
+				if e.err != nil || len(e.ips) == 0 {
+					delete(c.hits, key)
+				}
+				close(e.done)
+				e.done = nil
+				c.mu.Unlock()
+			}()
+			select {
+			case <-done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
 			}
-			close(e.done)
-			e.done = nil
-			c.mu.Unlock()
 			return c.answer(e)
 		case e.done != nil:
 			done := e.done
