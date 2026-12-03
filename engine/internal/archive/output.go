@@ -51,9 +51,47 @@ func outputInfo(root *os.Root, path string) (os.FileInfo, error) {
 		return nil, outputError(root, err)
 	}
 	if attr, ok := info.Sys().(*syscall.Win32FileAttributeData); ok && attr.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return nil, &os.PathError{Op: "extract", Path: filepath.Join(root.Name(), path), Err: errOutputLink}
+		f, err := root.OpenFile(path, os.O_RDONLY|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		if err != nil {
+			return nil, outputError(root, err)
+		}
+		defer f.Close()
+		if err := checkReparseTag(f); err != nil {
+			return nil, err
+		}
+		return f.Stat()
 	}
 	return info, nil
+}
+
+// A cloud placeholder or a deduplicated file can have a reparse tag without
+// redirecting name resolution. Windows reserves bit 29 for name surrogates.
+func checkReparseTag(f *os.File) error {
+	var info struct {
+		attributes uint32
+		tag        uint32
+	}
+	err := windows.GetFileInformationByHandleEx(windows.Handle(f.Fd()), windows.FileAttributeTagInfo,
+		(*byte)(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
+	runtime.KeepAlive(f)
+	if err != nil {
+		return &os.PathError{Op: "extract", Path: f.Name(), Err: err}
+	}
+	if info.attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && info.tag&0x20000000 != 0 {
+		return &os.PathError{Op: "extract", Path: f.Name(), Err: errOutputLink}
+	}
+	return nil
+}
+
+// Go marks some file-backed reparse points irregular. outputInfo has already
+// checked their tag. Keep refusing directories, sockets and other file types.
+func outputIsFile(info os.FileInfo) bool {
+	if info.Mode().IsRegular() {
+		return true
+	}
+	attr, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	return ok && info.Mode().Type() == os.ModeIrregular &&
+		attr.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) == windows.FILE_ATTRIBUTE_REPARSE_POINT
 }
 
 // An Extract call and background output operations share the rooted handle.
@@ -126,7 +164,7 @@ func (x *Extractor) openOutput() (*os.Root, error) {
 	return out, nil
 }
 
-// checkOutput rejects existing reparse points along a relative output path.
+// checkOutput rejects existing name surrogates along a relative output path.
 // The rooted operations also confine access if a path changes after the check.
 func (x *Extractor) checkOutput(path string) error {
 	for p := filepath.ToSlash(path); p != "" && p != "."; p = parent(p) {
@@ -166,10 +204,10 @@ func (x *Extractor) removeTemp(path string) error {
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() {
+	if !outputIsFile(info) {
 		return &os.PathError{Op: "extract", Path: filepath.Join(x.dir, path), Err: os.ErrExist}
 	}
-	f, err := x.out.Open(path)
+	f, err := x.out.OpenFile(path, os.O_RDONLY|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -262,7 +300,7 @@ func (x *Extractor) finish(e Entry, out *os.File, path string) (err error) {
 		return &os.PathError{Op: "extract", Path: out.Name(), Err: errOutputLink}
 	}
 	// A file left from an attempt whose end wasn't saved may be read-only.
-	if fi, err := outputInfo(x.out, path); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o200 == 0 {
+	if fi, err := outputInfo(x.out, path); err == nil && outputIsFile(fi) && fi.Mode().Perm()&0o200 == 0 {
 		if err := x.makeWritable(path, fi); err != nil {
 			return err
 		}
@@ -319,8 +357,11 @@ func checkOutputFile(f *os.File, info os.FileInfo) error {
 	if err != nil {
 		return err
 	}
-	if attrs.NumberOfLinks != 1 || attrs.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || !os.SameFile(info, got) {
+	if attrs.NumberOfLinks != 1 || !os.SameFile(info, got) {
 		return &os.PathError{Op: "extract", Path: f.Name(), Err: errOutputLink}
+	}
+	if attrs.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return checkReparseTag(f)
 	}
 	return nil
 }
