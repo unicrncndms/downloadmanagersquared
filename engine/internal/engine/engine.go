@@ -862,10 +862,10 @@ func (e *Engine) chooseTorrentVPN(id, vpn string) (*torrent.Torrent, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := e.queue.Replace(t, nt); err != nil {
+	// Started with the replacement, under the queue's gate: learns the files through the chosen paths, or goes back to choosing them.
+	if err := e.queue.ReplaceStart(t, nt); err != nil {
 		return nil, err
 	}
-	nt.Start() // learn the files through the chosen paths, or back to choosing them
 	return nt, nil
 }
 

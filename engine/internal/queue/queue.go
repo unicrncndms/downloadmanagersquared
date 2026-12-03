@@ -164,15 +164,25 @@ func (q *Queue) List() []Entry {
 }
 
 // Replace swaps old for e in its place, unless old was replaced or removed meanwhile.
-func (q *Queue) Replace(old, e Entry) error {
+func (q *Queue) Replace(old, e Entry) error { return q.replace(old, e, false) }
+
+// ReplaceStart is Replace, then starts e: under the same gate as Remove, so a
+// removal can't take the row out between the two and leave e running without one.
+func (q *Queue) ReplaceStart(old, e Entry) error { return q.replace(old, e, true) }
+
+func (q *Queue) replace(old, e Entry, start bool) error {
 	q.startMu.Lock() // ordered against Schedule's starts and Remove, like them
 	defer q.startMu.Unlock()
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	if q.byID[old.ID()] != old {
+		q.mu.Unlock()
 		return fmt.Errorf("%q changed meanwhile", old.ID())
 	}
 	q.byID[e.ID()], q.dirty[e.ID()] = e, true
+	q.mu.Unlock()
+	if start {
+		e.Start()
+	}
 	return nil
 }
 

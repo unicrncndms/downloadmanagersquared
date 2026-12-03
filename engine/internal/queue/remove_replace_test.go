@@ -31,3 +31,15 @@ func TestRemoveDiscardsTheInstanceItTookOut(t *testing.T) {
 		t.Fatal("the replacement left the queue without being discarded")
 	}
 }
+
+// A removal that wins the gate before ReplaceStart leaves the replacement
+// unstarted; one that comes after discards the started instance.
+func TestReplaceStartDoesNotStartAnEntryOfARemovedRow(t *testing.T) {
+	old := queued(true)
+	q := newQueue(t, old)
+	repl := &fake{id: old.id, status: download.StatusQueued, yields: true, mode: old.mode}
+	q.Remove(old.id, false)
+	if err := q.ReplaceStart(old, repl); err == nil || repl.running {
+		t.Fatalf("err %v, replacement running %v", err, repl.running)
+	}
+}
