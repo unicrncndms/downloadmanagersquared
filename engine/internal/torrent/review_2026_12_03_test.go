@@ -450,7 +450,7 @@ func TestLegacyStateOwnsNoSkippedFileThatWasThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	tor.Start()
-	waitFor(t, "its files claimed", 10*time.Second, func() bool { return len(tor.State().Owned) > 0 })
+	waitFor(t, "its files claimed", 10*time.Second, func() bool { return tor.Status() == download.StatusRunning })
 	tor.Discard(true)
 	if string(rvRead(mine)) != "mine" {
 		t.Fatal("deleting the torrent deleted a skipped file the user had")
@@ -529,4 +529,52 @@ func TestPauseWhileTheStorageOpensDoesNotHang(t *testing.T) {
 		t.Fatal("pausing while the storage opens hung")
 	}
 	s.Close()
+}
+
+// A file the torrent never wrote is not its own: a file put at a skipped
+// file's path after the download is not deleted with the torrent's files.
+func TestDeleteFilesKeepsAFileTheTorrentNeverWrote(t *testing.T) {
+	t.Parallel()
+	sw := newMultiSwarm(t, 1, 256<<10, 256<<10) // a piece each: no piece shared
+	var peers atomic.Int32
+	s := rvSession(t, Config{Ratio: rvForever})
+	s.SetIfaces([]Iface{sw.iface("eth", &peers)})
+	dir := t.TempDir()
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Name: "pack", Skip: []int{1}, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	defer tor.Stop(download.StatusPaused)
+	waitFor(t, "the torrent to seed", 30*time.Second, func() bool { return tor.Status() == StatusSeeding })
+	mine := filepath.Join(dir, "pack", "f1.bin")
+	os.WriteFile(mine, []byte("mine"), 0o644)
+	if err := tor.DeleteFiles(os.Remove); err != nil {
+		t.Fatal(err)
+	}
+	if string(rvRead(mine)) != "mine" {
+		t.Fatal("deleting the torrent's files deleted a file it never wrote")
+	}
+}
+
+// A chosen file not written yet is not the torrent's either: one put at its
+// path while the torrent was paused is not deleted with the torrent.
+func TestAFileAtAPathNotWrittenYetIsNotTheTorrents(t *testing.T) {
+	t.Parallel()
+	sw := newSwarm(t, 0, 1<<20) // no peers: nothing is written
+	s := rvSession(t, Config{})
+	dir := t.TempDir()
+	tor, err := s.Add(State{ID: "t1", Magnet: sw.magnet(), Info: sw.infoBytes(t), Dir: dir, Status: download.StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor.Start()
+	waitFor(t, "the download to start", 10*time.Second, func() bool { return tor.Status() == download.StatusRunning })
+	tor.Stop(download.StatusPaused)
+	mine := filepath.Join(dir, sw.info.Name)
+	os.WriteFile(mine, []byte("mine"), 0o644)
+	tor.Discard(true)
+	if string(rvRead(mine)) != "mine" {
+		t.Fatal("deleting the torrent deleted a file put at a path it had not written")
+	}
 }

@@ -111,6 +111,8 @@ type Torrent struct {
 	active   bool       // in the swarm, in any phase
 	held     bool       // holds the session's lines (acquire, matched by release)
 	opened   bool       // claim settled its files: its lines open their storage
+	theirs   []string   // as claim found them: paths holding something that is not the torrent's
+	unowned  []int      // as claim found them: files at paths nothing held, the torrent's once written
 	slot     bool       // checking or downloading after the queue started it: holds a queue slot
 	upBase   int64      // st.Uploaded when this run joined the swarm
 	upDone   int64      // what lines that left since then uploaded
@@ -434,6 +436,7 @@ func (t *Torrent) run(ctx context.Context) {
 	if t.shared != nil { // read as the storage opens: by this goroutine, or by addLine after it reads opened
 		t.shared.protect = t.protectedPiecesLocked(at.Info())
 		t.shared.root = t.rootLocked(at.Info())
+		t.shared.wrote = make([]atomic.Bool, at.Info().NumPieces())
 	}
 	t.mu.Unlock()
 	t.openStorage(ctx)
@@ -681,6 +684,7 @@ func (t *Torrent) poll(ctx context.Context, every time.Duration, fetch bool, don
 			if len(lts) > 0 && lts[0].at.Info() != nil { // the one walk of the files: Summary and the finish check read it
 				t.wantDone, t.wantSize = wanted(lts[0].at, t.st.Skip)
 				t.allIn, t.allInSkip = allVerified(lts[0].at, t.st.Skip), t.st.Skip
+				t.recordWrittenLocked()
 				t.pmap, t.pmapBy, t.pmapPart = t.pieceMapOf(lts[0].at)
 			}
 			t.speed.Update(fetched, every)
@@ -887,7 +891,9 @@ func (t *Torrent) SetFiles(files []bool) error {
 		return err
 	}
 	// Once claim settled its files, a file ticked now must not write into one that is not its own.
-	if paths := diskPaths(t.st.Dir, t.rootLocked(info), info); len(t.st.Owned) > 0 {
+	if t.opened {
+		t.recordWrittenLocked() // a file it wrote is no conflict
+		paths := diskPaths(t.st.Dir, t.rootLocked(info), info)
 		if c := t.conflictsLocked(info, paths, skip); len(c) > 0 {
 			return fmt.Errorf("%s is already there and is not this torrent's: move it away first", filepath.Base(paths[c[0]]))
 		}
@@ -1079,6 +1085,7 @@ func (t *Torrent) Discard(deleteFiles bool) {
 // returns the first error but del's not-exist.
 func (t *Torrent) DeleteFiles(del func(string) error) error {
 	t.mu.Lock()
+	t.recordWrittenLocked()
 	owned, adopted, dir := slices.Clone(t.ownedLocked()), t.st.Adopted, filepath.Clean(t.st.Dir)
 	t.mu.Unlock()
 	var first error
@@ -1252,6 +1259,7 @@ func (t *Torrent) dropLocked() {
 			t.shared.settle()
 		}
 		t.stor.Close()
+		t.recordWrittenLocked()
 	}
 	t.balMu.Lock()
 	t.owner = nil

@@ -87,15 +87,16 @@ func (t *Torrent) conflictsLocked(info *metainfo.Info, paths []string, skip []in
 func (t *Torrent) claimLocked(info *metainfo.Info, setting string) (ok bool, ask string, overwrite bool) {
 	dir := t.st.Dir
 	paths := diskPaths(dir, t.rootLocked(info), info)
-	if t.st.legacy { // kept no record: its chosen files were its own, as before; a skipped one only if not there
+	if t.st.legacy { // kept no record: what is at its chosen paths was its own, as before
 		t.st.legacy = false
 		skipped := skipSet(t.st.Skip)
 		t.st.Owned = []string{}
 		for i, p := range paths {
-			if p != "" && (!has(skipped, i) || !exists(p) && !exists(p+".part")) {
+			if p != "" && !has(skipped, i) && (exists(p) || exists(p+".part")) {
 				t.st.Owned = append(t.st.Owned, p)
 			}
 		}
+		t.sortPathsLocked(info, paths)
 		return true, "", false
 	}
 	fail := func(msg string) (bool, string, bool) {
@@ -156,12 +157,50 @@ func (t *Torrent) claimLocked(info *metainfo.Info, setting string) (ok bool, ask
 			return false, here, how == ExistsOverwrite
 		}
 	}
-	for _, p := range paths { // what is not there yet, the torrent creates
-		if p != "" && !slices.Contains(t.st.Owned, p) && !exists(p) && !exists(p+".part") {
+	t.sortPathsLocked(info, paths)
+	return true, "", false
+}
+
+// sortPathsLocked sorts the paths that are not the torrent's yet, as the
+// storage is about to open: something there is someone else's (theirs); a
+// path nothing holds becomes the torrent's once the storage writes into it
+// (recordWrittenLocked), not before: a file put there meanwhile is not its own.
+func (t *Torrent) sortPathsLocked(info *metainfo.Info, paths []string) {
+	files := info.UpvertedFiles()
+	t.theirs, t.unowned = nil, nil
+	for i, p := range paths {
+		switch {
+		case p == "" || slices.Contains(t.st.Owned, p):
+		case exists(p) || exists(p+".part"):
+			t.theirs = append(t.theirs, p)
+		case files[i].Length == 0: // the storage creates it as it opens
 			t.st.Owned = append(t.st.Owned, p)
+		default:
+			t.unowned = append(t.unowned, i)
 		}
 	}
-	return true, "", false
+}
+
+// recordWrittenLocked makes the files the storage wrote a piece into the
+// torrent's own.
+func (t *Torrent) recordWrittenLocked() {
+	if t.shared == nil || len(t.unowned) == 0 {
+		return
+	}
+	info, err := t.infoLocked()
+	if err != nil {
+		return
+	}
+	files, paths, wrote := info.UpvertedFiles(), diskPaths(t.st.Dir, t.rootLocked(info), info), t.shared.wrote
+	t.unowned = slices.DeleteFunc(t.unowned, func(i int) bool {
+		for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(wrote); k++ {
+			if wrote[k].Load() {
+				t.st.Owned = append(t.st.Owned, paths[i])
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // claim is claimLocked as run calls it: false if the torrent left the swarm.
@@ -201,15 +240,14 @@ func (t *Torrent) AnswerExists(how string) error {
 // protectedPiecesLocked are the pieces of files that are not the torrent's
 // (a skipped file the user had at its path) or are being adopted: the storage
 // must never write them, nor move the file aside on a failed hash (a whole
-// check hashes skipped files' pieces too). Called after claim, when every path
-// not in Owned holds something.
+// check hashes skipped files' pieces too). Called after claim.
 // shortcut: a legacy state skips claim's conflict check, so a user's skipped
 // file sharing a piece with a chosen one stalls that piece; upgrade if seen.
 func (t *Torrent) protectedPiecesLocked(info *metainfo.Info) []bool {
 	out := make([]bool, info.NumPieces())
 	files := info.UpvertedFiles()
 	for i, p := range diskPaths(t.st.Dir, t.rootLocked(info), info) {
-		if p != "" && (!slices.Contains(t.st.Owned, p) || slices.Contains(t.st.Adopted, p)) {
+		if p != "" && (slices.Contains(t.theirs, p) || slices.Contains(t.st.Adopted, p)) {
 			for k := files[i].BeginPieceIndex(info.PieceLength); k < files[i].EndPieceIndex(info.PieceLength) && k < len(out); k++ {
 				out[k] = true
 			}
