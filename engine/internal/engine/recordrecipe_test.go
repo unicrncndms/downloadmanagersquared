@@ -216,3 +216,23 @@ func TestStepBacksAreSharedByEveryBrowser(t *testing.T) {
 		t.Fatal("step-backs lost across a restart")
 	}
 }
+
+func TestRecordingCheckClearsRemovedDownload(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	e.mu.Lock()
+	e.ownLearning["removed"] = true
+	e.mu.Unlock()
+	if err := e.checkRecordingDownload("removed"); err == nil {
+		t.Fatal("removed download accepted")
+	}
+	e.mu.Lock()
+	_, kept := e.ownLearning["removed"]
+	e.mu.Unlock()
+	if kept {
+		t.Fatal("removed download retained a recording")
+	}
+}
