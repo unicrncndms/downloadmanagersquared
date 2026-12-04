@@ -73,7 +73,7 @@ To go back, put the old exe back. To get the install as released, run the releas
 
 ### The extension
 
-- **Firefox (and its relatives):** `about:debugging` → *This Firefox* → *Load Temporary Add-on*, and pick `dist\downloadmanagersquared.xpi`. It is removed when Firefox closes. Its id is the one the engine's native-messaging manifest allows (`downloadmanagersquared@dms` in `extension/manifest.json` and `install.ExtensionID`). The release Firefox only takes signed extensions permanently.
+- **Firefox (and its relatives):** `about:debugging` → *This Firefox* → *Load Temporary Add-on*, and pick `dist\browser-extension-firefox.xpi`. It is removed when Firefox closes. Its id is the one the engine's native-messaging manifest allows (`downloadmanagersquared@dms` in `extension/manifest.json` and `install.ExtensionID`). The release Firefox only takes signed extensions permanently.
 - **Chrome and Edge:** `chrome://extensions` or `edge://extensions` → *Developer mode* → *Load unpacked*, and pick `dist\chromium`. That folder keeps the manifest's `key`, so the extension has the id the engine allows (`install.ChromiumExtensionID`). The store build in `dist\chromium-store` has no key and gets another id: it cannot talk to the engine.
 
 After a change to `extension/`, build again, and reload the extension on that page.

@@ -13,7 +13,7 @@ $dir = Join-Path ([IO.Path]::GetTempPath()) "dms-attach-$version-$([guid]::NewGu
 New-Item -ItemType Directory -Force $dir | Out-Null
 & (Join-Path $PSScriptRoot 'xpi-check.ps1') -Xpi $Xpi -Version $version
 
-$asset = Join-Path $dir 'downloadmanagersquared.xpi'
+$asset = Join-Path $dir 'browser-extension-firefox.xpi'
 Copy-Item $Xpi $asset -Force
 & (Join-Path $PSScriptRoot 'updates-json.ps1') -Tag $Tag -Dir $dir -Xpi $asset
 $files = @($asset) + @(Get-ChildItem (Join-Path $dir 'updates.json') -ErrorAction SilentlyContinue | ForEach-Object FullName)
@@ -24,7 +24,7 @@ if ($LASTEXITCODE) { throw 'uploading the extension failed' }
 gh release download $Tag --pattern '*.zip' --dir $dir --clobber --repo $repo
 if ($LASTEXITCODE) { throw 'downloading the zips failed' }
 $notes = Join-Path $dir 'notes.md'
-$zips = @(Get-ChildItem (Join-Path $dir '*.zip') | Where-Object { $_.Name -like 'downloadmanagersquared-*.zip' } | ForEach-Object FullName)
+$zips = @(Get-ChildItem (Join-Path $dir '*.zip') | Where-Object { $_.Name -in 'downloadmanagersquared-windows.zip', 'browser-extension-chrome-edge.zip' } | ForEach-Object FullName)
 $text = & (Join-Path $PSScriptRoot 'release-notes.ps1') -Tag $Tag -Files ($zips + $asset)
 [IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))
 # Two calls: GitHub refuses --latest on a release that is still a draft (HTTP 422),

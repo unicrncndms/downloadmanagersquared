@@ -37,7 +37,7 @@ Test-Zip 'downloadmanagersquared-windows.zip' {
 # The two extension packages: the extension's own folders, nothing built for development.
 $allowed = '^(manifest\.json|resolver-content\.js|(background|content|icons|lib|ui)/.*)$'
 $forbidden = '(^|/)(dev|test|tests|bundle|\.scratch|\.claude|node_modules)(/|$)|_test\.|\.go$|\.exe$|\.map$|\.ps1$|\.py$|\.env'
-foreach ($name in 'downloadmanagersquared-chromium.zip', 'downloadmanagersquared.xpi') {
+foreach ($name in 'browser-extension-chrome-edge.zip', 'browser-extension-firefox.xpi') {
     Test-Zip $name {
         param($zip)
         foreach ($e in (Get-ZipEntries $zip)) {
@@ -46,7 +46,7 @@ foreach ($name in 'downloadmanagersquared-chromium.zip', 'downloadmanagersquared
         }
         $m = Get-ZipText $zip 'manifest.json' | ConvertFrom-Json
         if ($Version -and $m.version -ne $Version) { $bad.Add("${name}: manifest version $($m.version), not $Version") }
-        if ($name -like '*chromium*' -and $m.PSObject.Properties['key']) { $bad.Add("${name}: the manifest has a key, which the Chrome Web Store refuses") }
+        if ($name -eq 'browser-extension-chrome-edge.zip' -and $m.PSObject.Properties['key']) { $bad.Add("${name}: the manifest has a key, which the Chrome Web Store refuses") }
         if ($name -like '*.xpi' -and $m.browser_specific_settings.gecko.id -ne 'downloadmanagersquared@dms') { $bad.Add("${name}: add-on id is $($m.browser_specific_settings.gecko.id)") }
     }
 }

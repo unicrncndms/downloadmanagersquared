@@ -32,8 +32,8 @@ test("check-dist.ps1 accepts the expected packages and names every stray file", 
   const chrome = { ...ok, "manifest.json": JSON.stringify({ version: "1.2.3" }) };
   const build = (over = {}) => {
     makeZip(path.join(dir, "downloadmanagersquared-windows.zip"), { "dms-engine.exe": "MZ", "dms-host.exe": "MZ", LICENSE: "l", "README.txt": "r", "THIRD-PARTY-NOTICES": "n", ...over.win });
-    makeZip(path.join(dir, "downloadmanagersquared-chromium.zip"), over.chrome || chrome);
-    makeZip(path.join(dir, "downloadmanagersquared.xpi"), over.xpi || ok);
+    makeZip(path.join(dir, "browser-extension-chrome-edge.zip"), over.chrome || chrome);
+    makeZip(path.join(dir, "browser-extension-firefox.xpi"), over.xpi || ok);
     fs.writeFileSync(path.join(dir, "dms-engine.exe"), over.exe || "MZ plain");
   };
   const check = () => { const r = psRun(script("check-dist.ps1"), ["-Dist", dir, "-Version", "1.2.3"]); return [r.status, r.stdout.toString()]; };

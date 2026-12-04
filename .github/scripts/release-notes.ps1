@@ -15,7 +15,7 @@ if (-not (Test-Path $curated)) {
 }
 
 $lines = @(
-    'Download downloadmanagersquared-windows.zip, extract it and run dms-engine.exe. Setup then adds the extension to your browser.'
+    'Download downloadmanagersquared-windows.zip, extract it and run dms-engine.exe; browser-extension-chrome-edge.zip and browser-extension-firefox.xpi are only for manual extension installs, since the stores install the extension.'
     ''
     (Get-Content -Raw -Encoding utf8 $curated).TrimEnd()
 )

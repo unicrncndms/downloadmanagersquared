@@ -24,6 +24,7 @@ test("release-notes.ps1 lists exactly the attached files' names and hashes, and 
   fs.writeFileSync(wrapper, `& '${script("release-notes.ps1")}' -Tag v1.1.0 -Files '${a}', '${b}'`);
   const r = runScript(wrapper, [], {});
   assert.equal(r.status, 0, r.err);
+  assert.match(r.out.split(/\r?\n/)[0], /downloadmanagersquared-windows\.zip.*browser-extension-chrome-edge\.zip.*browser-extension-firefox\.xpi.*manual.*stores/i);
   const items = [...r.out.matchAll(/^- `([^`]+)`: `([0-9a-f]{64})`$/gm)].map((m) => [m[1], m[2]]);
   assert.deepEqual(items, [["one.zip", sha(a)], ["two.xpi", sha(b)]]);
   assert.match(r.out, /<details><summary>SHA-256<\/summary>/);
@@ -91,7 +92,7 @@ function attach(xpiFiles, { stale = false } = {}) {
   const dir = tmpDir();
   const xpi = path.join(dir, "signed.xpi");
   makeZip(xpi, xpiFiles);
-  const zipA = path.join(dir, "downloadmanagersquared-windows.zip"), zipB = path.join(dir, "downloadmanagersquared-chromium.zip");
+  const zipA = path.join(dir, "downloadmanagersquared-windows.zip"), zipB = path.join(dir, "browser-extension-chrome-edge.zip");
   fs.writeFileSync(zipA, "WIN"); fs.writeFileSync(zipB, "CHR");
   const notesOut = path.join(dir, "notes-out.md");
   const staleDir = path.join(os.tmpdir(), "dms-attach-1.1.0");
@@ -116,9 +117,9 @@ test("attach.ps1 reports in the notes the hash of what it uploads, and ignores a
   const r = attach(good, { stale: true });
   assert.equal(r.status, 0, r.err + r.out);
   const items = [...r.notes.matchAll(/^- `([^`]+)`: `([0-9a-f]{64})`$/gm)].map((m) => m[1] + ":" + m[2]).sort();
-  assert.deepEqual(items, [`downloadmanagersquared-chromium.zip:${r.hashes.chromium}`, `downloadmanagersquared-windows.zip:${r.hashes.windows}`, `downloadmanagersquared.xpi:${r.hashes.xpi}`].sort());
+  assert.deepEqual(items, [`browser-extension-chrome-edge.zip:${r.hashes.chromium}`, `downloadmanagersquared-windows.zip:${r.hashes.windows}`, `browser-extension-firefox.xpi:${r.hashes.xpi}`].sort());
   assert.ok(!/old\.zip|other\.zip/.test(r.notes));
-  assert.ok(r.calls.some((c) => c.startsWith("gh release upload v1.1.0")), "uploaded");
+  assert.ok(r.calls.some((c) => c.startsWith("gh release upload v1.1.0") && c.includes("browser-extension-firefox.xpi")), "uploaded with the release name");
   assert.ok(r.calls.findIndex((c) => c.startsWith("gh release upload")) < r.calls.findIndex((c) => c.includes("--draft=false")), "published after the upload");
 });
 
