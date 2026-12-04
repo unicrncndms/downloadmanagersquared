@@ -66,14 +66,14 @@ Download ${params.id}` : method === "downloadLog" ? (window.fixture().logs || {}
     // The page-access switches, granted at once as if the browser's prompt were accepted; none in the Downloads window.
     get pageAccess() {
       if (hostFixture().openDownloads) return undefined;
-      const a = (window.fakeAccess = window.fakeAccess || { names: ["logins", "perip"], on: [], fns: [] });
+      const a = (window.fakeAccess = window.fakeAccess || { names: PermissionSwitches.available({ manifest_version: 2 }), on: [], fns: [] });
       const state = () => Promise.resolve({ names: a.names, on: a.on.slice() });
       return {
         state,
         set(name, on) {
           record({ pageAccess: name, on });
-          if (on) a.on = [...new Set([...a.on, name, ...PermissionSwitches.closure(name)])];
-          else a.on = a.on.filter((n) => !PermissionSwitches.closure(n).includes(name));
+          if (on) a.on = [...new Set([...a.on, ...PermissionSwitches.closure(name, a.names)])];
+          else a.on = a.on.filter((n) => !PermissionSwitches.closure(n, a.names).includes(name));
           a.fns.forEach((f) => f());
           return state();
         },

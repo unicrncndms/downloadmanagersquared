@@ -13,9 +13,11 @@ if (typeof browser !== "undefined" && !browser.contextualIdentities) $("containe
 for (const t of document.querySelectorAll("[data-icon]")) t.append(icon(t.dataset.icon));
 
 // While this page is open the background retries the engine within seconds (Engine.fast in background/engine.js).
+const vpnWarning = takeoverWarning();
 Host.subscribe((m) => {
   $("engine").hidden = m.connected;
   $("ready").hidden = !m.connected;
+  vpnWarning.settings(m.settings);
 });
 
-initWelcomeAccess($("more"));
+initWelcomeAccess($("more"), vpnWarning.access);

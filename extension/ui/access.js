@@ -4,13 +4,14 @@
 // one line the downloads list shows where a feature that is off would have mattered. Only the extension has them:
 // the Downloads window can't ask the browser for a permission, so it points to the Settings page in the browser.
 
-const ACCESS_SWITCHES = { logins: "pLogins", perip: "pPerip", magnet: "pMagnet" };
+const ACCESS_SWITCHES = { takeover: "pTakeover", logins: "pLogins", perip: "pPerip", magnet: "pMagnet" };
 
 // What each switch gives, said first, and what it asks the browser for (lib/permissions.js has the permissions themselves).
 // The Settings page and the welcome page both say it this way.
 const ACCESS_TEXT = {
+  takeover: { title: "Take over downloads before the browser starts them", gain: "Keeps eligible downloads out of Firefox’s Downloads panel. Firefox still makes the first request.", asks: "Asks for: all websites, control of download requests" },
   logins: { title: "Sites you're logged in to", gain: "Downloads behind a sign-in work.", asks: "Asks for: all websites, cookies" },
-  perip: { title: "One link per connection", gain: "For sites that give each address its own link. Turns on the one above too.", asks: "Asks for: all websites, tabs, navigation, proxy" },
+  perip: { title: "One link per connection", gain: "For sites that give each address its own link. Also enables sign-in access and early takeover where available.", asks: "Asks for: all websites, tabs, navigation, proxy" },
   magnet: { title: "Magnet and ftp links in pages", gain: "A click on one goes to DMS².", asks: "Asks for: all websites" },
 };
 
@@ -31,10 +32,11 @@ function wireAccess(access, draw, refresh) {
 }
 
 // The welcome page: the same switches, shown before the user ever opens Settings.
-function initWelcomeAccess(box) {
+function initWelcomeAccess(box, drawWarning) {
   const access = Host.pageAccess;
   if (!access) return;
   const draw = (s) => {
+    drawWarning(s);
     box.hidden = !s.names.length;
     for (const [name, id] of Object.entries(ACCESS_SWITCHES)) {
       if (!$(id)) continue;
@@ -55,13 +57,14 @@ function initWelcomeAccess(box) {
 }
 
 // The Settings page. Each switch shows what the browser has granted; a click asks, or gives it back.
-function initAccess() {
+function initAccess(drawWarning) {
   for (const [name, id] of Object.entries(ACCESS_SWITCHES)) document.querySelector(`label[for=${id}]`).replaceChildren(...accessLabel(name));
   const access = Host.pageAccess;
   for (const n of document.querySelectorAll(".access-window")) n.hidden = !!access;
   for (const n of document.querySelectorAll(".access-switches, .access-note")) n.hidden = !access;
   if (!access) return;
   const draw = (s) => {
+    drawWarning(s);
     for (const [name, id] of Object.entries(ACCESS_SWITCHES)) {
       $(id).closest(".setting").hidden = !s.names.includes(name);
       $(id).checked = s.on.includes(name);
@@ -77,6 +80,18 @@ function initAccess() {
   refresh();
   access.watch(refresh);
   wireAccess(access, draw, refresh);
+}
+
+// Both pages update this line when either the VPN mode or the browser grant changes.
+function takeoverWarning() {
+  const note = $("vpnOnlyWarn");
+  let settings, access;
+  const draw = () => { note.hidden = !PermissionSwitches.warnBeforeTakeover(settings, access); };
+  note.textContent = "With VPN only, the browser makes the first request outside the DMS² tunnel. To start through the tunnel, right-click the link and choose “Download with DMS²”.";
+  return {
+    settings(s) { settings = s; draw(); },
+    access(s) { access = s; draw(); },
+  };
 }
 
 // The downloads list: said in plain text, with the way to the switch.

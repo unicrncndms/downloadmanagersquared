@@ -362,7 +362,6 @@ for (const [id, [key, , parse]] of Object.entries(FIELDS).filter(([id]) => id !=
   $(id).addEventListener("change", () => $(id).reportValidity() && act("setSettings", { [key]: parse($(id).value) }, "Saved"));
 }
 $("sThreshold").addEventListener("input", () => $("sThreshold").setCustomValidity(dec($("sThreshold").value) >= 1 ? "" : "Enter 1 or more"));
-$("sVpnHttp").addEventListener("change", () => { $("vpnOnlyWarn").hidden = $("sVpnHttp").value !== "vpn"; });
 $("sAuto").addEventListener("change", () => act("setAutostart", { on: $("sAuto").checked }, "Saved"));
 for (const [id, [key]] of Object.entries(CHECKS)) $(id).addEventListener("change", () => act("setSettings", { [key]: $(id).checked }, "Saved"));
 // The tint shows while the slider moves, and is saved where it is let go.
@@ -759,7 +758,11 @@ loadSftpKeys();
 
 // --- wiring ---
 
-initAccess();
+const vpnWarning = takeoverWarning();
+initAccess(vpnWarning.access);
+for (const id of ["sVpnHttp", "sVpnTorrent"]) $(id).addEventListener("change", () => {
+  vpnWarning.settings({ vpnHttp: $("sVpnHttp").value, vpnTorrent: $("sVpnTorrent").value });
+});
 
 connectUI((m) => {
   renderConn(m);
@@ -772,7 +775,7 @@ connectUI((m) => {
   if (JSON.stringify(m.settings) !== JSON.stringify(latestSettings)) {
     latestSettings = m.settings;
     fillSettings(m.settings);
-    $("vpnOnlyWarn").hidden = m.settings.vpnHttp !== "vpn";
+    vpnWarning.settings(m.settings);
     renderAccents(m.settings);
     if (!piaSignedIn && document.activeElement !== $("vpnProvider")) showProvider(m.settings.vpnProvider || "");
   }

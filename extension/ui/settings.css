@@ -183,6 +183,7 @@ h3 .note { margin-left: var(--s2); font-weight: 400; }
 .access-switches label .t { font-weight: 500; }
 .access-switches label .d { margin-top: 2px; font-size: 12px; color: var(--muted); }
 .access-switches label .asks { margin-top: 2px; font-size: 12px; color: var(--muted); }
+#vpnOnlyWarn { color: var(--warn); }
 /* The keyboard's shortcuts: what, then its keys at the right. */
 .keys .setting { min-height: 40px; padding-top: var(--s2); padding-bottom: var(--s2); }
 /* A narrow page: a control that needs room goes under its name. */
