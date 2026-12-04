@@ -3,7 +3,7 @@
 // lib/permissions.js: which optional permissions each Page access switch needs, and when a download shows the logged-in hint.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { declaredOf, available, needs, asRequest, isOn, turnOff } = require("../lib/permissions.js");
+const { declaredOf, available, needs, asRequest, isOn, turnOff, warnBeforeTakeover } = require("../lib/permissions.js");
 
 // The optional sets the two manifests declare (manifest.test checks the manifests against these).
 const ff = {
@@ -23,8 +23,9 @@ test("declaredOf splits permissions, hosts and data categories, for MV2 and MV3 
   assert.deepEqual(dCr.data, []);
 });
 
-test("Firefox: logins asks for cookies and the blocking hook; per-IP also for everything logins asks for", () => {
-  assert.deepEqual(needs(["logins"], dFf), { permissions: ["cookies", "webRequest", "webRequestBlocking"], origins: ["<all_urls>"], data_collection: ["websiteActivity"] });
+test("Firefox: takeover and logins ask separately; per-IP needs both for its container", () => {
+  assert.deepEqual(needs(["takeover"], dFf), { permissions: ["webRequest", "webRequestBlocking"], origins: ["<all_urls>"], data_collection: [] });
+  assert.deepEqual(needs(["logins"], dFf), { permissions: ["cookies", "webRequest"], origins: ["<all_urls>"], data_collection: ["websiteActivity"] });
   const p = needs(["perip"], dFf);
   assert.deepEqual(p.permissions.sort(), ["cookies", "proxy", "tabs", "webNavigation", "webRequest", "webRequestBlocking"]);
   assert.deepEqual(p.origins, ["<all_urls>"]);
@@ -33,7 +34,8 @@ test("Firefox: logins asks for cookies and the blocking hook; per-IP also for ev
 
 test("Chromium: no proxy, blocking or data categories; the content script switch is offered there only", () => {
   assert.deepEqual(available(cr), ["logins", "perip", "magnet"]);
-  assert.deepEqual(available(ff), ["logins", "perip"]);
+  assert.deepEqual(available(ff), ["logins", "perip", "takeover"]);
+  assert.deepEqual(asRequest(needs(["takeover"], dCr)), {});
   const p = needs(["perip"], dCr);
   assert.deepEqual(p.permissions.sort(), ["cookies", "tabs", "webNavigation", "webRequest"]);
   assert.deepEqual(asRequest(p), { permissions: p.permissions, origins: ["<all_urls>"] });
@@ -43,21 +45,49 @@ test("Chromium: no proxy, blocking or data categories; the content script switch
 test("state reads the granted set; revoking one permission turns the switch off", () => {
   const all = { permissions: ["cookies", "webRequest", "webRequestBlocking"], origins: ["<all_urls>"] };
   assert.equal(isOn("logins", all, dFf), true);
+  assert.equal(isOn("takeover", all, dFf), true);
+  assert.equal(isOn("takeover", { ...all, permissions: ["cookies", "webRequest"] }, dFf), false);
+  assert.equal(isOn("takeover", all, dCr), false);
   assert.equal(isOn("perip", all, dFf), false);
   assert.equal(isOn("logins", { ...all, origins: [] }, dFf), false);
   assert.equal(isOn("logins", { permissions: ["cookies"], origins: ["<all_urls>"] }, dFf), false);
 });
 
 test("turning logins off turns per-IP off; per-IP off keeps what logins needs", () => {
-  const a = turnOff("logins", ["logins", "perip"], dFf);
+  const a = turnOff("logins", ["logins", "perip", "takeover"], dFf);
   assert.deepEqual(a.off.sort(), ["logins", "perip"]);
-  assert.deepEqual(a.remove.permissions.sort(), ["cookies", "proxy", "tabs", "webNavigation", "webRequest", "webRequestBlocking"]);
-  assert.deepEqual(a.remove.origins, ["<all_urls>"]);
-  const b = turnOff("perip", ["logins", "perip"], dFf);
+  assert.deepEqual(a.remove.permissions.sort(), ["cookies", "proxy", "tabs", "webNavigation"]);
+  assert.deepEqual(a.remove.origins, []);
+  const b = turnOff("perip", ["logins", "perip", "takeover"], dFf);
   assert.deepEqual(b.off, ["perip"]);
   assert.deepEqual(b.remove.permissions.sort(), ["proxy", "tabs", "webNavigation"]);
   assert.deepEqual(b.remove.origins, []);
   assert.deepEqual(b.remove.data_collection, ["websiteContent"]);
+});
+
+test("turning Firefox takeover off disables per-IP and returns blocking access while preserving logins", () => {
+  const a = turnOff("takeover", ["logins", "perip", "takeover"], dFf);
+  assert.deepEqual(a.off, ["perip", "takeover"]);
+  assert.deepEqual(a.remove.permissions.sort(), ["proxy", "tabs", "webNavigation", "webRequestBlocking"]);
+  assert.deepEqual(a.remove.origins, []);
+  assert.deepEqual(a.remove.data_collection, ["websiteContent"]);
+  assert.deepEqual(turnOff("takeover", ["takeover"], dFf).remove, needs(["takeover"], dFf));
+  assert.deepEqual(turnOff("logins", ["logins", "takeover"], dFf).remove, {
+    permissions: ["cookies"], origins: [], data_collection: ["websiteActivity"],
+  });
+});
+
+test("VPN-only warning covers both modes and Chromium, and hides with Firefox takeover granted", () => {
+  const firefoxOff = { names: available(ff), on: ["logins"] };
+  const firefoxOn = { names: available(ff), on: ["takeover"] };
+  const chromium = { names: available(cr), on: ["logins", "perip"] };
+  assert.equal(warnBeforeTakeover(undefined, firefoxOff), false);
+  assert.equal(warnBeforeTakeover({ vpnHttp: "alongside", vpnTorrent: "off" }, firefoxOff), false);
+  for (const settings of [{ vpnHttp: "vpn" }, { vpnTorrent: "vpn" }]) {
+    assert.equal(warnBeforeTakeover(settings, firefoxOff), true);
+    assert.equal(warnBeforeTakeover(settings, chromium), true);
+    assert.equal(warnBeforeTakeover(settings, firefoxOn), false);
+  }
 });
 
 test("Chromium: <all_urls> stays while the other switch that needs it is on", () => {
@@ -101,17 +131,30 @@ const { SWITCHES } = require("../lib/permissions.js");
 const mFf = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
 const mCr = chromiumManifest(mFf);
 
+test("the shared welcome and Settings switches all have permission table entries", () => {
+  const access = fs.readFileSync(path.join(__dirname, "../ui/access.js"), "utf8");
+  const settings = fs.readFileSync(path.join(__dirname, "../ui/settings.html"), "utf8");
+  const entries = require("node:vm").runInNewContext(access + "\nACCESS_SWITCHES;");
+  assert.deepEqual(Object.keys(entries).sort(), Object.keys(SWITCHES).sort());
+  const ids = [...settings.matchAll(/<label for="(p[A-Z]\w+)"><\/label>/g)].map((m) => m[1]);
+  assert.deepEqual(ids.sort(), Object.values(entries).sort());
+});
+
 test("every permission a switch names is declared optional where the browser has it, and never also required", () => {
   for (const m of [mFf, mCr]) {
     const d = declaredOf(m);
     for (const n of available(m)) {
       const s = SWITCHES[n];
       for (const p of s.permissions) {
-        const droppedHere = m === mCr && ["proxy", "webRequestBlocking"].includes(p);
+        const droppedHere = m === mCr && p === "proxy";
         assert.equal(d.permissions.includes(p), !droppedHere, `${n} ${p}`);
       }
       for (const o of s.origins) assert.ok(d.origins.includes(o), `${n} ${o}`);
     }
+    const mapped = needs(d.names, d);
+    assert.deepEqual(mapped.permissions.sort(), d.permissions.sort());
+    assert.deepEqual(mapped.origins.sort(), d.origins.sort());
+    assert.deepEqual(mapped.data_collection.sort(), d.data.sort());
     for (const p of [...d.permissions, ...d.origins]) assert.ok(!m.permissions.includes(p), p);
   }
 });

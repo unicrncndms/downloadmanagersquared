@@ -8,7 +8,8 @@ const assert = require("node:assert/strict");
 const { load } = require("./fake-background.js");
 
 const NONE = { permissions: ["nativeMessaging", "downloads", "storage", "contextMenus", "notifications", "contextualIdentities", "theme", "menus"], origins: [] };
-const LOGINS = { permissions: ["cookies", "webRequest", "webRequestBlocking"], origins: ["<all_urls>"] };
+const LOGINS = { permissions: ["cookies", "webRequest"], origins: ["<all_urls>"] };
+const TAKEOVER = { permissions: ["webRequest", "webRequestBlocking"], origins: ["<all_urls>"] };
 const PERIP = { permissions: ["proxy", "tabs", "webNavigation"], origins: [] };
 const named = (b, name) => b.calls.filter((c) => c[0] === name);
 const count = (b, name) => (b.listeners[name] || []).length;
@@ -41,13 +42,13 @@ test("the context menu works without tab.url: the click's page is used", async (
   assert.equal(b.engine.find((c) => c.method === "add").params.pageUrl, "https://site.test/p");
 });
 
-test("Logged-in downloads on: the blocking header hook and the sent-headers hook appear; revoked, they go", async () => {
-  const b = load({ granted: NONE });
+test("Logged-in downloads alone reads request headers and cookies with no early takeover", async () => {
+  const b = load({ granted: { permissions: [...NONE.permissions, ...LOGINS.permissions], origins: LOGINS.origins } });
+  assert.equal(count(b, "webRequest.onHeadersReceived"), 0, "webRequest alone doesn't imply the blocking grant");
   await b.settle();
   b.connect();
-  await b.grant(LOGINS);
-  assert.equal(b.get("canBlock()"), true);
-  assert.equal(count(b, "webRequest.onHeadersReceived"), 1);
+  assert.equal(b.get("canBlock()"), false);
+  assert.equal(count(b, "webRequest.onHeadersReceived"), 0);
   assert.equal(count(b, "webRequest.onSendHeaders"), 1);
   assert.equal(count(b, "webNavigation.onCommitted"), 0, "history is per-IP links'");
   assert.equal(b.Resolver.canResolve(), false);
@@ -61,6 +62,37 @@ test("Logged-in downloads on: the blocking header hook and the sent-headers hook
   assert.equal(count(b, "webRequest.onSendHeaders"), 0);
 });
 
+test("early takeover alone cancels at response headers without forwarding cookies; revoking blocking restores basic capture", async () => {
+  const b = load({ granted: NONE });
+  await b.settle();
+  b.connect();
+  const hook = "webRequest.onHeadersReceived";
+  const url = "https://cdn.test/early.iso";
+  const response = {
+    method: "GET", statusCode: 200, type: "main_frame", url, requestId: "early", tabId: 5,
+    responseHeaders: [{ name: "Content-Type", value: "application/octet-stream" }, { name: "Content-Length", value: "200000000" }],
+  };
+  await b.grant({ permissions: TAKEOVER.permissions });
+  assert.equal(count(b, hook), 0, "also needs host access");
+  await b.grant({ origins: TAKEOVER.origins });
+  assert.equal(count(b, hook), 1);
+  assert.equal(count(b, "webRequest.onSendHeaders"), 0);
+  const [result] = await Promise.all(b.fire(hook, response));
+  assert.equal(result.cancel, true);
+  await b.settle();
+  const adds = () => b.engine.filter((c) => c.method === "add").map((c) => c.params);
+  assert.equal(adds()[0].url, url);
+  assert.equal(adds()[0].cookie, "");
+  const removed = b.revoke({ permissions: ["webRequestBlocking"] });
+  assert.equal(b.Capture.onHeaders(response).cancel, undefined, "revocation takes effect before the next grant read");
+  await removed;
+  assert.equal(count(b, hook), 0);
+  const fallback = "https://cdn.test/fallback.iso";
+  await Promise.all(b.fire("downloads.onCreated", { id: 2, url: fallback, totalBytes: 200e6, filename: "fallback.iso" }));
+  await b.settle();
+  assert.deepEqual(adds().map((p) => p.url), [url, fallback]);
+});
+
 test("Per-IP links on: the resolver starts and the engine is told again; off, it stops and the engine is told", async () => {
   const b = load({ granted: NONE });
   await b.settle();
@@ -69,6 +101,8 @@ test("Per-IP links on: the resolver starts and the engine is told again; off, it
   await b.grant(LOGINS);
   assert.equal(b.Resolver.active, false, "logins alone is no resolver");
   await b.grant(PERIP);
+  assert.equal(b.Resolver.active, false, "the resolver needs blocking access for its fence");
+  await b.grant(TAKEOVER);
   assert.equal(b.Resolver.canResolve(), true);
   assert.equal(b.Resolver.active, true);
   assert.equal(count(b, "webNavigation.onCommitted"), 1);
@@ -89,18 +123,20 @@ test("turning logins off while per-IP is on takes both away", async () => {
   await b.settle();
   b.connect();
   await b.grant(LOGINS);
+  await b.grant(TAKEOVER);
   await b.grant(PERIP);
-  await b.revoke({ permissions: [...LOGINS.permissions, ...PERIP.permissions], origins: LOGINS.origins });
+  await b.revoke({ permissions: ["cookies", ...PERIP.permissions] });
   assert.equal(b.Resolver.active, false);
-  assert.equal(b.get("canBlock()"), false);
+  assert.equal(b.get("canBlock()"), true, "takeover stays on independently");
   assert.equal(count(b, "proxy.onRequest"), 0);
 });
 
-test("a grant that survives the update starts everything at once, as before", async () => {
+test("a grant that survives the update starts the fence at once and capture after the grant read", async () => {
   const b = load(); // all granted
-  assert.equal(count(b, "webRequest.onHeadersReceived"), 1, "no wait for the grant to be read");
+  assert.equal(count(b, "webRequest.onHeadersReceived"), 0);
   assert.equal(count(b, "proxy.onRequest"), 1);
   await b.settle();
+  assert.equal(count(b, "webRequest.onHeadersReceived"), 1);
   assert.equal(b.Resolver.active, true);
 });
 
@@ -190,10 +226,10 @@ test("the page access switches over browser.permissions: turning on asks for the
   assert.deepEqual(asked[0].origins, ["<all_urls>"]);
   assert.ok(asked[0].permissions.includes("proxy") && asked[0].permissions.includes("cookies"));
   assert.deepEqual([...asked[0].data_collection].sort(), ["websiteActivity", "websiteContent"]);
-  assert.deepEqual(s, { names: ["logins", "perip"], on: ["logins", "perip"] });
-  s = await host.pageAccess.set("perip", false);
+  assert.deepEqual(s, { names: ["logins", "perip", "takeover"], on: ["logins", "perip", "takeover"] });
+  s = await host.pageAccess.set("takeover", false);
   assert.deepEqual(s.on, ["logins"]);
-  assert.deepEqual([...removed[0].permissions].sort(), ["proxy", "tabs", "webNavigation"]);
+  assert.deepEqual([...removed[0].permissions].sort(), ["proxy", "tabs", "webNavigation", "webRequestBlocking"]);
   assert.equal(removed[0].origins, undefined, "logins still needs <all_urls>");
   s = await host.pageAccess.set("logins", false);
   assert.deepEqual(s.on, []);

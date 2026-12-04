@@ -22,14 +22,15 @@ const engineCalls = (b, method) => b.engine.filter((c) => c.method === method).m
 const UI = { id: "dms@test", url: "moz-extension://x/ui/popup.html" }; // sender of an extension page
 const message = (b, job, msg) => b.fire("runtime.onMessage", { resolver: true, ...msg }, { tab: { id: job.tabId, url: PAGE } });
 
-test("every browser listener is registered before anything is awaited", () => {
+test("startup browser listeners register before anything is awaited; early takeover waits for its grant", () => {
   const b = load();
   for (const name of [
-    "proxy.onRequest", "webRequest.onBeforeRequest", "webRequest.onHeadersReceived", "webRequest.onSendHeaders",
+    "proxy.onRequest", "webRequest.onBeforeRequest", "webRequest.onSendHeaders",
     "downloads.onCreated", "webNavigation.onCommitted", "tabs.onUpdated",
     "tabs.onCreated", "tabs.onRemoved", "windows.onRemoved", "contextualIdentities.onRemoved",
     "runtime.onMessage", "runtime.onConnect", "contextMenus.onClicked",
   ]) assert.ok(b.listeners[name], name);
+  assert.ok(!b.listeners["webRequest.onHeadersReceived"]);
 });
 
 test("a resolver tab and the tab it opens go through its interface; an unrelated tab doesn't", async () => {

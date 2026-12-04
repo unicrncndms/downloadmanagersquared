@@ -9,22 +9,34 @@ const Perms = {
   granted: { permissions: [], origins: [] },
   watchers: [],
   ready: null,
+  confirmed: false,
 
-  // Until the grant is read (a call that takes a moment) it is guessed from which gated APIs exist, as the switches
-  // grant them together (lib/permissions.js): listeners are then registered at once, as an MV3 worker needs, and the
-  // container fence is never late. The read corrects the guess.
+  // The initial guess lets Chromium register listeners when its worker wakes and keeps the container fence early.
+  // Capture waits for the read: the webRequest API also exists without webRequestBlocking.
   init() {
     this.granted = {
-      permissions: [...(browser.webRequest ? ["cookies", "webRequest", "webRequestBlocking"] : []), ...(browser.proxy ? ["proxy", "tabs", "webNavigation"] : []), ...(browser.scripting ? ["scripting"] : [])],
+      permissions: [...(browser.cookies ? ["cookies"] : []), ...(browser.webRequest ? ["webRequest", "webRequestBlocking"] : []), ...(browser.proxy ? ["proxy", "tabs", "webNavigation"] : []), ...(browser.scripting ? ["scripting"] : [])],
       origins: browser.webRequest || browser.scripting ? ["<all_urls>"] : [],
     };
     this.ready = this.refresh();
     browser.permissions.onAdded.addListener(() => this.refresh());
-    browser.permissions.onRemoved.addListener(() => this.refresh());
+    browser.permissions.onRemoved.addListener(({ permissions = [], origins = [] }) => {
+      this.granted = {
+        permissions: this.granted.permissions.filter((p) => !permissions.includes(p)),
+        origins: this.granted.origins.filter((o) => !origins.includes(o)),
+      };
+      return this.refresh();
+    });
   },
 
   async refresh() {
-    try { this.granted = await browser.permissions.getAll(); } catch (e) { /* keep what was known */ }
+    const read = this.read = browser.permissions.getAll();
+    try {
+      const granted = await read;
+      if (this.read !== read) return;
+      this.granted = granted;
+      this.confirmed = true;
+    } catch (e) { /* keep what was known */ }
     for (const f of this.watchers) {
       try { f(); } catch (e) { console.error(e); }
     }
@@ -47,9 +59,8 @@ function toggle(ev, f, want, ...args) {
   else if (!want && ev.hasListener(f)) ev.removeListener(f);
 }
 
-// Whether a blocking webRequest listener can be registered: not on Chromium MV3 (there downloads.onCreated does the
-// whole capture, and registering one throws), and elsewhere only while Logged-in downloads is on.
-const canBlock = () => browser.runtime.getManifest().manifest_version !== 3 && Perms.has("webRequest", "webRequestBlocking") && Perms.allUrls();
+// Early takeover needs the confirmed blocking grant. Chromium MV3 uses downloads.onCreated.
+const canBlock = () => Perms.confirmed && browser.runtime.getManifest().manifest_version === 2 && Perms.has("webRequest", "webRequestBlocking") && Perms.allUrls();
 
 // Whether url is a string that is an http: or https: address (any case, as a browser reads it).
 function webPage(url) {
@@ -74,23 +85,24 @@ async function discardDownload(id) {
 const SentCookies = {
   byRequest: new Map(),
 
-  // Only while Logged-in downloads is on (webRequest and host access). shortcut: an MV3 worker woken by such a request before the grant is read misses it, which costs one page of history.
+  // Only while Sites you're logged in to is on.
   init() {
     Perms.watch(() => this.sync());
   },
 
   sync() {
-    const want = Perms.has("webRequest") && Perms.allUrls();
+    const want = Perms.cookies() && Perms.has("webRequest");
     const filter = { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] };
     if (want && !this.onSend) this.make();
-    if (!want && !browser.webRequest) return; // revoked: the browser took the listeners with the API
+    if (!want) this.byRequest.clear();
+    if (!browser.webRequest) return; // revoked: the browser took the listeners with the API
     toggle(browser.webRequest.onSendHeaders, this.onSend, want, filter, ["requestHeaders", ...(browser.webRequest.OnSendHeadersOptions?.EXTRA_HEADERS ? ["extraHeaders"] : [])]); // Chromium hides Referer and Cookie without extraHeaders
     toggle(browser.webRequest.onErrorOccurred, this.onError, want, filter);
-    if (!want) this.byRequest.clear();
   },
 
   make() {
     this.onSend = (d) => {
+      if (!Perms.cookies()) return;
       let cookie, referer;
       for (const x of d.requestHeaders || []) {
         const n = x.name.toLowerCase();

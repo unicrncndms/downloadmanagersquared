@@ -7,8 +7,8 @@ DMS² has no server of its own and collects nothing. **It talks only to the site
 The browser extension (Firefox, or Chrome and other Chromium browsers) talks only to the DMS² engine on the same PC (through the browser's native messaging and a named pipe that only your Windows user can open). For each download it takes over, it sends:
 
 - the download's URL, file name and size, and the pages that led to it (the page you started it on and the ones before, to find the landing page);
-- the Referer and your browser's User-Agent, so the site sees the same browser. The Referer is the one your browser sent for that download when the extension can see it (only while *Downloads from sites you're logged in to* is on, or from the browser's own download record), so a page's Referrer-Policy is kept; otherwise only the page's site (no path or query), and the whole page address only for a link DMS² resolved on a landing page that needs it;
-- only while *Downloads from sites you're logged in to* is on (see *Extension permissions*): the cookies your browser sent for that download (or, failing that, the cookies it would send for that URL in that container). With it off the extension has no access to cookies and sends none. They go to the local engine only. The engine keeps them in your Windows profile, encrypted with Windows so only your user can read them, until the download completes or you remove it, and sends them only to that site and its subdomains.
+- the Referer and your browser's User-Agent, so the site sees the same browser. The Referer is the one your browser sent for that download when the extension can see it (only while *Sites you're logged in to* is on, or from the browser's own download record), so a page's Referrer-Policy is kept; otherwise only the page's site (no path or query), and the whole page address only for a link DMS² resolved on a landing page that needs it;
+- only while *Sites you're logged in to* is on (see *Extension permissions*): the cookies your browser sent for that download (or, failing that, the cookies it would send for that URL in that container). With it off the extension has no access to cookies and sends none. They go to the local engine only. The engine keeps them in your Windows profile, encrypted with Windows so only your user can read them, until the download completes or you remove it, and sends them only to that site and its subdomains.
 
 The extension also keeps, in the browser's own storage, a copy of the sites DMS² learned (see *What the engine keeps*) and which pages led to recent downloads. In Chrome and Edge it keeps the pages each open tab showed in the browser's session storage, which the browser clears when it closes, so it still knows them after Chrome pauses the extension in the background.
 
@@ -45,7 +45,7 @@ Questions about privacy: open an issue at https://github.com/unicrncndms/downloa
 
 ## Extension permissions
 
-DMS² installs with the permissions it needs for the basics, and asks your browser for the rest only when you turn on a switch in *Settings → Browser downloads → More from your browser*. Turning the switch off gives the permissions back. The switches show what your browser has granted, so they follow a change you make in the browser's own add-on page too.
+DMS² installs with the permissions it needs for the basics, and asks your browser for the rest only when you turn on a switch on the welcome page or under *Needs your OK* in Settings. Turning a switch off gives back the permissions that no other enabled switch needs. The switches show what your browser has granted, so they follow a change you make in the browser's own add-on page too.
 
 **Always on (asked at install):**
 
@@ -62,17 +62,19 @@ DMS² installs with the permissions it needs for the basics, and asks your brows
 
 With only these, DMS² takes over downloads when the browser starts them (and cancels the browser's copy a moment later), sends no cookies, and reads no page's address except the one you right-click. Torrents, `.torrent` files, the context menu and the lists work as usual.
 
-**Downloads from sites you're logged in to** (switch). Asks for access to all websites (`<all_urls>`), `cookies`, `webRequest` and, in Firefox, `webRequestBlocking`:
+**Take over downloads before the browser starts them** (Firefox switch under *Browser*). Asks for `<all_urls>`, `webRequest` and `webRequestBlocking` to recognise eligible downloads from response headers and cancel them before Firefox creates a download. Firefox still makes the first request on its own connection, outside any DMS² tunnel. Chrome takes over after the browser creates the download.
+
+**Sites you're logged in to** (switch under *Sites and logins*). Asks for access to all websites (`<all_urls>`), `cookies` and `webRequest`:
 
 | Permission | What DMS² uses it for |
 |---|---|
 | `<all_urls>` | Downloads can be on any site, and nobody knows which in advance |
-| `webRequest`, `webRequestBlocking` | Seeing a download's headers, its `Cookie` and `Referer`, and taking it over before Firefox starts it. The Chrome build reads the request headers but never blocks. |
+| `webRequest` | Reading the request's `Cookie` and `Referer` headers |
 | `cookies` | Reading the cookies a download needs when the browser didn't send any with it, and, with *One link per connection*, copying your cookies for a landing page into the temporary container so it opens logged in |
 
-Firefox also asks for the data categories *Website activity* with it.
+Firefox also asks for the data category *Website activity* with it.
 
-**One link per connection** (switch; also turns on *Downloads from sites you're logged in to*). Asks for `proxy`, `tabs` and `webNavigation`, and in Firefox the data category *Website content*:
+**One link per connection** (switch under *Sites and logins*). It also turns on *Sites you're logged in to*. In Firefox, it turns on early takeover because the resolver uses the same blocking access to keep its temporary containers on their assigned connections. The switch asks for `tabs` and `webNavigation`, and in Firefox also `proxy` and the data category *Website content*:
 
 | Permission | What DMS² uses it for |
 |---|---|
@@ -80,7 +82,7 @@ Firefox also asks for the data categories *Website activity* with it.
 | `tabs` | Opening and closing the windows that click through landing pages, recording and replaying the clicks in them, and reading a tab's address for its page history |
 | `webNavigation` | Following which page a download came from (its landing page) |
 
-Without it, the engine opens those pages itself in Chrome or Edge (see *Pages DMS² opens*), without your logins unless *Downloads from sites you're logged in to* is on.
+Without it, the engine opens those pages itself in Chrome or Edge (see *Pages DMS² opens*), without your logins unless *Sites you're logged in to* is on.
 
 **Magnet and ftp links in pages** (switch; the Chrome build only, because Chromium extensions can't register protocol handlers). Asks for `scripting` and access to all websites, and registers a small script that looks only for clicks on `magnet:` and `ftp:` links. Without it, those links open the program Windows has set for them.
 

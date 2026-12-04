@@ -73,7 +73,7 @@ const Capture = {
     Perms.watch(() => this.syncPerms());
   },
 
-  // Header-time capture while Logged-in downloads is on (never on Chromium MV3). Page history while Per-IP links is on:
+  // Header-time capture while early takeover is on. Page history while Per-IP links is on:
   // every page a tab shows, including ones served from cache, Back/Forward and in-page navigation; network responses alone miss those.
   syncPerms() {
     this.onHeadersListener = this.onHeadersListener || ((d) => this.onHeaders(d));
@@ -82,7 +82,6 @@ const Capture = {
     });
     const block = canBlock();
     if (block || browser.webRequest) {
-      // May throw while the grant is only guessed and part of it was revoked: the read corrects it.
       toggle(browser.webRequest.onHeadersReceived, this.onHeadersListener, block, { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] }, ["blocking", "responseHeaders"]);
     }
     const nav = Perms.has("webNavigation") && !!browser.webNavigation;
@@ -153,7 +152,9 @@ const Capture = {
   },
 
   onHeaders(d, cookie = SentCookies.take(d.requestId)) { // dropped whatever happens to the response
+    if (!canBlock()) return {};
     if (!Resolver.loaded) return Resolver.ready.then(() => this.onHeaders(d, cookie));
+    if (!Perms.cookies()) cookie = "";
     const owner = Resolver.ownerOf(d);
     if (owner) return Resolver.onHeaders(d, cookie, owner);
     if (d.method !== "GET" || (d.statusCode !== 200 && d.statusCode !== 206)) return {}; // captureResponse takes nothing else
@@ -173,7 +174,7 @@ const Capture = {
       filename: dispositionName(h),
       cookieStoreId: d.cookieStoreId,
       cookie: cookie || "",
-      referer: this.sentReferers.get(d.url),
+      referer: Perms.cookies() ? this.sentReferers.get(d.url) : undefined,
       tabId: d.tabId,
       closeBlankTab: d.type === "main_frame",
       incognito: d.incognito,
