@@ -116,6 +116,7 @@ type Settings struct {
 	Interfaces         map[string]*IfaceSettings `json:"interfaces"`
 	MainInterface      string                    `json:"mainInterface"` // "" = Windows default route
 	ThresholdBytes     int64                     `json:"thresholdBytes"`
+	ShowCapturePopup   bool                      `json:"showCapturePopup"`
 	SaveDir            string                    `json:"saveDir"`
 	MaxParallel        int                       `json:"maxParallel"`
 	UploadLimit        int64                     `json:"uploadLimit,omitempty"`   // across every interface, bytes per second, 0 = none
@@ -237,6 +238,7 @@ func defaultSettings() Settings {
 	return Settings{
 		Interfaces:         map[string]*IfaceSettings{},
 		ThresholdBytes:     100_000_000, // 100 MB, shown in MB on the settings page
+		ShowCapturePopup:   true,
 		SaveDir:            winutil.DownloadsFolder(),
 		MaxParallel:        1,
 		ETAWindowSec:       60,

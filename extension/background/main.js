@@ -140,14 +140,14 @@ function openDownloadsWindow(incognito) {
   return browser.windows.create({ type: "popup", url: DOWNLOADS_URL + "?window", width: 520, height: 680, focused: true, ...(incognito && { incognito: true }) });
 }
 
-async function openDownloadsPopup(tab) {
+async function openDownloadsPopup(incognito) {
   if (action.openPopup) {
     try {
-      await action.openPopup({ windowId: tab.windowId });
+      await action.openPopup();
       return;
-    } catch (e) { /* Older Chrome or an unavailable toolbar popup. */ }
+    } catch (e) { /* The browser may refuse to open the toolbar popup. */ }
   }
-  await openDownloadsWindow(tab.incognito);
+  if (browser.action) await openDownloadsWindow(incognito);
 }
 
 // The settings page lives in a tab; reuse it if it's already open.

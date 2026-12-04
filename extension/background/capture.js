@@ -14,6 +14,8 @@ const Capture = {
   pagesById: {},       // download id -> page history, for the resolver's "previous page" button
   privateIds: new Set(), // downloads from a private window: their pages are not stored
   bypass: new Set(),   // URLs we handed back to Firefox after the engine refused them
+  lastPopupAt: -Infinity,
+  openingPopup: null,
 
   init() {
     browser.downloads.onCreated.addListener((item) => this.onDownload(item));
@@ -205,7 +207,7 @@ const Capture = {
       kind = captureDownload(item, thresholdFor(Engine.settings, url, item.referrer));
     }
     if (!kind || neverCaptured(Engine.settings.neverCapture, url, item.referrer)) return;
-    if (!isHttp(url)) return kind === "download" ? undefined : this.takeSaved(item, kind === "torrent");
+    if (!isHttp(url)) return kind === "download" ? undefined : this.takeSaved(item);
     await discardDownload(item.id);
     this.handOff({
       torrent: kind === "torrent",
@@ -233,7 +235,7 @@ const Capture = {
 
   // A .torrent or Metalink a page made itself (a blob: or data: link): only the
   // browser can fetch it, so it saves the file and the engine reads that.
-  async takeSaved(item, torrent) {
+  async takeSaved(item) {
     const state = async () => ((await browser.downloads.search({ id: item.id }))[0] || { state: "interrupted" });
     await new Promise((resolve) => {
       // A download that never ends is given up on, or its listener would stay for good.
@@ -251,7 +253,7 @@ const Capture = {
     try {
       const priv = !!(item.incognito || item.cookieStoreId === "firefox-private" || item.cookieStoreId === "1");
       await Engine.call("add", { filePath: saved.filename, userAgent: navigator.userAgent, cookieStore: item.cookieStoreId || "", ...(priv && { private: true }) });
-      if (torrent) this.torrentAdded();
+      this.showPopup(priv);
     } catch (e) {
       notify("DMS² couldn't take this file", `${e.message}. Firefox saved it as ${saved.filename}.`);
     }
@@ -361,13 +363,10 @@ const Capture = {
       if (r.skipped) {
         notify("DMS² didn't add this download", r.skipped);
       } else if (r.ask) {
-        // Held by the engine until the user answers above the downloads list.
-        notify("DMS² has a question", "This download, or its file, is already there. Answer in the DMS² downloads list.");
-        Engine.call("openManager", {}).catch(() => {});
-      } else if (torrent) {
-        this.torrentAdded();
+        this.showPopup(priv);
       } else {
-        this.rememberPages(r.id, pages, priv); // no notice: the toolbar button shows it running, and the engine speaks when it ends
+        if (!torrent) this.rememberPages(r.id, pages, priv);
+        this.showPopup(priv);
       }
     } catch (e) {
       // Don't lose the download: give it back to Firefox.
@@ -389,20 +388,14 @@ const Capture = {
   // tab: the page it was clicked in, to give the link back to the browser; none for Firefox's protocol handler (ui/handler.js), where giving it back would open that handler again.
   async takeMagnet(url, tab, priv) {
     if (typeof url !== "string" || !/^magnet:/i.test(url)) return; // a content script's word: never a javascript: or file: URL for tabs.update
-    const chromium = !!(browser.action && tab);
     try {
-      await Engine.call("add", { url, ...(chromium && { checkDup: true, ask: true }), ...(priv && { private: true }) });
+      await Engine.call("add", { url, checkDup: true, ask: true, ...(priv && { private: true }) });
     } catch (e) {
       notify("DMS² couldn't take this magnet link", tab ? `${e.message}. The browser will handle it instead.` : e.message);
       if (tab) browser.tabs.update(tab.id, { url }).catch(() => {});
       return;
     }
-    // Both the file choice and a duplicate question are rendered by the Downloads page.
-    if (chromium) {
-      await openDownloadsPopup(tab).catch(() => notify("DMS²", "Open the DMS² downloads list to continue."));
-    } else {
-      this.torrentAdded();
-    }
+    await this.showPopup(priv);
   },
 
   // An ftp:// or ftps:// link clicked in a page: Firefox can't open it, the engine can.
@@ -410,16 +403,22 @@ const Capture = {
     if (typeof url !== "string" || !/^ftps?:/i.test(url)) return;
     try {
       await Engine.call("add", { url, ...(priv && { private: true }) });
-      notify("Added to DMS²", "The FTP download is in the DMS² downloads list.");
+      await this.showPopup(priv);
     } catch (e) {
       notify("DMS² couldn't take this FTP link", e.message);
     }
   },
 
-  // A torrent waits for its files to be chosen, so show the add step.
-  torrentAdded() {
-    notify("Torrent added to DMS²", "Choose its files in the DMS² downloads list.");
-    Engine.call("openManager", {}).catch(() => {}); // the engine's Downloads window
+  // Several browser downloads may be taken together. Open once for the batch.
+  showPopup(incognito) {
+    if (Engine.settings?.showCapturePopup === false) return;
+    if (this.openingPopup) return this.openingPopup;
+    if (Date.now() - this.lastPopupAt < 500) return;
+    this.lastPopupAt = Date.now();
+    this.openingPopup = openDownloadsPopup(incognito)
+      .catch(() => {})
+      .finally(() => { this.openingPopup = null; });
+    return this.openingPopup;
   },
 
   // The pages of a download from a private window stay in memory (the resolver's Back button needs them): nothing of them is written to the profile.

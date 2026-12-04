@@ -28,6 +28,9 @@ func (e *Engine) setSettings(p settingsPatch) (Settings, error) {
 		if p.ThresholdBytes != nil {
 			s.ThresholdBytes = *p.ThresholdBytes
 		}
+		if p.ShowCapturePopup != nil {
+			s.ShowCapturePopup = *p.ShowCapturePopup
+		}
 		if p.SaveDir != nil {
 			s.SaveDir = *p.SaveDir
 		}
@@ -211,6 +214,7 @@ func (e *Engine) setInterface(p ifacePatch) (Settings, error) {
 type settingsPatch struct {
 	MainInterface      *string       `json:"mainInterface"`
 	ThresholdBytes     *int64        `json:"thresholdBytes"`
+	ShowCapturePopup   *bool         `json:"showCapturePopup"`
 	SaveDir            *string       `json:"saveDir"`
 	MaxParallel        *int          `json:"maxParallel"`
 	UploadLimit        *int64        `json:"uploadLimit"`

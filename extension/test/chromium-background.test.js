@@ -187,7 +187,7 @@ test("Chromium opens its Downloads popup for a magnet and the duplicate question
   await b.settle();
   b.connect();
   const opened = [];
-  b.browser.action.openPopup = async (options) => opened.push(options.windowId);
+  b.browser.action.openPopup = async () => opened.push("focused");
   const added = [];
   const call = b.Engine.call;
   b.Engine.call = (method, params) => {
@@ -198,12 +198,14 @@ test("Chromium opens its Downloads popup for a magnet and the duplicate question
   const msg = { type: "magnet", url: "magnet:?xt=urn:btih:0123456789012345678901234567890123456789" };
   const sender = { tab: { id: 1, windowId: 7 }, url: "https://site.test/" };
   await Promise.all(b.fire("runtime.onMessage", msg, sender));
+  await b.advance(1000);
   await Promise.all(b.fire("runtime.onMessage", msg, sender));
   assert.deepEqual(added, [[true, true], [true, true]]);
-  assert.deepEqual(opened, [7, 7]);
+  assert.deepEqual(opened, ["focused", "focused"]);
   assert.ok(!b.engine.some((c) => c.method === "openManager"));
 
   b.browser.action.openPopup = async () => { throw new Error("popup unavailable"); };
+  await b.advance(1000);
   await Promise.all(b.fire("runtime.onMessage", msg, sender));
   const [[, fallback]] = named(b, "windows.create");
   assert.match(fallback.url, /\/ui\/popup\.html\?window$/);

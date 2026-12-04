@@ -58,6 +58,22 @@ func TestRestoredKeepsConnections(t *testing.T) {
 	}
 }
 
+func TestCapturePopupDefaultsOnAndKeepsAnExplicitOff(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "settings.json")
+	for _, tc := range []struct {
+		json string
+		want bool
+	}{{"{}", true}, {`{"showCapturePopup":false}`, false}} {
+		if err := os.WriteFile(path, []byte(tc.json), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, broken := loadSettings(path); broken || got.ShowCapturePopup != tc.want {
+			t.Fatalf("loading %s: popup = %v, broken = %v", tc.json, got.ShowCapturePopup, broken)
+		}
+	}
+}
+
 func TestPeersPerLineDefaultsAndStaysInRange(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[int]int{0: 100, -5: 100, 3: 10, 250: 250, 9000: 500} {
