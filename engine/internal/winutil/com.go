@@ -105,13 +105,19 @@ var pSHChangeNotify = shell32.NewProc("SHChangeNotify")
 // shortcuts the user pinned to the taskbar are told too, as each keeps its
 // own cached icon.
 func IconsChanged(paths ...string) {
-	const shcneAssocChanged, shcneUpdateItem, shcnfIDList, shcnfPathW = 0x08000000, 0x2000, 0, 5
+	const shcneUpdateItem, shcnfPathW = 0x2000, 5
 	pinned, _ := filepath.Glob(filepath.Join(os.Getenv("APPDATA"), `Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\*.lnk`))
 	for _, p := range append(paths, pinned...) {
 		w := wstr(p)
 		pSHChangeNotify.Call(shcneUpdateItem, shcnfPathW, uintptr(unsafe.Pointer(w)), 0)
 		runtime.KeepAlive(w)
 	}
+	AssociationsChanged()
+}
+
+// AssociationsChanged tells Explorer to refresh its file and protocol handlers.
+func AssociationsChanged() {
+	const shcneAssocChanged, shcnfIDList = 0x08000000, 0
 	pSHChangeNotify.Call(shcneAssocChanged, shcnfIDList, 0, 0)
 }
 
