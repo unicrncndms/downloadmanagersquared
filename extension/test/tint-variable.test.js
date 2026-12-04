@@ -33,3 +33,8 @@ test("the tint rules read --tint, not --t", () => {
   assert.ok(block.includes("var(--tint)"));
   assert.doesNotMatch(block, /var\(--t\)/);
 });
+
+test("the Downloads list uses the shared page background", () => {
+  const block = read("popup.css").match(/^main \{[^}]+\}/m)[0];
+  assert.match(block, /background: var\(--bg\)/);
+});

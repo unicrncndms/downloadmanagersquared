@@ -179,7 +179,10 @@ function predict(state, method, p) {
   const map = (pick, f) => (ds.some(pick) ? { ...state, downloads: ds.map((d) => (pick(d) ? f(d) : d)) } : state);
   const can = (a) => (d) => !!(d.actions && d.actions[a]);
   // The three labels mirror statusText in engine/internal/download/present.go.
-  const stopped = (status, label) => (d) => ({ ...d, status, section: status, label, plain: true, tone: "dim", speed: 0, eta: -1, error: status === "queued" ? "" : d.error,
+  // A pause does not answer a prompt such as where to extract. Keep Needs you
+  // until the engine confirms where the row belongs.
+  const stopped = (status, label) => (d) => ({ ...d, status,
+    section: status === "paused" && d.section === "needs" ? d.section : status, label, plain: true, tone: "dim", speed: 0, eta: -1, error: status === "queued" ? "" : d.error,
     actions: { ...d.actions, pause: status === "queued", resume: status !== "queued" } });
   const paused = stopped("paused", "Paused"), queued = stopped("queued", "Queued");
   switch (method) {

@@ -41,6 +41,7 @@ function initWelcomeAccess(box) {
       $(id).closest(".item").hidden = !s.names.includes(name);
       $(id).checked = s.on.includes(name);
     }
+    if ($("magnetDescription") && !s.names.includes("magnet")) $("magnetDescription").textContent = "In Firefox Settings → General → Applications, choose DMS² for magnet links.";
     // Offered as a switch, magnet links are not something that works without it.
     if ($("magnetNow")) $("magnetNow").hidden = s.names.includes("magnet") && !s.on.includes("magnet");
   };

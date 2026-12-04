@@ -388,12 +388,19 @@ const Capture = {
   // tab: the page it was clicked in, to give the link back to the browser; none for Firefox's protocol handler (ui/handler.js), where giving it back would open that handler again.
   async takeMagnet(url, tab, priv) {
     if (typeof url !== "string" || !/^magnet:/i.test(url)) return; // a content script's word: never a javascript: or file: URL for tabs.update
+    const chromium = !!(browser.action && tab);
     try {
-      await Engine.call("add", { url, ...(priv && { private: true }) });
-      this.torrentAdded();
+      await Engine.call("add", { url, ...(chromium && { checkDup: true, ask: true }), ...(priv && { private: true }) });
     } catch (e) {
       notify("DMS² couldn't take this magnet link", tab ? `${e.message}. The browser will handle it instead.` : e.message);
       if (tab) browser.tabs.update(tab.id, { url }).catch(() => {});
+      return;
+    }
+    // Both the file choice and a duplicate question are rendered by the Downloads page.
+    if (chromium) {
+      await openDownloadsPopup(tab).catch(() => notify("DMS²", "Open the DMS² downloads list to continue."));
+    } else {
+      this.torrentAdded();
     }
   },
 

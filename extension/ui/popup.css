@@ -87,7 +87,9 @@ body:has(main .void) #pauseAll:disabled { display: none; } /* no downloads: noth
 #addBox .add-file { justify-self: start; margin-top: calc(-1 * var(--s1)); padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 12px; text-decoration: underline; cursor: pointer; }
 
 .body { flex: 1; min-height: 0; display: flex; }
-main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); background: var(--panel); container-type: inline-size; }
+main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); background: var(--bg); }
+/* Measure the space available to the cards after the scrollbar. */
+#list { container-type: inline-size; }
 
 /* A section: its mark, its name, how many. A click folds it; folded, its mark pales. */
 .sec { display: flex; align-items: center; gap: var(--s2); margin: var(--s4) var(--pad-r) var(--s1) var(--pad-l); font-size: 12px; font-weight: 600; }
@@ -107,21 +109,20 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 /* A download's row, stacked: its status tile, name and connection tiles, its speed at the end;
    its squares from edge to edge; how far and how long, with its buttons; a line of what it does.
    Then whatever asks for an answer. Every row has this one shape, so nothing wraps into a column. */
-.card { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) auto; gap: 6px var(--s3); align-items: center;
-  padding: var(--s3) calc(var(--pad-r) - 1px) var(--s3) calc(var(--pad-l) - 1px); border: 1px solid transparent; border-radius: 0; background: transparent;
+.card { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) auto; gap: var(--s1) var(--s3); align-items: center;
+  padding-block: var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: var(--panel);
   transition: background var(--t) var(--ease), border-color var(--t) var(--ease); animation: rise var(--t) var(--ease); }
 /* What opens under a row comes in after it. */
 .card > .extract, .card > .pick, .card > .ask, .card > .conns, .group-files, .sec { animation: rise var(--t) var(--ease); }
 #list > [data-shown] { animation: none; }
-.card + .card { box-shadow: 0 -1px 0 var(--line); }
+.card + .card { margin-top: var(--s1); }
 /* A long queue: rows out of view skip layout and paint until scrolled to. Not
    a row with its menu open or the focus: containment would trap the fixed
    menu inside the row and clip focus rings. */
 .card:not(:focus-within, :has(.menu:not([hidden]))) { content-visibility: auto; contain-intrinsic-size: auto 48px; }
 .card:hover { background: color-mix(in srgb, var(--text) 4%, var(--panel)); }
-.card.sel, .card.sel:hover { background: var(--accent-soft); border-color: var(--accent); box-shadow: none; }
-.card.sel + .card, .card.detailed + .card { box-shadow: none; }
-.card.detailed { border-color: var(--accent); box-shadow: none; }
+.card.sel, .card.sel:hover { background: var(--accent-soft); border-color: var(--accent); }
+.card.detailed { border-color: var(--accent); }
 .card.drop { border-color: var(--accent); border-style: dashed; }
 .card[draggable="true"] { cursor: grab; }
 .grip { display: inline-flex; flex: none; color: var(--muted); cursor: grab; }
@@ -183,9 +184,9 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 /* The window keeps one left edge, the header's: its list starts there at every width and in both layouts, so the
    tile and the name stay put when the window is resized; the room left over is at the right. */
 .windowed #list > * { --pad-l: min(calc((100cqw - var(--gw)) / 2), 24px); --pad-r: calc(100cqw - var(--gw) - var(--pad-l)); }
-/* A row ends as far right of its content as it starts left of it: the room left over stays outside it, so its line,
-   hover and selection outline never stretch across empty space (a window beside Details, a very wide window). */
-#list > .card { margin-right: calc(var(--pad-r) - var(--pad-l)); padding-right: calc(var(--pad-l) - 1px); }
+/* Inset the panels while keeping the content aligned with the section headings and progress squares. */
+#list > .card { margin-inline: var(--s2) calc(var(--pad-r) - var(--pad-l) + var(--s2));
+  padding-inline: calc(var(--pad-l) - var(--s2) - 1px); }
 /* The header's tools end where the list's speeds and buttons end, in a window wider than the list (1200px). */
 .windowed header { padding-inline: 24px; }
 .windowed:not(.detailing) header { padding-right: max(24px, calc(100% - 1176px)); }
@@ -327,6 +328,8 @@ details.files-fold > summary h3, #detail details.files-fold > summary h3 { displ
 .chunks.flat { color: var(--accent); margin: 5px 0; }
 /* The extraction's row, under the download's: its own colour, so it isn't read as the download's. */
 .chunks.xrow { color: var(--ok); margin-top: 6px; }
+/* The card's grid gap already separates its controls and progress lines. */
+.card > :is(.extract, .pick, .switch, .conns, .actions, .chunks.xrow) { margin-top: 0; }
 /* A split archive's switch and extraction are on its group's row, for all its parts. */
 .group.parts .group-files .fold { display: none !important; }
 
@@ -399,9 +402,10 @@ kbd { font: inherit; font-size: 11px; padding: 0 var(--s1); border: 1px solid va
 .conns .badge { padding: 0; background: transparent; font-weight: 500; white-space: normal; overflow-wrap: break-word; }
 .conns .badge.dim { border: 0; }
 
-/* A group's parts: no status tile (the group's row has it), so the name and
-   squares take its column. The squares are the list's size (.card's --sq): no container here. */
-.group-files .card { grid-template-columns: minmax(0, 1fr) auto; padding: var(--s2) 0; border-inline-width: 0; }
+/* A group's parts share its left edge and square size. Extend each panel past
+   that edge by its padding and border so the progress squares still fit. */
+.group-files .card { grid-template-columns: minmax(0, 1fr) auto; padding-inline: var(--s1);
+  margin-inline: calc(-1px - var(--s1)); }
 .group-files .card > .n { display: none; }
 .group-files .card > .name, .group-files .card > .title { grid-area: 1 / 1; }
 .group-files .card > .nums > b { grid-area: 1 / 2; }
@@ -426,4 +430,4 @@ kbd { font: inherit; font-size: 11px; padding: 0 var(--s1); border: 1px solid va
 #addBox .add-opts [hidden] { display: none; }
 #addBox .add-opts label { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: var(--s2); font-size: 12px; }
 #addBox details[hidden] { display: none; }
-body.dropping #list { outline: 2px dashed var(--accent); outline-offset: -4px; }
+body.dropping #listScroll { outline: 2px dashed var(--accent); outline-offset: -4px; }

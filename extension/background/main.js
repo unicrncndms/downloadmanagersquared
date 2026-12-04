@@ -136,6 +136,20 @@ Engine.on("connection", ({ connected }) => { if (!connected) { badge = ""; actio
 const SETTINGS_URL = browser.runtime.getURL("ui/settings.html");
 const DOWNLOADS_URL = browser.runtime.getURL("ui/popup.html");
 
+function openDownloadsWindow(incognito) {
+  return browser.windows.create({ type: "popup", url: DOWNLOADS_URL + "?window", width: 520, height: 680, focused: true, ...(incognito && { incognito: true }) });
+}
+
+async function openDownloadsPopup(tab) {
+  if (action.openPopup) {
+    try {
+      await action.openPopup({ windowId: tab.windowId });
+      return;
+    } catch (e) { /* Older Chrome or an unavailable toolbar popup. */ }
+  }
+  await openDownloadsWindow(tab.incognito);
+}
+
 // The settings page lives in a tab; reuse it if it's already open.
 async function openSettings(hash) {
   const url = SETTINGS_URL + (typeof hash === "string" && hash.startsWith("#") && hash.length <= 200 ? hash : "");
@@ -165,7 +179,7 @@ if (browser.theme) browser.theme.onUpdated.addListener(() => { sendThemeAccent()
 // missing): this listener is all that's left for that fallback.
 Engine.on("openManager", ({ hash } = {}) => {
   if (hash) return openSettings(hash === "#settings" ? "" : hash);
-  return browser.windows.create({ type: "popup", url: DOWNLOADS_URL + "?window", width: 520, height: 680 });
+  return openDownloadsWindow();
 });
 
 // Once, on install: a page that says what DMS² takes over and what its prompts are for.

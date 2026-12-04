@@ -350,6 +350,34 @@ test("a lost engine it didn't quit is reconnected", async () => {
   assert.equal(b.listeners["port.onMessage"].length, before + 1);
 });
 
+test("after tray Quit a capable host waits for a manual restart without launching the engine", async () => {
+  const b = load();
+  await b.settle();
+  const posted = [];
+  b.browser.runtime.connectNative = () => ({
+    postMessage: (msg) => posted.push(msg),
+    onMessage: { addListener: (fn) => { b.listeners["wait.onMessage"] = [fn]; } },
+    onDisconnect: { addListener() {} },
+    disconnect() {},
+  });
+  let hellos = 0;
+  b.Engine.sayHello = async () => { hellos++; return { version: "1.2.0", settings: {}, state: {} }; };
+  b.fire("port.onMessage", { event: "nativeHost", data: { waitForEngine: true } });
+  b.fire("port.onMessage", { event: "quit" });
+  b.fire("port.onDisconnect", {});
+  await b.advance(2000);
+  assert.deepEqual(JSON.parse(JSON.stringify(posted)), [{ waitForEngine: true }]);
+  assert.equal(hellos, 0);
+  assert.equal(b.Engine.quit, true);
+  assert.equal(b.Engine.connected, false);
+
+  b.fire("wait.onMessage", { event: "engineReady" });
+  await b.settle();
+  assert.equal(hellos, 1);
+  assert.equal(b.Engine.quit, false);
+  assert.equal(b.Engine.connected, true);
+});
+
 test("starting the engine during a pending retry opens one port, not two", async () => {
   const b = load();
   await b.settle();

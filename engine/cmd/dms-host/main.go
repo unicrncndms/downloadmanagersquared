@@ -32,7 +32,17 @@ func main() {
 			"There is no need to run it yourself. The engine is dms-engine.exe (it runs in the tray).\n")
 		return
 	}
-	conn, err := connect()
+	in := bufio.NewReader(os.Stdin)
+	if err := writeFrame(os.Stdout, []byte(`{"event":"nativeHost","data":{"waitForEngine":true}}`)); err != nil {
+		return
+	}
+	var conn net.Conn
+	var err error
+	if takeWaitRequest(in) {
+		conn, err = waitForEngine(in, os.Stdout)
+	} else {
+		conn, err = connect()
+	}
 	if err != nil {
 		writeFrame(os.Stdout, mustJSON(map[string]any{"event": "engineUnavailable", "data": err.Error()}))
 		return
@@ -47,9 +57,56 @@ func main() {
 	// Both relays write to the browser: one write per frame, one writer at a time.
 	out := &lockedWriter{w: os.Stdout}
 	done := make(chan struct{}, 2)
-	go func() { relayIn(os.Stdin, conn, out, browser); done <- struct{}{} }()
+	go func() { relayIn(in, conn, out, browser); done <- struct{}{} }()
 	go func() { relayOut(conn, out); done <- struct{}{} }()
 	<-done
+}
+
+// A wait-only port starts with this control frame. Peek so every ordinary
+// first message, even a malformed one, goes through the usual relay.
+func takeWaitRequest(in *bufio.Reader) bool {
+	const request = `{"waitForEngine":true}`
+	header, err := in.Peek(4)
+	if err != nil || binary.LittleEndian.Uint32(header) != uint32(len(request)) {
+		return false
+	}
+	frame, err := in.Peek(4 + len(request))
+	if err != nil || !bytes.Equal(frame[4:], []byte(request)) {
+		return false
+	}
+	in.Discard(len(frame))
+	return true
+}
+
+// Wait for someone else to start the engine. A native port keeps the extension
+// worker alive during the wait. The browser sends hello only after engineReady;
+// peeking for it also detects when the browser closes its side while we wait.
+func waitForEngine(in *bufio.Reader, out io.Writer) (net.Conn, error) {
+	input := make(chan error, 1)
+	go func() {
+		_, err := in.Peek(1)
+		input <- err
+	}()
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		c, err := dialEngine(time.Second)
+		if err == nil {
+			if err = writeFrame(out, []byte(`{"event":"engineReady"}`)); err == nil {
+				err = <-input
+			}
+			if err == nil {
+				return c, nil
+			}
+			c.Close()
+			return nil, err
+		}
+		select {
+		case <-input:
+			return nil, io.EOF
+		case <-tick.C:
+		}
+	}
 }
 
 // maxToBrowser is the largest message a browser takes from a native app (Firefox and Chrome alike); a

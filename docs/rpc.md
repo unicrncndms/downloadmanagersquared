@@ -32,6 +32,8 @@ The pipe is `\\.\pipe\downloadmanagersquared-<SID of the user>`, open to that us
 
 The extension's background sends `hello` first (`extension/background/engine.js`). The Downloads window never does (`extension/ui/host.js`): it asks for `getState`, `getSettings`, `getAutostart`, `version` and `recipes` instead, and so it is not "the extension" for the rest of this page. `dms-host` adds `params.browser`, the exe of the browser that started it, from its own parent process, and drops one the extension sent when it finds none (`withBrowser` in `engine/cmd/dms-host/main.go`).
 
+The native host advertises wait-only reconnect with its `nativeHost` event (data `{"waitForEngine":true}`). After tray Quit, the extension opens a new port with `{"waitForEngine":true}` as its first frame. The host waits for a pipe without spawning the engine. When it sends `engineReady`, the extension sends `hello`. Start DMS² replaces that port with a normal one. An older host that does not advertise the capability keeps the previous behavior.
+
 `hello` answers the settings, the state, the autostart switch, the engine's version and `clash`. `clash` is true when the extension's version and the engine's may not work together: a different major version, before 1.0 a different minor version, except an extension one release ahead (`relver.Clash`, `engine/internal/relver/relver.go`; the rule is in CONTRIBUTING). A development build skips the check. The engine only logs it, and the popup shows the notice (`extension/lib/version.js` has the same rule).
 
 An older engine answers `unknown method "<name>"` to a method it does not have. The extension's fallbacks for that are in the ADR addenda for `watch`, `unwatch` and `removeMany`.
@@ -196,7 +198,7 @@ All events are lines like `{"event": name, "data": ...}`. A client that did not 
 | `settings` | the settings | after any change to them | every client |
 | `recipes` | all the recipes | after one is set, forgotten or merged | every client |
 | `stepBacks` | the step-backs map | when one is added | every client |
-| `quit` | none | the user quit the engine from the tray: the extension does not start it again by reconnecting. An update's quit does not send it | every client |
+| `quit` | none | the user quit the engine from the tray. The extension waits for a new engine without starting one. An update's quit does not send it | every client |
 | `resolve` | `{id, iface, ifaceName, pageUrl, socksPort, learn, cookieStore}` | a link needs resolving through an interface, or a recipe is to be recorded (`learn`). Sent to the extension of the browser the download came from; the ones the engine's resolver runs are not sent | one extension |
 | `pageInfo` | `{id, pageUrl, cookieStore}` | the engine's resolver needs what the browser knows (cookies, page history) | one extension |
 | `stepBack` | `{id, url}` | the engine's resolver found a step-back | one extension |
