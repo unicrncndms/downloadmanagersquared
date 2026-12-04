@@ -8,15 +8,10 @@
 const listLib = typeof module !== "undefined" ? require("./list.js")
   : { group, matchesSearch, parseQuery, SECTIONS, SECTION_KEYS };
 
-// A regular pause keeps a download with the running rows, in the same position.
-function rowGroup(d) {
-  return d.section === "paused" ? listLib.SECTION_KEYS.indexOf("active") : listLib.group(d);
-}
-
 // Newest first within a section, except the queued: those in the order they will start.
 function sortDownloads(downloads) {
   return downloads.map((d, i) => ({ d, i }))
-    .sort((a, b) => rowGroup(a.d) - rowGroup(b.d) || (rowGroup(a.d) === listLib.SECTION_KEYS.indexOf("queued") ? a.i - b.i : b.i - a.i))
+    .sort((a, b) => listLib.group(a.d) - listLib.group(b.d) || (listLib.group(a.d) === listLib.SECTION_KEYS.indexOf("queued") ? a.i - b.i : b.i - a.i))
     .map((x) => x.d);
 }
 
@@ -98,7 +93,7 @@ function listRows(state, ui) {
   const sections = [], shown = [];
   let cur = null;
   for (const e of listEntries(matched, state && state.groups)) {
-    const key = rowGroup(e.d || e.items[0]);
+    const key = listLib.group(e.d || e.items[0]);
     const name = listLib.SECTIONS[listLib.SECTION_KEYS[key]];
     if (!cur || cur.name !== name) sections.push(cur = { name, count: 0, folded: ui.folded.has(name), rows: [] });
     cur.count++;

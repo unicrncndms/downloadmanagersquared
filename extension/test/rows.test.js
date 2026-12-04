@@ -23,10 +23,10 @@ const mixed = [
 test("sections in order with counts; newest first in each", () => {
   const r = listRows({ downloads: mixed }, ui());
   assert.deepEqual(ids(r), [
-    ["Needs you", ["ask", "perr", "choose", "fail"]], ["Downloading", ["check", "run2", "p", "run1"]], ["Seeding", ["seed"]],
-    ["Queue", ["q"]], ["Finished", ["done2", "done1"]],
+    ["Needs you", ["ask", "perr", "choose", "fail"]], ["Downloading", ["check", "run2", "run1"]], ["Seeding", ["seed"]],
+    ["Queue", ["q"]], ["Paused", ["p"]], ["Finished", ["done2", "done1"]],
   ]);
-  assert.deepEqual(r.sections.map((s) => s.count), [4, 4, 1, 1, 2]);
+  assert.deepEqual(r.sections.map((s) => s.count), [4, 3, 1, 1, 1, 2]);
   assert.equal(r.matched, 12);
 });
 
@@ -38,13 +38,13 @@ test("queued rows list in the order they will start and are numbered from 1; no 
 
 test("a folded section keeps its rows and count but leaves the Shift-click order", () => {
   const r = listRows({ downloads: [dl("a", "running"), dl("b", "queued"), dl("c", "paused")] }, ui({ folded: new Set(["Queue"]) }));
-  assert.deepEqual(r.sections.map((s) => [s.name, s.folded, s.count, s.rows.length]), [["Downloading", false, 2, 2], ["Queue", true, 1, 1]]);
-  assert.deepEqual(r.shown, [["c"], ["a"]]);
+  assert.deepEqual(r.sections.map((s) => [s.name, s.folded, s.count, s.rows.length]), [["Downloading", false, 1, 1], ["Queue", true, 1, 1], ["Paused", false, 1, 1]]);
+  assert.deepEqual(r.shown, [["a"], ["c"]]);
 });
 
 test("the search narrows the list to what it finds", () => {
   const r = listRows({ downloads: [dl("alpha", "running"), dl("beta", "running"), dl("alps", "paused")] }, ui({ query: "AL" }));
-  assert.deepEqual(ids(r), [["Downloading", ["alps", "alpha"]]]);
+  assert.deepEqual(ids(r), [["Downloading", ["alpha"]], ["Paused", ["alps"]]]);
   assert.equal(r.matched, 2);
   const none = listRows({ downloads: [dl("a", "running")] }, ui({ query: "zzz" }));
   assert.deepEqual([none.sections, none.matched, none.shown], [[], 0, []]);
@@ -118,14 +118,31 @@ test("the queue's places count all downloads, not only those the search leaves",
   assert.equal(r.sections[0].rows[0].place, 1); // its place in what is listed
 });
 
-test("pausing a running download leaves its row between the same paused rows", () => {
+test("pausing a download preserves the order within each section", () => {
   const { predict } = require("../lib/list.js");
+  const ready = { actions: { pause: true } };
+  const needs = { ...ready, section: "needs", folder: { on: true, into: "" } };
   const state = { downloads: [
-    dl("old", "paused"), dl("middle", "running", { actions: { pause: true } }), dl("new", "paused"),
+    dl("need1", "running", needs), dl("run1", "running", ready), dl("paused1", "paused"),
+    dl("queue1", "queued"), dl("done1", "completed"), dl("need2", "running", needs),
+    dl("run2", "running", ready), dl("run3", "running", ready), dl("paused2", "paused"),
+    dl("queue2", "queued"), dl("done2", "completed"), dl("need3", "running", needs),
   ] };
-  const predicted = predict(state, "pause", { id: "middle" });
-  const confirmed = { downloads: [state.downloads[0], dl("middle", "paused"), state.downloads[2]] };
-  for (const snapshot of [state, predicted, confirmed]) {
-    assert.deepEqual(listRows(snapshot, ui()).shown, [["new"], ["middle"], ["old"]]);
+
+  for (const [id, section, running, paused] of [
+    ["need2", "needs", ["run3", "run2", "run1"], ["paused2", "paused1"]],
+    ["run2", "paused", ["run3", "run1"], ["paused2", "run2", "paused1"]],
+  ]) {
+    const expected = [
+      ["Needs you", ["need3", "need2", "need1"]],
+      ["Downloading", running],
+      ["Queue", ["queue1", "queue2"]],
+      ["Paused", paused],
+      ["Finished", ["done2", "done1"]],
+    ];
+    const predicted = predict(state, "pause", { id });
+    const confirmed = { downloads: state.downloads.map((d) => d.id === id ? { ...d, status: "paused", section } : d) };
+    assert.deepEqual(ids(listRows(predicted, ui())), expected, `predicted pause of ${id}`);
+    assert.deepEqual(ids(listRows(confirmed, ui())), expected, `confirmed pause of ${id}`);
   }
 });
