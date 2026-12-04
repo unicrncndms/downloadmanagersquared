@@ -58,7 +58,7 @@
   },
   "content_security_policy": "script-src 'self'; object-src 'self'; connect-src 'none'",
   "protocol_handlers": [
-    { "protocol": "magnet", "name": "DMS²", "uriTemplate": "/ui/handler.html#%s" },
+    { "protocol": "magnet", "name": "DMS² (Firefox extension)", "uriTemplate": "/ui/handler.html#%s" },
     { "protocol": "ftp", "name": "DMS²", "uriTemplate": "/ui/handler.html#%s" }
   ],
   "browser_action": {

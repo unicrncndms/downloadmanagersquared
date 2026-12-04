@@ -5,6 +5,7 @@
 // the Downloads window can't ask the browser for a permission, so it points to the Settings page in the browser.
 
 const ACCESS_SWITCHES = { takeover: "pTakeover", logins: "pLogins", perip: "pPerip", magnet: "pMagnet" };
+const FIREFOX_MAGNET_HINT = "Choose DMS² (Firefox extension) if Firefox asks. To change the handler for magnet links, find Applications in Firefox Settings (under Downloads in newer versions). You can also paste a magnet link into Add.";
 
 // What each switch gives, said first, and what it asks the browser for (lib/permissions.js has the permissions themselves).
 // The Settings page and the welcome page both say it this way.
@@ -44,7 +45,7 @@ function initWelcomeAccess(box, drawWarning) {
       $(id).checked = s.on.includes(name);
     }
     if ($("magnetDescription") && !s.names.includes("magnet")) {
-      $("magnetDescription").textContent = "Choose DMS² if Firefox asks. To change the handler for magnet links, find Applications in Firefox Settings (under Downloads in newer versions). You can also paste a magnet link into Add.";
+      $("magnetDescription").textContent = FIREFOX_MAGNET_HINT;
     }
     // Offered as a switch, magnet links are not something that works without it.
     if ($("magnetNow")) $("magnetNow").hidden = s.names.includes("magnet") && !s.on.includes("magnet");
@@ -71,6 +72,9 @@ function initAccess(drawWarning) {
       $(id).closest(".setting").hidden = !s.names.includes(name);
       $(id).checked = s.on.includes(name);
     }
+    const magnetHint = $("magnetDescription");
+    magnetHint.hidden = s.names.includes("magnet");
+    magnetHint.textContent = FIREFOX_MAGNET_HINT;
     // The learned sites only act while the per-connection switch is on.
     const off = s.names.includes("perip") && !s.on.includes("perip");
     $("recipesOff").hidden = !off;
