@@ -5,8 +5,18 @@
 // A magnet link waits in DMS² for its files to be chosen. An ftp: link would start downloading, and a page can
 // navigate here by script, so it waits for the user's confirm first.
 // A bad % escape makes it no link: the tab closes, as for any link it doesn't take, instead of hanging on "Sending…".
-const link = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } })();
+const link = (() => {
+  const hash = location.hash;
+  if (!hash) return "";
+  // Session history can restore this page even after it closes itself. Consume
+  // the URL before the engine call, while this page still owns the history entry.
+  history.replaceState(null, "", location.pathname + location.search);
+  const nav = performance.getEntriesByType("navigation")[0]?.type;
+  if (nav === "reload" || nav === "back_forward") return "";
+  try { return decodeURIComponent(hash.slice(1)); } catch { return ""; }
+})();
 const kind = /^magnet:/i.test(link) ? "magnet" : /^ftps?:/i.test(link) ? "ftp" : "";
+let sent = false;
 
 async function close() {
   const tab = await browser.tabs.getCurrent();
@@ -14,6 +24,8 @@ async function close() {
 }
 
 async function send() {
+  if (sent) return;
+  sent = true;
   try {
     await browser.runtime.sendMessage({ type: kind, url: link, handler: true });
   } catch (e) { /* the background tells the user */ }

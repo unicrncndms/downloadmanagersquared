@@ -338,7 +338,7 @@ function fillWindow(s) {
 }
 
 // The checkboxes: the setting each one holds, and whether it is on when the engine sends none.
-const CHECKS = { sFolder: ["folderDefault", false], sParts: ["partsParallel", true], sNotify: ["notifyDone", true], sAwake: ["keepAwake", true] };
+const CHECKS = { sFolder: ["folderDefault", false], sParts: ["partsParallel", true], sNotify: ["notifyDone", true], sAwake: ["keepAwake", true], sCapturePopup: ["showCapturePopup", true] };
 
 // The download folder is checked by the engine: what it refuses is said at the field.
 function dirError(text) {

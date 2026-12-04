@@ -145,16 +145,24 @@ test("Chromium: the magnet content script is registered while its switch is on, 
   const b = load({ chromium: true, granted: basic });
   await b.settle();
   assert.equal(b.shared.registeredScripts.size, 0);
+  b.browser.tabs.query = async () => [{ id: 7 }];
   await b.grant({ permissions: ["scripting"], origins: ["<all_urls>"] });
   await b.settle();
   const s = b.shared.registeredScripts.get("dms-magnet");
   assert.deepEqual([...s.js], ["lib/browser-shim.js", "content/magnet.js"]);
   assert.equal(s.allFrames, true);
   assert.equal(s.runAt, "document_idle");
+  const [[, injected]] = named(b, "scripting.executeScript");
+  assert.equal(injected.target.tabId, 7);
+  assert.equal(injected.target.allFrames, true);
   // A restart of the worker finds it there and doesn't register it twice.
   const b2 = load({ chromium: true, shared: b.shared, granted: { permissions: ["downloads", "scripting"], origins: ["<all_urls>"] } });
   await b2.settle();
   assert.equal(b2.calls.filter((c) => c[0] === "scripting.registerContentScripts").length, 0);
+  assert.equal(named(b2, "scripting.executeScript").length, 0, "waking keeps the installed scripts");
+  b2.browser.tabs.query = async () => [{ id: 7 }];
+  await Promise.all(b2.fire("runtime.onInstalled", { reason: "update" }));
+  assert.equal(named(b2, "scripting.executeScript").length, 1, "an update reinjects into already-open tabs");
   // Host access taken away: unregistered.
   await b2.revoke({ origins: ["<all_urls>"] });
   await b2.settle();
@@ -240,26 +248,36 @@ test("the page access switches over browser.permissions: turning on asks for the
 test("the Firefox handler page sends a magnet link at once, but an ftp link only after the user confirms", async () => {
   const vm = require("node:vm");
   const src = require("node:fs").readFileSync(require.resolve("../ui/handler.js"), "utf8");
-  const run = (hash) => {
+  const run = (hash, type = "navigate") => {
     const sent = [], removed = [], els = {};
     const get = (id) => els[id] || (els[id] = { hidden: true, textContent: "" });
+    const location = { hash, pathname: "/ui/handler.html", search: "" };
     const ctx = {
-      location: { hash }, decodeURIComponent, document: { getElementById: get },
-      browser: { runtime: { sendMessage: async (m) => { sent.push(m); } }, tabs: { getCurrent: async () => ({ id: 5 }), remove: (id) => removed.push(id) } },
+      location, decodeURIComponent, document: { getElementById: get },
+      history: { replaceState: (state, title, url) => { assert.equal(url, location.pathname); location.hash = ""; } },
+      performance: { getEntriesByType: () => [{ type }] },
+      browser: { runtime: { sendMessage: async (m) => { assert.equal(location.hash, ""); sent.push(m); } }, tabs: { getCurrent: async () => ({ id: 5 }), remove: (id) => removed.push(id) } },
     };
     vm.runInNewContext(src, ctx);
-    return { sent, removed, els };
+    return { sent, removed, els, location };
   };
   const tick = () => new Promise((r) => setImmediate(r));
-  const m = run("#" + encodeURIComponent("magnet:?xt=urn:btih:abc"));
+  const hash = "#" + encodeURIComponent("magnet:?xt=urn:btih:abc");
+  const m = run(hash);
   await tick();
   assert.equal(m.sent.length, 1);
   assert.deepEqual(m.removed, [5]);
+  for (const replay of [run(m.location.hash), run(hash, "reload"), run(hash, "back_forward")]) {
+    await tick();
+    assert.equal(replay.sent.length, 0);
+    assert.deepEqual(replay.removed, [5]);
+  }
   const f = run("#" + encodeURIComponent("ftp://host.test/big.iso"));
   await tick();
   assert.equal(f.sent.length, 0, "nothing reaches the engine before the confirm");
   assert.equal(f.els.ask.hidden, false);
   assert.equal(f.els.link.textContent, "ftp://host.test/big.iso");
+  f.els.go.onclick();
   f.els.go.onclick();
   await tick();
   assert.equal(f.sent.length, 1);

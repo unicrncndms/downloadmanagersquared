@@ -41,13 +41,15 @@ test("X-HEADERS: pinned, a big file from a cross-origin sub_frame is taken witho
   assert.equal(named(b, "tabs.remove").length, 0, "a sub_frame never closes a tab");
 });
 
-test("X-HEADERS: pinned, a .torrent from a cross-origin sub_frame is taken and opens the Downloads window once for it", async () => {
+test("X-HEADERS: a .torrent from a cross-origin sub_frame is taken and opens the browser popup once", async () => {
   const b = await connected();
+  let opened = 0;
+  b.browser.browserAction.openPopup = async () => { opened++; };
   await response(b, { type: "sub_frame", originUrl: "https://evil.test/embed", url: "https://cdn.test/x.torrent", responseHeaders: H({ "Content-Type": "application/x-bittorrent" }) });
   await b.settle();
   assert.equal(engineCalls(b, "add")[0].torrent, true);
-  assert.equal(engineCalls(b, "openManager").length, 1);
-  assert.equal(named(b, "notifications.create").length, 1);
+  assert.equal(engineCalls(b, "openManager").length, 0);
+  assert.equal(opened, 1);
   // The swarm is not joined by this: the engine holds a torrent until its files are chosen (engine side, ticket 08).
 });
 

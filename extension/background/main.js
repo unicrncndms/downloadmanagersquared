@@ -140,14 +140,21 @@ function openDownloadsWindow(incognito) {
   return browser.windows.create({ type: "popup", url: DOWNLOADS_URL + "?window", width: 520, height: 680, focused: true, ...(incognito && { incognito: true }) });
 }
 
-async function openDownloadsPopup(tab) {
+async function openDownloadsPopup(incognito) {
+  const popupIsOpen = async () => (await browser.runtime.getContexts({
+    contextTypes: ["POPUP"], documentUrls: [DOWNLOADS_URL], incognito: !!incognito,
+  })).length > 0;
+  const check = browser.action && browser.runtime.getContexts;
   if (action.openPopup) {
     try {
-      await action.openPopup({ windowId: tab.windowId });
-      return;
-    } catch (e) { /* Older Chrome or an unavailable toolbar popup. */ }
+      if (check && await popupIsOpen()) return;
+      await action.openPopup();
+      if (!check || await popupIsOpen()) return;
+      // Chromium can resolve openPopup even when the popup has lost focus.
+      // Use a browser window that can stay open.
+    } catch (e) { /* The browser may refuse to open the toolbar popup. */ }
   }
-  await openDownloadsWindow(tab.incognito);
+  if (browser.action) await openDownloadsWindow(incognito);
 }
 
 // The settings page lives in a tab; reuse it if it's already open.

@@ -131,6 +131,7 @@ function load({ shared = { local: {}, session: {}, windows: new Map(), nextId: {
     : { permissions: names.filter((p) => !isHost(p) && (!chromium || !["proxy", "webRequestBlocking", "contextualIdentities", "theme", "menus"].includes(p))).concat(chromium ? ["scripting"] : []), origins: names.filter(isHost).concat(chromium || manifest.permissions.includes("<all_urls>") ? ["<all_urls>"] : []) };
   const registered = shared.registeredScripts || (shared.registeredScripts = new Map()); // kept by the browser across restarts
   browser.scripting = {
+      executeScript: rec("scripting.executeScript"),
     registerContentScripts: rec("scripting.registerContentScripts", (list) => { for (const s of list) { if (registered.has(s.id)) throw new Error("Duplicate script ID " + s.id); registered.set(s.id, s); } }),
     unregisterContentScripts: rec("scripting.unregisterContentScripts", ({ ids }) => { for (const i of ids) registered.delete(i); }),
     getRegisteredContentScripts: ({ ids }) => Promise.resolve(ids.filter((i) => registered.has(i)).map((i) => registered.get(i))),

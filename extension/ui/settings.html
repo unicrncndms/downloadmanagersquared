@@ -167,11 +167,14 @@
     <section id="browser" class="panel">
       <h2 class="mk">Browser</h2>
       <p class="lead">What DMS² takes over from your browser.</p>
+      <p class="lead" id="magnetDescription" hidden></p>
       <div class="group">
         <div class="fields">
           <div class="setting"><label for="sThreshold"><span id="sThresholdText">Downloads bigger than (MB)</span>
             <span class="note">Smaller ones stay with the browser. Torrents and Metalinks always come.</span></label>
             <input type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" class="dec" id="sThreshold" required data-setting></div>
+          <div class="setting"><label for="sCapturePopup">Show the DMS² popup when it takes a download</label>
+            <span class="ctl"><span class="state" aria-hidden="true"></span><input type="checkbox" class="sw" role="switch" id="sCapturePopup" data-setting></span></div>
           <div class="setting"><label for="sNever">Never from
             <span class="info" tabindex="0" data-tip="For example a bank, or a site that breaks when DMS² takes over. Separate sites with commas; a site includes its sub-domains."></span>
             <span class="note">Sites, separated by commas.</span></label>

@@ -24,6 +24,7 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 	pp "github.com/anacrolix/torrent/peer_protocol"
 	"github.com/anacrolix/torrent/storage"
+	"github.com/anacrolix/utp"
 
 	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/paths"
@@ -209,6 +210,97 @@ func waitFor(t *testing.T, what string, timeout time.Duration, ok func() bool) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestTorrentsShareTheLineAndReleaseItsPortWithAnOpenUTPPeer(t *testing.T) {
+	portSocket, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := portSocket.LocalAddr().(*net.UDPAddr).Port
+	portSocket.Close()
+	s, err := NewSession(Config{Port: port, DHTBootstrap: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	line := (&swarm{}).iface("vpn", nil)
+	line.Listen = func(port int) (net.Listener, error) {
+		return net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	}
+	s.SetIfaces([]Iface{line})
+	first, second := new(Torrent), new(Torrent)
+	if err := s.acquire(first); err != nil {
+		t.Fatal(err)
+	}
+	before := s.lines()[0]
+	if before.v4.port != port || !before.v4.utpIncoming {
+		t.Fatal("the first torrent has no incoming uTP listener")
+	}
+	if err := s.acquire(second); err != nil {
+		t.Fatal(err)
+	}
+	s.release(first)
+	if got := s.lines(); len(got) != 1 || got[0] != before {
+		t.Fatal("the second torrent did not keep the first torrent's line")
+	}
+	peer, err := utp.NewSocket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.CloseNow()
+	accepted := make(chan error, 1)
+	go func() {
+		_, err := peer.Accept()
+		accepted <- err
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	conn, err := before.v4.utp.DialContext(ctx, "udp4", peer.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := <-accepted; err != nil {
+		t.Fatal(err)
+	}
+	s.release(second)
+	if err := s.acquire(first); err != nil {
+		t.Fatal(err)
+	}
+	defer s.release(first)
+	after := s.lines()[0].v4
+	if !after.utpIncoming || after.tcp == nil || after.port != port {
+		t.Fatal("the new line could not open both listeners on the released port")
+	}
+}
+
+func TestAConflictingTCPPortKeepsIncomingUTP(t *testing.T) {
+	held, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	port := held.Addr().(*net.TCPAddr).Port
+	s, err := NewSession(Config{Port: port, DHTBootstrap: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	line := (&swarm{}).iface("vpn", nil)
+	line.Listen = func(port int) (net.Listener, error) {
+		return net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	}
+	s.SetIfaces([]Iface{line})
+	tor := new(Torrent)
+	if err := s.acquire(tor); err != nil {
+		t.Fatal(err)
+	}
+	defer s.release(tor)
+	got := s.lines()[0].v4
+	if got.tcp != nil || !got.utpIncoming || got.port != port {
+		t.Fatal("the TCP conflict disabled the incoming uTP listener")
 	}
 }
 

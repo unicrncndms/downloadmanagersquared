@@ -394,11 +394,15 @@ func (e *Engine) torrentIfacesFor(m paths.Mode) []torrent.Iface {
 	defer e.mu.Unlock()
 	var ifs []torrent.Iface
 	for _, p := range paths.Build(m, e.pathSnapshotLocked(), pathSource{e}) {
-		port := p.Port // a tunnel's forwarded port
-		if port == 0 && m != paths.Alongside {
-			// Named here, not left to the session's port, so the sockets are
-			// opened again on the new port when the setting changes.
-			port = e.settings.TorrentPort
+		port := 0
+		// Alongside shares paths with the other modes. Its own clients dial
+		// out, leaving each incoming port to the session that owns that path.
+		if m != paths.Alongside {
+			port = p.Port // a tunnel's forwarded port
+			if port == 0 {
+				// Reopen the line when the configured port changes.
+				port = e.settings.TorrentPort
+			}
 		}
 		ifs = append(ifs, torrent.Iface{
 			ID: p.ID, Gen: p.Gen, Port: port, Upload: p.Upload,

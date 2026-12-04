@@ -158,7 +158,9 @@ test("the Firefox welcome page explains the magnet chooser and the Add fallback"
       assert.equal(magnetDescription.textContent, "They open in DMS².");
     } else {
       assert.equal(magnetNow.hidden, false);
-      assert.match(magnetDescription.textContent, /Choose DMS² if Firefox asks/);
+      const { name } = mFf.protocol_handlers.find((p) => p.protocol === "magnet");
+      assert.equal(name, "DMS² (Firefox extension)");
+      assert.ok(magnetDescription.textContent.startsWith(`Choose ${name} if Firefox asks.`));
       assert.match(magnetDescription.textContent, /Applications in Firefox Settings \(under Downloads/);
       assert.match(magnetDescription.textContent, /paste a magnet link into Add/);
     }
