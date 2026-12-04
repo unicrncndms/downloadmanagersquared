@@ -140,6 +140,31 @@ test("the shared welcome and Settings switches all have permission table entries
   assert.deepEqual(ids.sort(), Object.values(entries).sort());
 });
 
+test("the Firefox welcome page explains the magnet chooser and the Add fallback", async () => {
+  const code = fs.readFileSync(path.join(__dirname, "../ui/access.js"), "utf8");
+  for (const [names, on] of [[[], []], [["magnet"], []], [["magnet"], ["magnet"]]]) {
+    const magnetDescription = { textContent: "They open in DMS²." };
+    const magnetNow = {};
+    const box = { querySelector: () => ({ replaceChildren() {} }) };
+    require("node:vm").runInNewContext(code + "\ninitWelcomeAccess(box, () => {});", {
+      box,
+      el() {},
+      $: (id) => ({ magnetDescription, magnetNow })[id],
+      Host: { pageAccess: { state: async () => ({ names, on }), watch() {} } },
+    });
+    await Promise.resolve();
+    if (names.includes("magnet")) {
+      assert.equal(magnetNow.hidden, !on.includes("magnet"));
+      assert.equal(magnetDescription.textContent, "They open in DMS².");
+    } else {
+      assert.equal(magnetNow.hidden, false);
+      assert.match(magnetDescription.textContent, /Choose DMS² if Firefox asks/);
+      assert.match(magnetDescription.textContent, /Applications in Firefox Settings \(under Downloads/);
+      assert.match(magnetDescription.textContent, /paste a magnet link into Add/);
+    }
+  }
+});
+
 test("every permission a switch names is declared optional where the browser has it, and never also required", () => {
   for (const m of [mFf, mCr]) {
     const d = declaredOf(m);
