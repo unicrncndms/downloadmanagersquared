@@ -6,6 +6,7 @@
 const plainObject = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const SAVED_FILE_WAIT = 10 * 60000; // ms a browser-saved .torrent or Metalink may take to finish
 const SIZE_WAIT = 5000; // ms Firefox may take to learn a download's size after it creates the download
+const MAGNET_SCRIPTS = ["lib/browser-shim.js", "content/magnet.js"];
 const Capture = {
   history: new Map(),  // tabId -> recent pages shown in that tab, oldest first
   sentReferers: new Map(), // download URL -> the Referer the browser sent for it ("" none), known only while Logged-in downloads is on
@@ -57,8 +58,12 @@ const Capture = {
     });
 
     // Firefox menus do not persist: made at every start. Chromium's do, and creating an id twice fails: made once, on install.
-    if (browser.runtime.getManifest().manifest_version === 3) browser.runtime.onInstalled.addListener(() => this.createMenus());
-    else this.createMenus();
+    if (browser.runtime.getManifest().manifest_version === 3) {
+      browser.runtime.onInstalled.addListener(() => {
+        this.createMenus();
+        return Perms.ready.then(() => this.syncMagnet(true));
+      });
+    } else this.createMenus();
     browser.contextMenus.onClicked.addListener((info, tab) => {
       tab = tab || {}; // a click can come with no tab
       if (info.menuItemId === "dms-link") {
@@ -103,18 +108,25 @@ const Capture = {
 
   // Chromium only (Firefox has protocol_handlers): while "Catch magnet and ftp links in pages" is on, a content script
   // catches the click. Registered, and kept by the browser across restarts, so what is there is read first; one run at a time.
-  syncMagnet() {
+  syncMagnet(reinject = false) {
     if (!browser.scripting) return;
     const want = Perms.has("scripting") && Perms.allUrls();
-    this.magnetBusy = (this.magnetBusy || Promise.resolve()).then(async () => {
+    return this.magnetBusy = (this.magnetBusy || Promise.resolve()).then(async () => {
       const have = (await browser.scripting.getRegisteredContentScripts({ ids: ["dms-magnet"] })).length > 0;
       if (want && !have) {
         await browser.scripting.registerContentScripts([{
-          id: "dms-magnet", matches: ["<all_urls>"], js: ["lib/browser-shim.js", "content/magnet.js"],
+          id: "dms-magnet", matches: ["<all_urls>"], js: MAGNET_SCRIPTS,
           allFrames: true, runAt: "document_idle", persistAcrossSessions: true,
         }]);
       } else if (!want && have) {
         await browser.scripting.unregisterContentScripts({ ids: ["dms-magnet"] });
+      }
+      if (want && (!have || reinject)) {
+        // Registration covers the next page load. Open tabs need the script
+        // too, including after an update invalidates their old script context.
+        const tabs = await browser.tabs.query({ url: ["http://*/*", "https://*/*", "file:///*"] });
+        await Promise.allSettled(tabs.map(({ id }) =>
+          browser.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: MAGNET_SCRIPTS })));
       }
     }).catch((e) => console.error(e));
   },
@@ -388,14 +400,16 @@ const Capture = {
   // tab: the page it was clicked in, to give the link back to the browser; none for Firefox's protocol handler (ui/handler.js), where giving it back would open that handler again.
   async takeMagnet(url, tab, priv) {
     if (typeof url !== "string" || !/^magnet:/i.test(url)) return; // a content script's word: never a javascript: or file: URL for tabs.update
+    let reply;
     try {
-      await Engine.call("add", { url, checkDup: true, ask: true, ...(priv && { private: true }) });
+      reply = await Engine.call("add", { url, checkDup: true, ask: true, ...(priv && { private: true }) });
     } catch (e) {
       notify("DMS² couldn't take this magnet link", tab ? `${e.message}. The browser will handle it instead.` : e.message);
       if (tab) browser.tabs.update(tab.id, { url }).catch(() => {});
       return;
     }
-    await this.showPopup(priv);
+    if (reply?.skipped) return notify("DMS² didn't add this download", reply.skipped);
+    await this.showPopup(priv, !!(browser.action && reply?.ask));
   },
 
   // An ftp:// or ftps:// link clicked in a page: Firefox can't open it, the engine can.
@@ -410,13 +424,15 @@ const Capture = {
   },
 
   // Several browser downloads may be taken together. Open once for the batch.
-  showPopup(incognito) {
+  showPopup(incognito, question = false) {
     if (Engine.settings?.showCapturePopup === false) return;
     if (this.openingPopup) return this.openingPopup;
-    if (Date.now() - this.lastPopupAt < 500) return;
+    if (!question && Date.now() - this.lastPopupAt < 500) return;
     this.lastPopupAt = Date.now();
     this.openingPopup = openDownloadsPopup(incognito)
-      .catch(() => {})
+      .catch(() => {
+        if (question) notify("DMS² has a question", "Open DMS² from the browser toolbar to answer it.");
+      })
       .finally(() => { this.openingPopup = null; });
     return this.openingPopup;
   },

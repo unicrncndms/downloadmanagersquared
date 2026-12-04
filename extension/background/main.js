@@ -141,10 +141,17 @@ function openDownloadsWindow(incognito) {
 }
 
 async function openDownloadsPopup(incognito) {
+  const popupIsOpen = async () => (await browser.runtime.getContexts({
+    contextTypes: ["POPUP"], documentUrls: [DOWNLOADS_URL], incognito: !!incognito,
+  })).length > 0;
+  const check = browser.action && browser.runtime.getContexts;
   if (action.openPopup) {
     try {
+      if (check && await popupIsOpen()) return;
       await action.openPopup();
-      return;
+      if (!check || await popupIsOpen()) return;
+      // Chromium can resolve openPopup even when the popup has lost focus.
+      // Use a browser window that can stay open.
     } catch (e) { /* The browser may refuse to open the toolbar popup. */ }
   }
   if (browser.action) await openDownloadsWindow(incognito);

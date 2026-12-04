@@ -211,3 +211,24 @@ test("Chromium opens its Downloads popup for a magnet and the duplicate question
   assert.match(fallback.url, /\/ui\/popup\.html\?window$/);
   assert.equal(fallback.focused, true);
 });
+
+test("a second magnet can show its question even when Chrome resolves openPopup without a popup", async () => {
+  const b = load({ chromium: true });
+  await b.settle();
+  b.connect();
+  let visible = false, opens = 0;
+  b.browser.runtime.getContexts = async () => visible ? [{}] : [];
+  b.browser.action.openPopup = async () => { visible = ++opens === 1; };
+  const call = b.Engine.call;
+  b.Engine.call = (method, params) => method === "add" && opens ? Promise.resolve({ ask: "duplicate" }) : call(method, params);
+  const msg = { type: "magnet", url: "magnet:?xt=urn:btih:0123456789012345678901234567890123456789" };
+  const click = () => Promise.all(b.fire("runtime.onMessage", msg, { tab: { id: 1 } }));
+  await click();
+  assert.equal(named(b, "windows.create").length, 0);
+  visible = false; // first popup closed as the same link was clicked again
+  await click();
+  assert.equal(opens, 2);
+  const [[, fallback]] = named(b, "windows.create");
+  assert.match(fallback.url, /\/ui\/popup\.html\?window$/);
+  assert.equal(fallback.focused, true);
+});

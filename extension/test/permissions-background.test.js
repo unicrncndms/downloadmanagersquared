@@ -145,16 +145,24 @@ test("Chromium: the magnet content script is registered while its switch is on, 
   const b = load({ chromium: true, granted: basic });
   await b.settle();
   assert.equal(b.shared.registeredScripts.size, 0);
+  b.browser.tabs.query = async () => [{ id: 7 }];
   await b.grant({ permissions: ["scripting"], origins: ["<all_urls>"] });
   await b.settle();
   const s = b.shared.registeredScripts.get("dms-magnet");
   assert.deepEqual([...s.js], ["lib/browser-shim.js", "content/magnet.js"]);
   assert.equal(s.allFrames, true);
   assert.equal(s.runAt, "document_idle");
+  const [[, injected]] = named(b, "scripting.executeScript");
+  assert.equal(injected.target.tabId, 7);
+  assert.equal(injected.target.allFrames, true);
   // A restart of the worker finds it there and doesn't register it twice.
   const b2 = load({ chromium: true, shared: b.shared, granted: { permissions: ["downloads", "scripting"], origins: ["<all_urls>"] } });
   await b2.settle();
   assert.equal(b2.calls.filter((c) => c[0] === "scripting.registerContentScripts").length, 0);
+  assert.equal(named(b2, "scripting.executeScript").length, 0, "waking keeps the installed scripts");
+  b2.browser.tabs.query = async () => [{ id: 7 }];
+  await Promise.all(b2.fire("runtime.onInstalled", { reason: "update" }));
+  assert.equal(named(b2, "scripting.executeScript").length, 1, "an update reinjects into already-open tabs");
   // Host access taken away: unregistered.
   await b2.revoke({ origins: ["<all_urls>"] });
   await b2.settle();
