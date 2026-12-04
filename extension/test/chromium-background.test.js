@@ -181,3 +181,31 @@ test("Chromium: a download whose referrer is only the site's address uses the ta
   assert.equal(add.pageUrl, "https://site.test/game/a");
   assert.deepEqual(Object.values(c.Capture.pagesById)[0].slice(-4), ["https://site.test/", "https://site.test/top", "https://site.test/game/a", "https://site.test/download/new-token"]);
 });
+
+test("Chromium opens its Downloads popup for a magnet and the duplicate question", async () => {
+  const b = load({ chromium: true });
+  await b.settle();
+  b.connect();
+  const opened = [];
+  b.browser.action.openPopup = async (options) => opened.push(options.windowId);
+  const added = [];
+  const call = b.Engine.call;
+  b.Engine.call = (method, params) => {
+    if (method !== "add") return call(method, params);
+    added.push([params.checkDup, params.ask]);
+    return Promise.resolve(added.length === 1 ? { id: "torrent" } : { ask: "duplicate" });
+  };
+  const msg = { type: "magnet", url: "magnet:?xt=urn:btih:0123456789012345678901234567890123456789" };
+  const sender = { tab: { id: 1, windowId: 7 }, url: "https://site.test/" };
+  await Promise.all(b.fire("runtime.onMessage", msg, sender));
+  await Promise.all(b.fire("runtime.onMessage", msg, sender));
+  assert.deepEqual(added, [[true, true], [true, true]]);
+  assert.deepEqual(opened, [7, 7]);
+  assert.ok(!b.engine.some((c) => c.method === "openManager"));
+
+  b.browser.action.openPopup = async () => { throw new Error("popup unavailable"); };
+  await Promise.all(b.fire("runtime.onMessage", msg, sender));
+  const [[, fallback]] = named(b, "windows.create");
+  assert.match(fallback.url, /\/ui\/popup\.html\?window$/);
+  assert.equal(fallback.focused, true);
+});
