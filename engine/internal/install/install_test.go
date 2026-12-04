@@ -30,8 +30,10 @@ func testLayout(t *testing.T) Layout {
 			base + `\Chrome\NativeMessagingHosts\downloadmanagersquared`,
 			base + `\Edge\NativeMessagingHosts\downloadmanagersquared`,
 		},
-		RunKey:       base + `\Run`,
-		UninstallKey: base + `\Uninstall\downloadmanagersquared`,
+		ClassesKey:        base + `\Classes`,
+		RegisteredAppsKey: base + `\RegisteredApplications`,
+		RunKey:            base + `\Run`,
+		UninstallKey:      base + `\Uninstall\downloadmanagersquared`,
 	}
 }
 
@@ -201,6 +203,10 @@ func TestUnregisterRemovesEveryEntry(t *testing.T) {
 			key.Close()
 			t.Errorf("%s is still there", k)
 		}
+	}
+	if hasValue(t, l.RegisteredAppsKey, Name) || hasValue(t, l.ClassesKey+torrentOpenWith, torrentProgID) ||
+		hasValue(t, l.ClassesKey+`\`+magnetProgID+openCommand, "") {
+		t.Error("Windows associations survived uninstall")
 	}
 	if value(t, l.RunKey, Name) != "" {
 		t.Error("start at login is still on")

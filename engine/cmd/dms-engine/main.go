@@ -11,7 +11,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"downloadmanagersquared/engine/internal/bundle"
 	"downloadmanagersquared/engine/internal/engine"
@@ -49,8 +48,20 @@ func main() {
 	}
 	l.Icon, l.Bundled = tray.Icon(), bundle.Files
 	l, installed := l.Find()
-	if slices.Contains(os.Args[1:], flagUninstall) {
+	args := os.Args[1:]
+	arg := ""
+	if len(args) == 1 {
+		arg = args[0]
+	}
+	if arg == flagUninstall {
 		uninstall(l)
+		return
+	}
+	if len(args) != 0 && arg != flagInstalled && arg != flagUpdated {
+		if err := openItem(l.Engine(), args); err != nil {
+			winutil.MessageBox(title, "DMS² could not open this item. Please "+err.Error()+".")
+			os.Exit(1)
+		}
 		return
 	}
 	if !l.Contains(self) {
@@ -101,7 +112,7 @@ func main() {
 		})
 		return
 	}
-	run(l)
+	run(l, arg)
 }
 
 // browserTarget is what a browser opens to add the extension: Chromium
@@ -114,7 +125,7 @@ func browserTarget(b winutil.Browser) string {
 }
 
 // run is the installed engine.
-func run(l install.Layout) {
+func run(l install.Layout, arg string) {
 	e, err := engine.New()
 	if errors.Is(err, engine.ErrAlreadyRunning) {
 		// Launched twice (e.g. from the Start menu): the running engine shows
@@ -133,10 +144,10 @@ func run(l install.Layout) {
 	if err := l.Register(); err != nil { // a browser can't start us without it
 		log.Printf("registering the native host: %v", err)
 	}
-	if slices.Contains(os.Args[1:], flagUpdated) {
+	if arg == flagUpdated {
 		winutil.Notify("Updated", "DMS² is updated to v"+engine.Version+".")
 	}
-	if slices.Contains(os.Args[1:], flagInstalled) {
+	if arg == flagInstalled {
 		// Windows 11 hides a new tray icon in the overflow: say where it is.
 		winutil.Notify("DMS² is running", "Its icon is in the tray, next to the clock. If you cannot see it, click the arrow to find it.")
 	}

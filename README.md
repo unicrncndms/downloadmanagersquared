@@ -65,6 +65,8 @@ Open source (MIT) and built by GitHub Actions: every release is [attested](#priv
 3. Pick the install folder (Program Files by default) and shortcuts, then **Install**. Windows asks for administrator rights only if the folder needs them.
 4. Click **Add to …** for your browser and confirm.
 
+Setup adds **DMS²** to Windows **Open with** for `.torrent` files and **Default apps** for `magnet:` links. Choose it there if you want Windows to use it by default. To open one item from the command line, pass the quoted `.torrent` path or magnet link to the installed `dms-engine.exe`. Downloads opens so you can choose the files.
+
 DMS² then runs in the tray. In Firefox the extension asks to enable containers, which it uses to open sites through one connection at a time; in Chrome and Edge, DMS² opens those sites in its own browser window.
 
 Then download a file of 100 MB or more as usual, or use *Download with DMS²* on a link's menu. Everything else, including upgrade, uninstall and troubleshooting, is in the **[guide](docs/guide.md)**.

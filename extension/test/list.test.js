@@ -250,7 +250,7 @@ test("the extraction has its own bar: how far, what it does or waits for, the ti
 
 test("a click shows at once: what a request will leave of the engine's state", () => {
   const { predict } = require("../lib/list.js");
-  const run = dl("run", "running", { speed: 5, label: "Downloading", actions: { pause: true } });
+  const run = dl("run", "running", { speed: 5, section: "active", label: "Downloading", actions: { pause: true } });
   const q1 = dl("q1", "queued", { actions: { pause: true } }), q2 = dl("q2", "queued", { actions: { pause: true } });
   const stopped = dl("p", "paused", { error: "Paused: no connection", actions: { resume: true } });
   const done = dl("done", "completed");
@@ -260,7 +260,7 @@ test("a click shows at once: what a request will leave of the engine's state", (
   let s = predict(state, "pause", { id: "run" });
   assert.equal(of(s), "run:paused q1:queued q2:queued p:paused done:completed");
   assert.deepEqual([s.downloads[0].label, s.downloads[0].speed, s.downloads[0].actions], ["Paused", 0, { pause: false, resume: true }]);
-  assert.equal(s.downloads[0].section, "paused"); // the list sorts by section
+  assert.equal(s.downloads[0].section, "active"); // the engine confirms section changes
   assert.equal(s.active, 1); // the rest of the state as it was
   assert.equal(run.status, "running"); // the engine's state itself is not touched
 

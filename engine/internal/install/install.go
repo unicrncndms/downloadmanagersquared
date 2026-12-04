@@ -60,10 +60,12 @@ type Layout struct {
 	MozillaKey   string // the native-messaging host for the Firefox family
 	// ChromiumKeys are the native-messaging host keys of Chrome, Edge, Brave
 	// and Chromium, each pointing at the Chromium host manifest.
-	ChromiumKeys []string
-	RunKey       string // holds the start-at-login value
-	UninstallKey string // the Installed apps entry
-	Icon         []byte // the app icon (ICO), written next to the exes for the shortcuts
+	ChromiumKeys      []string
+	RunKey            string // holds the start-at-login value
+	UninstallKey      string // the Installed apps entry
+	ClassesKey        string // the file and protocol registrations
+	RegisteredAppsKey string // lists the app as a candidate in Default apps
+	Icon              []byte // the app icon (ICO), written next to the exes for the shortcuts
 	// Bundled holds the files the engine exe carries (dms-host.exe and the
 	// notices), so it installs on its own, e.g. run straight from the zip.
 	// They win over files next to the exe. Nil, or empty in a dev build:
@@ -97,8 +99,10 @@ func Default() (Layout, error) {
 			`Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\` + Name,
 			`Software\Chromium\NativeMessagingHosts\` + Name,
 		},
-		RunKey:       `Software\Microsoft\Windows\CurrentVersion\Run`,
-		UninstallKey: `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + Name,
+		ClassesKey:        `Software\Classes`,
+		RegisteredAppsKey: `Software\RegisteredApplications`,
+		RunKey:            `Software\Microsoft\Windows\CurrentVersion\Run`,
+		UninstallKey:      `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + Name,
 	}, nil
 }
 
@@ -181,10 +185,13 @@ func (l Layout) Install(src, version string, first *Options) error {
 	} else if err := l.putFilesElevated(src); err != nil {
 		return err
 	}
-	winutil.IconsChanged(l.Engine(), l.iconFile(), l.StartMenuLink(), l.DesktopLink())
 	if err := l.Register(); err != nil {
 		return fmt.Errorf("the files are in %s but DMS² could not be registered with the browser: %w", l.Dir, err)
 	}
+	if err := l.registerAssociations(); err != nil {
+		return fmt.Errorf("could not register DMS² for .torrent files and magnet links: %w", err)
+	}
+	winutil.IconsChanged(l.Engine(), l.iconFile(), l.StartMenuLink(), l.DesktopLink())
 	if first != nil {
 		if err := l.setUp(*first); err != nil {
 			return err
@@ -438,9 +445,9 @@ func (l Layout) writeUninstallEntry(version string) error {
 }
 
 // Unregister removes start at login, the shortcuts, the browser registration
-// and the Installed apps entry.
+// and the Windows app and file associations.
 func (l Layout) Unregister() error {
-	var errs []error
+	errs := []error{l.unregisterAssociations()}
 	if k, err := registry.OpenKey(registry.CURRENT_USER, l.RunKey, registry.SET_VALUE); err == nil {
 		if err := k.DeleteValue(Name); err != nil && !errors.Is(err, registry.ErrNotExist) {
 			errs = append(errs, err)
@@ -464,7 +471,9 @@ func (l Layout) Unregister() error {
 // need (the browser registration and the Installed apps entry), when the files
 // could not be removed after all (the administrator prompt was declined).
 func (l Layout) Restore(version string) error {
-	return errors.Join(l.Register(), l.writeUninstallEntry(version))
+	err := l.registerAssociations()
+	winutil.AssociationsChanged()
+	return errors.Join(l.Register(), err, l.writeUninstallEntry(version))
 }
 
 // Seams for RemoveLater's tests.

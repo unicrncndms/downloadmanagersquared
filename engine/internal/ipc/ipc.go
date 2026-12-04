@@ -419,7 +419,15 @@ func Call(method string) (json.RawMessage, error) {
 		return nil, err
 	}
 	defer c.Close()
-	b, _ := json.Marshal(Request{ID: 1, Method: method})
+	return CallOn(c, method, nil)
+}
+
+// CallOn sends one request over an already authenticated connection.
+func CallOn(c net.Conn, method string, params json.RawMessage) (json.RawMessage, error) {
+	b, err := json.Marshal(Request{ID: 1, Method: method, Params: params})
+	if err != nil {
+		return nil, err
+	}
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return nil, err

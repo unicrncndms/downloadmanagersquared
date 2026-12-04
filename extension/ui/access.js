@@ -43,7 +43,9 @@ function initWelcomeAccess(box, drawWarning) {
       $(id).closest(".item").hidden = !s.names.includes(name);
       $(id).checked = s.on.includes(name);
     }
-    if ($("magnetDescription") && !s.names.includes("magnet")) $("magnetDescription").textContent = "In Firefox Settings → General → Applications, choose DMS² for magnet links.";
+    if ($("magnetDescription") && !s.names.includes("magnet")) {
+      $("magnetDescription").textContent = "Choose DMS² if Firefox asks. To change the handler for magnet links, find Applications in Firefox Settings (under Downloads in newer versions). You can also paste a magnet link into Add.";
+    }
     // Offered as a switch, magnet links are not something that works without it.
     if ($("magnetNow")) $("magnetNow").hidden = s.names.includes("magnet") && !s.on.includes("magnet");
   };
