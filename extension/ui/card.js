@@ -259,10 +259,18 @@ function chunkGrid(rows) {
   let shown = "";
   return {
     root,
-    update(d) {
+    update(d, reserve = false) {
       const map = (d && d.map) || "";
-      root.hidden = !map;
-      if (!map) return;
+      root.hidden = !map && !reserve;
+      if (!map) {
+        if (shown) root.replaceChildren();
+        shown = "";
+        if (reserve) {
+          root.style.setProperty("--cols", 1);
+          root.setAttribute("aria-label", "Piece progress unavailable");
+        }
+        return;
+      }
       const by = (d.mapBy || []).map((ifc) => ifaceHue(ifc, latest.state));
       const part = partTiles(d.mapPart, map.length);
       const sig = map + (d.mapFill || "") + (d.mapPart || "") + by.join();
@@ -535,12 +543,14 @@ function makeCard(id) {
     const choosing = d.status === "choosing";
     const seeding = d.status === "seeding";
     const nFiles = d.fileCount || 0; // the list itself comes with the picker
-    grid.update(seeding || slim ? null : d);
+    // A paused torrent restored from disk may have metadata but no piece map until it runs.
+    const reserveGrid = torrent && d.size > 0 && !done && !seeding && !choosing;
+    grid.update(seeding || slim ? null : d, reserveGrid && !slim);
     bar.hidden = seeding || slim || !grid.root.hidden;
     prog.hidden = grid.root.hidden && bar.hidden;
     root.classList.toggle("idle", d.status !== "running");
     row.set(percent(d));
-    bigGrid.update(details.open && !done ? d : null);
+    bigGrid.update(details.open && !done ? d : null, details.open && reserveGrid);
     bigSpeed.textContent = details.open ? nm.main : "";
     bigLeft.textContent = details.open ? [s.left, d.status === "running" ? `${fmtETA(d.eta)} left` : ""].filter(Boolean).join(" · ") : "";
     const up = seedLine(d, latest.settings);
