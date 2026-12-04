@@ -240,26 +240,36 @@ test("the page access switches over browser.permissions: turning on asks for the
 test("the Firefox handler page sends a magnet link at once, but an ftp link only after the user confirms", async () => {
   const vm = require("node:vm");
   const src = require("node:fs").readFileSync(require.resolve("../ui/handler.js"), "utf8");
-  const run = (hash) => {
+  const run = (hash, type = "navigate") => {
     const sent = [], removed = [], els = {};
     const get = (id) => els[id] || (els[id] = { hidden: true, textContent: "" });
+    const location = { hash, pathname: "/ui/handler.html", search: "" };
     const ctx = {
-      location: { hash }, decodeURIComponent, document: { getElementById: get },
-      browser: { runtime: { sendMessage: async (m) => { sent.push(m); } }, tabs: { getCurrent: async () => ({ id: 5 }), remove: (id) => removed.push(id) } },
+      location, decodeURIComponent, document: { getElementById: get },
+      history: { replaceState: (state, title, url) => { assert.equal(url, location.pathname); location.hash = ""; } },
+      performance: { getEntriesByType: () => [{ type }] },
+      browser: { runtime: { sendMessage: async (m) => { assert.equal(location.hash, ""); sent.push(m); } }, tabs: { getCurrent: async () => ({ id: 5 }), remove: (id) => removed.push(id) } },
     };
     vm.runInNewContext(src, ctx);
-    return { sent, removed, els };
+    return { sent, removed, els, location };
   };
   const tick = () => new Promise((r) => setImmediate(r));
-  const m = run("#" + encodeURIComponent("magnet:?xt=urn:btih:abc"));
+  const hash = "#" + encodeURIComponent("magnet:?xt=urn:btih:abc");
+  const m = run(hash);
   await tick();
   assert.equal(m.sent.length, 1);
   assert.deepEqual(m.removed, [5]);
+  for (const replay of [run(m.location.hash), run(hash, "reload"), run(hash, "back_forward")]) {
+    await tick();
+    assert.equal(replay.sent.length, 0);
+    assert.deepEqual(replay.removed, [5]);
+  }
   const f = run("#" + encodeURIComponent("ftp://host.test/big.iso"));
   await tick();
   assert.equal(f.sent.length, 0, "nothing reaches the engine before the confirm");
   assert.equal(f.els.ask.hidden, false);
   assert.equal(f.els.link.textContent, "ftp://host.test/big.iso");
+  f.els.go.onclick();
   f.els.go.onclick();
   await tick();
   assert.equal(f.sent.length, 1);
