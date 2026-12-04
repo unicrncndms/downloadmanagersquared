@@ -118,31 +118,22 @@ test("the queue's places count all downloads, not only those the search leaves",
   assert.equal(r.sections[0].rows[0].place, 1); // its place in what is listed
 });
 
-test("pausing a download preserves the order within each section", () => {
-  const { predict } = require("../lib/list.js");
-  const ready = { actions: { pause: true } };
-  const needs = { ...ready, section: "needs", folder: { on: true, into: "" } };
-  const state = { downloads: [
-    dl("need1", "running", needs), dl("run1", "running", ready), dl("paused1", "paused"),
-    dl("queue1", "queued"), dl("done1", "completed"), dl("need2", "running", needs),
-    dl("run2", "running", ready), dl("run3", "running", ready), dl("paused2", "paused"),
-    dl("queue2", "queued"), dl("done2", "completed"), dl("need3", "running", needs),
-  ] };
-
-  for (const [id, section, running, paused] of [
-    ["need2", "needs", ["run3", "run2", "run1"], ["paused2", "paused1"]],
-    ["run2", "paused", ["run3", "run1"], ["paused2", "run2", "paused1"]],
-  ]) {
-    const expected = [
-      ["Needs you", ["need3", "need2", "need1"]],
-      ["Downloading", running],
-      ["Queue", ["queue1", "queue2"]],
-      ["Paused", paused],
-      ["Finished", ["done2", "done1"]],
-    ];
-    const predicted = predict(state, "pause", { id });
-    const confirmed = { downloads: state.downloads.map((d) => d.id === id ? { ...d, status: "paused", section } : d) };
-    assert.deepEqual(ids(listRows(predicted, ui())), expected, `predicted pause of ${id}`);
-    assert.deepEqual(ids(listRows(confirmed, ui())), expected, `confirmed pause of ${id}`);
+test("pause and resume keep rows in every section until the engine confirms", () => {
+  const { predict, SECTION_KEYS } = require("../lib/list.js");
+  const statuses = ["choosing", "running", "seeding", "queued", "paused", "completed"];
+  for (const action of ["pause", "resume"]) {
+    const state = { downloads: SECTION_KEYS.flatMap((section, i) => ["a", "b", "c"].map((id) =>
+      dl(section + id, statuses[i], { section, actions: { [action]: true } }))) };
+    const expected = ids(listRows(state, ui()));
+    const next = action === "pause" ? "paused" : "queued";
+    for (const section of SECTION_KEYS) {
+      const id = section + "b";
+      const predicted = predict(state, action, { id });
+      assert.equal(predicted.downloads.find((d) => d.id === id).status, next);
+      assert.deepEqual(ids(listRows(predicted, ui())), expected, action + " in " + section);
+    }
+    const bulk = predict(state, action + "All");
+    assert.ok(bulk.downloads.every((d) => d.status === next));
+    assert.deepEqual(ids(listRows(bulk, ui())), expected, action + " all");
   }
 });
