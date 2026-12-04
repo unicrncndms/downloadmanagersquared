@@ -39,10 +39,10 @@ $("detailClose").append(icon("close"));
 // Restored once, at the first list drawn; a download gone since opens nothing.
 let spotRestored = false;
 function saveSpot() {
-  if (spotRestored) remember("list", { top: $("list").scrollTop, detail: detail.id });
+  if (spotRestored) remember("list", { top: $("listScroll").scrollTop, detail: detail.id });
 }
 let spotFrame = 0;
-$("list").addEventListener("scroll", () => {
+$("listScroll").addEventListener("scroll", () => {
   if (!spotFrame) spotFrame = requestAnimationFrame(() => { spotFrame = 0; saveSpot(); });
 }, { passive: true });
 addEventListener("pagehide", saveSpot);
@@ -50,7 +50,7 @@ function restoreSpot(state) {
   if (spotRestored) return;
   const r = recall("list") || {};
   if (r.detail && (state.downloads || []).some((d) => d.id === r.detail)) showDetail(r.detail);
-  $("list").scrollTop = r.top || 0;
+  $("listScroll").scrollTop = r.top || 0;
   spotRestored = true;
 }
 $("detailClose").onclick = closeDetail;
