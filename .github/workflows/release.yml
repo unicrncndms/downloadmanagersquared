@@ -82,7 +82,7 @@ jobs:
             dist/dms-engine.exe
             dist/dms-host.exe
             dist/downloadmanagersquared-windows.zip
-            dist/downloadmanagersquared-chromium.zip
+            dist/browser-extension-chrome-edge.zip
 
       # Reads the previous published latest release (a draft is never "latest").
       - name: Carry updates.json
@@ -90,7 +90,7 @@ jobs:
 
       - name: Draft the release
         run: |
-          $files = @('dist/downloadmanagersquared-windows.zip', 'dist/downloadmanagersquared-chromium.zip', 'dist/downloadmanagersquared-windows.zip.sig') + @(Get-ChildItem dist/updates/updates.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          $files = @('dist/downloadmanagersquared-windows.zip', 'dist/browser-extension-chrome-edge.zip', 'dist/downloadmanagersquared-windows.zip.sig') + @(Get-ChildItem dist/updates/updates.json -ErrorAction SilentlyContinue | ForEach-Object FullName)
           ./.github/scripts/release-notes.ps1 -Tag $env:TAG -Files $files[0], $files[1] | Out-File -Encoding utf8 notes.md
           gh release create $env:TAG @files --draft --verify-tag --title $env:TAG --notes-file notes.md
 
@@ -114,7 +114,7 @@ jobs:
           CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
         run: |
           if (-not ($env:CWS_CLIENT_ID -and $env:CWS_CLIENT_SECRET -and $env:CWS_REFRESH_TOKEN -and $env:CWS_PUBLISHER_ID)) {
-            echo "::warning::No Chrome Web Store secrets: upload dist/downloadmanagersquared-chromium.zip from the $env:TAG draft in the dashboard by hand, with 'Defer publish' on."
+            echo "::warning::No Chrome Web Store secrets: upload dist/browser-extension-chrome-edge.zip from the $env:TAG draft in the dashboard by hand, with 'Defer publish' on."
             exit 0
           }
-          ./.github/scripts/cws-upload.ps1 -Zip (Resolve-Path dist/downloadmanagersquared-chromium.zip).Path -Staged -Version $env:TAG.TrimStart('v')
+          ./.github/scripts/cws-upload.ps1 -Zip (Resolve-Path dist/browser-extension-chrome-edge.zip).Path -Staged -Version $env:TAG.TrimStart('v')

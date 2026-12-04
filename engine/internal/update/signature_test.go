@@ -42,7 +42,7 @@ func TestReleaseSignature(t *testing.T) {
 		"a valid digest and no signature file": check("", "", "1.2.0"),
 		"a signature by another key":           check(sign(otherPriv, "1.2.0", Zip, hexSum), good, "1.2.0"),
 		"another version's signature (replay)": check(sign(priv, "1.1.0", Zip, hexSum), good, "1.2.0"),
-		"another asset's signature":            check(sign(priv, "1.2.0", "downloadmanagersquared-chromium.zip", hexSum), good, "1.2.0"),
+		"another asset's signature":            check(sign(priv, "1.2.0", "browser-extension-chrome-edge.zip", hexSum), good, "1.2.0"),
 		"another digest's signature":           check(sign(priv, "1.2.0", Zip, strings.Repeat("0", 64)), good, "1.2.0"),
 		"a signature from another host":        check(sign(priv, "1.2.0", Zip, hexSum), "https://evil.example/"+Zip+SigSuffix, "1.2.0"),
 		"a truncated signature":                check(sign(priv, "1.2.0", Zip, hexSum)[:40], good, "1.2.0"),
@@ -118,7 +118,7 @@ func TestFetchLatestFindsTheSignature(t *testing.T) {
 		io.WriteString(w, `{"tag_name":"v1.2.0","html_url":"https://github.com/o/r/releases/tag/v1.2.0","assets":[
 			{"name":"downloadmanagersquared-windows.zip","browser_download_url":"https://github.com/o/r/z","digest":"sha256:ab"},
 			{"name":"downloadmanagersquared-windows.zip.sig","browser_download_url":"https://github.com/o/r/z.sig"},
-			{"name":"downloadmanagersquared-chromium.zip.sig","browser_download_url":"https://github.com/o/r/c.sig"}]}`)
+			{"name":"browser-extension-chrome-edge.zip.sig","browser_download_url":"https://github.com/o/r/c.sig"}]}`)
 	}))
 	defer srv.Close()
 	l, err := FetchLatest(context.Background(), srv.Client(), srv.URL)

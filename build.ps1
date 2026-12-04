@@ -94,7 +94,7 @@ if ($Repo) { Set-PageRepo (Join-Path $stage 'ui\common.js') }
 # Zip with forward slashes (Compress-Archive writes backslashes, which AMO rejects).
 # Windows' own bsdtar: Git's GNU tar, often earlier on PATH, can't write zips.
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
-$xpi = Join-Path $dist 'downloadmanagersquared.xpi'
+$xpi = Join-Path $dist 'browser-extension-firefox.xpi'
 Remove-Item $xpi -ErrorAction SilentlyContinue
 Push-Location $stage
 try {
@@ -121,7 +121,7 @@ Remove-Item -Recurse -Force $store -ErrorAction SilentlyContinue
 Copy-Item -Recurse $stage $store
 node (Join-Path $root 'extension\dev\chromium.js') $store $Version store
 if ($LASTEXITCODE) { throw 'generating the Chromium store package failed' }
-$crx = Join-Path $dist 'downloadmanagersquared-chromium.zip'
+$crx = Join-Path $dist 'browser-extension-chrome-edge.zip'
 Remove-Item $crx -ErrorAction SilentlyContinue
 Push-Location $store
 try {
