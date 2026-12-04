@@ -398,7 +398,7 @@ const Capture = {
     }
     // Both the file choice and a duplicate question are rendered by the Downloads page.
     if (chromium) {
-      await openDownloadsPopup(tab).catch(() => notify("DMS?", "Open the DMS? downloads list to continue."));
+      await openDownloadsPopup(tab).catch(() => notify("DMS²", "Open the DMS² downloads list to continue."));
     } else {
       this.torrentAdded();
     }
