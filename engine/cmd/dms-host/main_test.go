@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
@@ -226,4 +227,75 @@ func TestConnectStartsTheEngineWhenThePipeIsMissing(t *testing.T) {
 	if starts != 1 {
 		t.Fatalf("starts=%d, want 1", starts)
 	}
+}
+
+func TestWaitControlFrameLeavesTheFirstEngineMessageIntact(t *testing.T) {
+	const wait = `{"waitForEngine":true}`
+	const hello = `{"id":1,"method":"hello"}`
+	for _, waiting := range []bool{false, true} {
+		var messages bytes.Buffer
+		if waiting {
+			writeFrame(&messages, []byte(wait))
+		}
+		writeFrame(&messages, []byte(hello))
+		in := bufio.NewReader(&messages)
+		if got := takeWaitRequest(in); got != waiting {
+			t.Fatalf("wait control frame detected: %v, want %v", got, waiting)
+		}
+		if msg, err := readFrame(in, 256); err != nil || string(msg) != hello {
+			t.Fatalf("first engine message: %s (%v)", msg, err)
+		}
+	}
+}
+
+// Not parallel: it swaps the package-level dial seam.
+func TestWaitPortRelaysOnlyWhenAnEngineAppears(t *testing.T) {
+	oldDial := dialEngine
+	t.Cleanup(func() { dialEngine = oldDial })
+	dials := 0
+	dialEngine = func(time.Duration) (net.Conn, error) {
+		dials++
+		if dials == 1 {
+			return nil, os.ErrNotExist
+		}
+		c, peer := net.Pipe()
+		t.Cleanup(func() { peer.Close() })
+		return c, nil
+	}
+	in, browser := io.Pipe()
+	defer in.Close()
+	defer browser.Close()
+	var out bytes.Buffer
+	// The browser waits for engineReady before it sends its first request.
+	ready := make(chan struct{})
+	go func() {
+		<-ready
+		writeFrame(browser, []byte(`{"id":1,"method":"hello"}`))
+	}()
+	reader := bufio.NewReader(in)
+	c, err := waitForEngine(reader, notifyWrite{&out, ready})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if dials != 2 {
+		t.Fatalf("made %d dial attempts, want 2", dials)
+	}
+	if msg, err := readFrame(&out, 256); err != nil || string(msg) != `{"event":"engineReady"}` {
+		t.Fatalf("readiness frame: %s (%v)", msg, err)
+	}
+	if msg, err := readFrame(reader, 256); err != nil || string(msg) != `{"id":1,"method":"hello"}` {
+		t.Fatalf("first engine message: %s (%v)", msg, err)
+	}
+}
+
+type notifyWrite struct {
+	io.Writer
+	ready chan struct{}
+}
+
+func (w notifyWrite) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	close(w.ready)
+	return n, err
 }
