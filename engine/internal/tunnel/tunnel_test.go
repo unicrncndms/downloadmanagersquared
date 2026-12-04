@@ -379,3 +379,27 @@ func BenchmarkSend(b *testing.B) {
 		}
 	}
 }
+
+// A port already taken in the tunnel gives a plain nil listener with the error,
+// so a caller's nil check holds and nothing closes a listener that isn't there
+// (a torrent line in the VPN crashed the engine on Close).
+func TestATakenPortGivesNoListener(t *testing.T) {
+	server, _, _ := pair(t)
+	ln, err := server.Listen(29958)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	again, err := server.Listen(29958)
+	if err == nil || again != nil {
+		t.Fatalf("second Listen on a taken port: %v, %v", again, err)
+	}
+	pc, err := server.ListenPacket(29958)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	if again, err := server.ListenPacket(29958); err == nil || again != nil {
+		t.Fatalf("second ListenPacket on a taken port: %v, %v", again, err)
+	}
+}

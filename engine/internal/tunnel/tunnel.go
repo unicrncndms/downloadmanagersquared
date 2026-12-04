@@ -358,12 +358,20 @@ func (t *Tunnel) LookupIP(ctx context.Context, host string) ([]net.IP, error) {
 
 // ListenPacket opens a UDP socket inside the tunnel on port (0: any).
 func (t *Tunnel) ListenPacket(port int) (net.PacketConn, error) {
-	return t.tnet.ListenUDP(&net.UDPAddr{IP: t.Address(), Port: port})
+	c, err := t.tnet.ListenUDP(&net.UDPAddr{IP: t.Address(), Port: port})
+	if err != nil {
+		return nil, err // not c: a nil *gonet.UDPConn in the interface is not nil
+	}
+	return c, nil
 }
 
 // Listen takes TCP connections inside the tunnel on port.
 func (t *Tunnel) Listen(port int) (net.Listener, error) {
-	return t.tnet.ListenTCP(&net.TCPAddr{IP: t.Address(), Port: port})
+	l, err := t.tnet.ListenTCP(&net.TCPAddr{IP: t.Address(), Port: port})
+	if err != nil {
+		return nil, err // not l: a nil *gonet.TCPListener in the interface is not nil, and closing it panics
+	}
+	return l, nil
 }
 
 // upWithin is how recent a handshake must be for the tunnel to count as up.
