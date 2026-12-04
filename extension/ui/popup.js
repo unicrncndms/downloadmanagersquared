@@ -470,7 +470,7 @@ function sectionHead(name) {
         Host.openSettings("#queue");
         if (!document.body.classList.contains("windowed")) window.close();
       } }) : null };
-    button.append(name, h.count, icon("chevron"));
+    button.append(name === "Downloading" ? "Downloading and paused" : name, h.count, icon("chevron"));
     h.root = el("h2", { class: "sec" }, button,
       name === "Finished" ? el("a", { href: "#", onclick: (e) => { e.preventDefault(); clearFinished(); } }, "Clear finished") : null,
       h.limit);

@@ -531,7 +531,7 @@ function makeCard(id) {
     status.textContent = d.label;
     status.className = "badge st " + (d.tone || "");
     // Its section's heading says it, unless it says more (Checking, Extracting) or warns.
-    status.hidden = slim || !!d.plain;
+    status.hidden = slim || (!!d.plain && d.section !== "paused");
     dropDone.hidden = !done;
     showDone.hidden = !done || !(d.actions || {}).showInFolder;
     paintTile(num, tileOf(d), queuePlace, d.label);
