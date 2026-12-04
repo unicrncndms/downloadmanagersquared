@@ -114,10 +114,11 @@ type ifaceSockets struct {
 
 // familySockets are an interface's sockets of one address family.
 type familySockets struct {
-	utp  *utp.Socket // uTP peers and DHT share this UDP socket
-	dht  *dht.Server
-	tcp  net.Listener // nil unless peers can connect in over TCP
-	port int          // where peers connect in, 0 if they can't
+	utp         *utp.Socket // uTP peers and DHT share this UDP socket
+	dht         *dht.Server
+	tcp         net.Listener // nil unless peers can connect in over TCP
+	utpIncoming bool
+	port        int // where peers connect in, 0 if both listeners failed or are disabled
 }
 
 // family is is's sockets of one family, nil if it has none.
@@ -444,8 +445,10 @@ func (s *Session) addIface(ifc Iface) error {
 			continue
 		}
 		cl.AddDhtServer(atorrent.AnacrolixDhtServerWrapper{Server: f.dht})
-		if f.port != 0 {
+		if f.tcp != nil {
 			cl.AddListener(&peerListener{s: s, is: is, l: f.tcp, addr: addrOr(f.tcp.Addr(), "tcp", ""), done: is.done})
+		}
+		if f.utpIncoming {
 			cl.AddListener(&peerListener{s: s, is: is, l: f.utp, addr: addrOr(f.utp.Addr(), "udp", ""), done: is.done})
 		}
 	}
@@ -458,15 +461,13 @@ func (s *Session) addIface(ifc Iface) error {
 // openFamily opens is's uTP socket and DHT server of one family, and its TCP
 // listener on port want when peers may connect in (listen set, want not 0).
 func (s *Session) openFamily(is *ifaceSockets, v6 bool, listenPacket func(int) (net.PacketConn, error), listen func(int) (net.Listener, error), want int) (*familySockets, error) {
-	incoming := listen != nil && want != 0
-	port := 0
-	if incoming {
-		port = want
+	if listen == nil {
+		want = 0
 	}
-	pc, err := listenPacket(port)
-	if err != nil && port != 0 {
-		log.Printf("torrent port %d on %s: %v; outgoing peers only", port, is.ID, err)
-		incoming = false
+	pc, err := listenPacket(want)
+	utpIncoming := err == nil && want != 0
+	if err != nil && want != 0 {
+		log.Printf("torrent UDP port %d on %s: %v; outgoing uTP peers only", want, is.ID, err)
 		pc, err = listenPacket(0)
 	}
 	if err != nil {
@@ -477,11 +478,12 @@ func (s *Session) openFamily(is *ifaceSockets, v6 bool, listenPacket func(int) (
 		pc.Close()
 		return nil, err
 	}
-	f := &familySockets{utp: us}
-	if incoming {
-		if f.tcp, err = listen(port); err != nil {
-			log.Printf("torrent port %d on %s: %v; outgoing peers only", port, is.ID, err)
-			incoming = false
+	f := &familySockets{utp: us, utpIncoming: utpIncoming}
+	if want != 0 {
+		if l, err := listen(want); err == nil {
+			f.tcp = l
+		} else {
+			log.Printf("torrent TCP port %d on %s: %v; outgoing TCP peers only", want, is.ID, err)
 		}
 	}
 	is.opening6 = v6
@@ -490,8 +492,8 @@ func (s *Session) openFamily(is *ifaceSockets, v6 bool, listenPacket func(int) (
 		f.close()
 		return nil, err
 	}
-	if incoming {
-		f.port = port
+	if f.utpIncoming || f.tcp != nil {
+		f.port = want
 	}
 	return f, nil
 }
@@ -529,7 +531,9 @@ func (f *familySockets) close() {
 	if f.dht != nil {
 		f.dht.Close()
 	}
-	f.utp.Close()
+	// Close would leave the UDP port bound while uTP connections wind down.
+	// The next line can open as soon as stopLinesLocked returns.
+	f.utp.CloseNow()
 	if f.tcp != nil {
 		f.tcp.Close()
 	}

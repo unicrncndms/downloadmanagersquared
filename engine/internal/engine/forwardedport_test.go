@@ -43,6 +43,25 @@ func TestATypedInPortIsListenedOnInsideTheTunnel(t *testing.T) {
 	})
 }
 
+func TestAlongsideLeavesTheForwardedPortToVPNOnly(t *testing.T) {
+	e, _, _ := pmpTunnel(t, nil)
+	tunnelID := paths.Tunnel("lo")
+	for mode, want := range map[paths.Mode]int{paths.Alongside: 0, paths.VPNOnly: 51234} {
+		found := false
+		for _, line := range e.torrentIfacesFor(mode) {
+			if line.ID == tunnelID {
+				found = true
+				if line.Port != want {
+					t.Errorf("%s tunnel port = %d, want %d", mode, line.Port, want)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s has no tunnel line", mode)
+		}
+	}
+}
+
 func TestATypedInPortIsKeptAcrossARestartAndGoneWithTheTunnel(t *testing.T) {
 	t.Parallel()
 	e := loopbackEngine(t)
