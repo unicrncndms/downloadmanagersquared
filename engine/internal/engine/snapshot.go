@@ -192,7 +192,7 @@ func (e *Engine) updateSnapshot(dt time.Duration) {
 	tviews := e.tunnelViewsLocked(tunnels, speeds)
 	sort.Slice(tviews, func(i, j int) bool { return tviews[i].Name < tviews[j].Name })
 	views = append(views, tviews...)
-	e.snapshot = StateEvent{Downloads: sums, Groups: download.Groups(sums), Interfaces: views, PIA: e.vpn.PIA(), Speed: total, ETA: e.eta.Seconds(), Active: active, Update: e.updateViewLocked(), IPv6Only: e.ipv6Only, DropsWiFi: e.dropsWiFi, VPNDown: e.vpnDown, Asks: e.asksLocked(), AddExt: !e.settings.NoExtension && !e.extensionConnectedLocked()}
+	e.snapshot = StateEvent{Downloads: sums, Groups: download.Groups(sums), Interfaces: views, PIA: e.vpn.PIA(), Speed: total, ETA: e.eta.Seconds(), Active: active, Update: e.updateViewLocked(), IPv6Only: e.ipv6Only, DropsWiFi: e.dropsWiFi, VPNDown: e.vpnDown, Asks: e.asksLocked(), AddExt: !e.settings.NoExtension && e.settings.ExtensionSeen != Version && !e.extensionConnectedLocked()}
 }
 
 // markLimitLocked names the limit holding the running download s back: its own,

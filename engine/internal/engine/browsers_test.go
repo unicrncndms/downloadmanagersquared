@@ -263,14 +263,42 @@ func TestStateOffersTheExtensionUntilOneConnectsOrTheUserOptsOut(t *testing.T) {
 	if e.Snapshot().AddExt {
 		t.Fatal("opted out: nothing to offer")
 	}
-	connectExtension(t, e, fakeBrowserExe(t, "firefox.exe"), "")
 	no := false
 	if _, err := e.setSettings(settingsPatch{NoExtension: &no}); err != nil {
 		t.Fatal(err)
 	}
 	e.updateSnapshot(0)
+	if !e.Snapshot().AddExt {
+		t.Fatal("opt-out back off: the window offers it again")
+	}
+	x := connectExtension(t, e, fakeBrowserExe(t, "firefox.exe"), "")
+	e.updateSnapshot(0)
 	if e.Snapshot().AddExt {
 		t.Fatal("an extension is connected: nothing to offer")
+	}
+	// Once seen, closing the browser doesn't bring the offer back.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		e.mu.Lock()
+		seen := e.settings.ExtensionSeen == Version
+		e.mu.Unlock()
+		if seen {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	e.Disconnected(x.conn)
+	e.updateSnapshot(0)
+	if e.Snapshot().AddExt {
+		t.Fatal("an extension connected once: the offer stays away")
+	}
+	// An update starts over: the version it was seen at is no longer the engine's.
+	e.mu.Lock()
+	e.settings.ExtensionSeen = "0.0.1"
+	e.mu.Unlock()
+	e.updateSnapshot(0)
+	if !e.Snapshot().AddExt {
+		t.Fatal("after an update the offer comes back until an extension connects")
 	}
 }
 

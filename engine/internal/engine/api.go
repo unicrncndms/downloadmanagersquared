@@ -686,7 +686,11 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
 		}
 	}
 	h := hello{Settings: e.settings.clone(), State: e.snapshot, Version: Version, Clash: relver.Clash(Version, p.Version)}
+	first := p.Browser != "" && e.settings.ExtensionSeen != Version
 	e.mu.Unlock()
+	if first { // settingsMu comes before e.mu, so not under it
+		go e.applySettings(func(s *Settings) { s.ExtensionSeen = Version })
+	}
 	if h.Clash {
 		log.Printf("the extension is v%s but the engine is v%s: they may not work together", p.Version, Version)
 	}
