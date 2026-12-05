@@ -20,7 +20,7 @@ page / background  ──native messaging──>  dms-host.exe  ──named pipe
 
 ### Pipe and users
 
-The pipe is `\\.\pipe\downloadmanagersquared-<SID of the user>`, open to that user only (`ipc.Listen`). A client checks that the engine's process runs as the same user before it talks (`ipc.Dial`). The Downloads window is served on an in-memory pipe in the engine's own process (`Engine.Dial`), the same way as the named pipe.
+The pipe is `\\.\pipe\downloadmanagersquared-<SID of the user>`, open to that user only (`ipc.Listen`). A client checks the pipe server's Windows user and verifies that the server image is the `dms-engine.exe` beside the client before it talks (`ipc.Dial`). The Downloads window is served on an in-memory pipe in the engine's own process (`Engine.Dial`), the same way as the named pipe.
 
 ### Size limits
 
@@ -34,7 +34,7 @@ The extension's background sends `hello` first (`extension/background/engine.js`
 
 The native host advertises wait-only reconnect with its `nativeHost` event (data `{"waitForEngine":true}`). After tray Quit, the extension opens a new port with `{"waitForEngine":true}` as its first frame. The host waits for a pipe without spawning the engine. When it sends `engineReady`, the extension sends `hello`. Start DMS² replaces that port with a normal one. An older host that does not advertise the capability keeps the previous behavior.
 
-`hello` answers the settings, the state, the autostart switch, the engine's version and `clash`. `clash` is true when the extension's version and the engine's may not work together: a different major version, before 1.0 a different minor version, except an extension one release ahead (`relver.Clash`, `engine/internal/relver/relver.go`; the rule is in CONTRIBUTING). A development build skips the check. The engine only logs it, and the popup shows the notice (`extension/lib/version.js` has the same rule).
+`hello` answers the settings, the state, the autostart switch, the engine's version and `clash`. `clash` is true when the extension's version and the engine's may not work together: a different major version, before 1.0 a different minor version, except an extension one minor ahead or on the next major's first minor (`relver.Clash`, `engine/internal/relver/relver.go`; the rule is in CONTRIBUTING). A development build skips the check. The engine only logs it, and the popup shows the notice (`extension/lib/version.js` has the same rule).
 
 An older engine answers `unknown method "<name>"` to a method it does not have. The extension's fallbacks for that are in the ADR addenda for `watch`, `unwatch` and `removeMany`.
 
@@ -54,7 +54,7 @@ The last column of each table says who calls the method today:
 
 `extension/test/protocol.test.js` checks the same list from the extension's side: every method it calls must be in the table, and every method in the table must be called or named there as one for other clients.
 
-A download destination on a network share needs prior approval. The native folder picker approves the chosen share root for future destinations. Mapped drives use their resolved share root. Upgrading preserves destinations already saved in settings and folder rules. The settings page lists approved shares. Its Forget action passes `forgetNetworkShare` to `setSettings`, which removes the approval and clears saved destinations on that share from settings. Existing downloads retain their stored destinations.
+A download destination on a network share needs prior approval. The native folder picker approves the chosen share root for future destinations. Mapped drives use their resolved share root. Upgrading approves identifiable share roots already saved in settings or folder rules. Unresolved mapped drives stay in settings and are checked when used. The settings page lists approved shares. Its Forget action passes `forgetNetworkShare` to `setSettings`, which removes the approval and clears saved destinations on that share from settings. Existing downloads retain their stored destinations.
 
 ## Downloads and the list
 
@@ -62,7 +62,7 @@ Ids are the ids in the state's `downloads`. An id that is in no row answers `no 
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
-| `add` | `url`, `pageUrl`, `filename`, `cookie`, `referer`, `userAgent`, `torrent`, `metalink`, `vpn` (`off`, `alongside`, `vpn`), `folder` (bool, or left out for the default), `dir`, `checksum`, `file` (a .torrent or .meta4's bytes, base64), `fileName`, `filePath`, `keyFile`, `keyPass`, `checkDup`, `ask`, `cookieStore` (`AddRequest`, `engine/internal/engine/add.go`) | `{"id"}` when added; `{"ask": id}` when held for the user's answer; `{"skipped": text}` when the setting *If the file already exists* says not to add it; `{"id", "duplicate": true}` for a link already in the list, from an extension that sets `checkDup` without `ask` | `not a folder: <dir>`; the add's own errors, as text | background, pages |
+| `add` | `url`, `pageUrl`, `filename`, `cookie`, `referer`, `userAgent`, `torrent`, `metalink`, `vpn` (`off`, `alongside`, `vpn`), `folder` (bool, or left out for the default), `dir`, `checksum`, `file` (a .torrent or .meta4's bytes, base64), `fileName`, `filePath`, `keyFile`, `keyPass`, `checkDup`, `ask`, `cookieStore`, `private` (bool, keeps queue state in memory) (`AddRequest`, `engine/internal/engine/add.go`) | `{"id"}` when added; `{"ask": id}` when held for the user's answer; `{"skipped": text}` when the setting *If the file already exists* says not to add it; `{"id", "duplicate": true}` for a link already in the list, from an extension that sets `checkDup` without `ask` | `not a folder: <dir>`; the add's own errors, as text | background, pages |
 | `answerAsk` | `id` (the `ask` id), `choice` (a key from that question's `choices`) | for `rename`, `replace` and `again` the answer of `add`; nothing for the others, which drop the download | `that question was already answered`, `not an answer to that question` | pages |
 | `startNow` | `id` | nothing | no download | pages |
 | `pause` | `id` | nothing | no download | pages |
@@ -70,18 +70,18 @@ Ids are the ids in the state's `downloads`. An id that is in no row answers `no 
 | `pauseAll` | none | nothing | | pages |
 | `resumeAll` | none | nothing | | pages |
 | `remove` | `id`, `deleteFile` (bool) | nothing | no download | pages |
-| `removeMany` | `ids` (list), `deleteFile` (bool) | nothing; an id that is gone is skipped | | pages |
+| `removeMany` | `ids` (list), `deleteFile` (bool) | nothing; an id that is gone is skipped | reports each id that stayed because removal failed | pages |
 | `retryLink` | `id`, `iface` | nothing | no download | pages |
 | `showInFolder` | `id` | nothing | no download | pages |
-| `open` | `id` | nothing | `only a finished download can be opened` | pages |
-| `deleteFile` | `id` | nothing; the file goes to the Recycle Bin and the row goes | `only a finished download's file can be deleted` | pages |
+| `open` | `id` | nothing; program file types ask for confirmation | `only a finished download can be opened` | pages |
+| `deleteFile` | `id` | nothing; the download's own output goes to the Recycle Bin and the row goes | `only a finished download's file can be deleted` | pages |
 | `again` | `id` | `{"id"}` of the new download | `only a finished download can be downloaded again` | pages |
 | `setLimit` | `id`, `limit` (bytes per second, 0 for none) | nothing | not an HTTP download | pages |
 | `move` | `id`, `before` (an id; `""` puts it last) | nothing | | pages |
 | `setHashes` | `id`, `sha256`, `md5` | nothing | not an HTTP download; `a SHA-256 checksum is 64 hex characters (0-9, a-f)` (or MD5, 32); `the archive is being extracted as it downloads, so there won't be a whole file to check` | pages |
 | `setPageUrl` | `id`, `pageUrl` | nothing | not an HTTP download | background, pages |
 | `renameFile` | `id`, `name` | nothing; a running download is paused and resumed around it | not an HTTP download; a name that is not valid | pages |
-| `setDir` | `id`, `dir` (an absolute path on a drive) | nothing | `not a folder` | pages |
+| `setDir` | `id`, `dir` (an absolute path on a drive or approved network share) | nothing | `not a folder` | pages |
 | `pickDir` | `id` | nothing, at once; the folder picker opens and the new folder shows in the state | no download | pages |
 | `setArchivePassword` | `id`, `password` (never logged) | nothing | not an HTTP download | pages |
 | `setFolder` | `id`, `on` (bool, Download as folder), `into` (the folder to extract into), `keep` (`auto`, `free`, `untilExtracted`, `keep`: the archive keeping, `download.KeepAuto` and the others in `engine/internal/download/folder.go`) | nothing; the other parts of a split archive take the same | no download; a switch the download refuses | pages |
@@ -95,7 +95,7 @@ Ids are the ids in the state's `downloads`. An id that is in no row answers `no 
 | `forgetSftpHostKey` | `host` | nothing | | pages |
 | `removeSftpLogin` | `host`, `user` | nothing | | pages |
 | `addFromFiles` | `vpn`, `dir` (as for `add`) | nothing, at once; the file picker opens and what it adds shows in the list | | pages |
-| `checkLines` | none | one `{id, name, ip, line, error}` per enabled interface: its public IP, found with a STUN server. The only time DMS² contacts a third party by itself | | pages |
+| `checkLines` | none | one `{id, name, ip, line, error}` per enabled interface: its public IP, found with a STUN server. | | pages |
 
 Most of these end with a state push within about 75 ms instead of waiting for the next one-second tick: `add`, `startNow`, `pause`, `resume`, `remove`, `removeMany`, `retryLink`, `deleteFile`, `again`, `setLimit`, `move`, `chooseFiles`, `setTorrentFiles`, `pauseAll`, `resumeAll`, `setHashes`, `retryExtraction`, `setFolder`, `setDir`, `renameFile`, `setPageUrl`, `setArchivePassword`, `answerAsk` (`changesList` in `api.go`).
 
@@ -103,7 +103,7 @@ Most of these end with a state push within about 75 ms instead of waiting for th
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
-| `browseFolder` | `start` (a folder, or `""` for the download folder) | `{"dir"}`, `""` when cancelled. Waits for the picker | | background, pages |
+| `browseFolder` | `start` (a folder, or `""` for the download folder) | `{"dir"}`, `""` when cancelled. Waits for the picker and approves the selected share, if any | an invalid or unapproved starting path | background, pages |
 | `pickSaveFolder` | none | nothing, at once; the picker opens and the chosen folder becomes the *Download folder* setting | | pages |
 
 `dms-host` lets the engine come to the front for `pickFolder`, `pickSaveFolder`, `pickDir` and `browseFolder`, so the picker is not hidden behind the browser (`relayIn`).
@@ -124,8 +124,8 @@ A torrent is an id in the same list. `chooseFiles` and `chooseVpn` answer the tw
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
 | `getSettings` | none | all the settings (`Settings`, `engine/internal/engine/settings.go`) | | window |
-| `setSettings` | any of the fields of `settingsPatch` (`engine/internal/engine/api_settings.go`): a field that is left out stays | the settings now | `Enter a folder`, `That folder does not exist`, `DMS² cannot write to that folder` (for `saveDir`) | background, pages |
-| `restoreSettings` | none | the settings now, with the settings page's choices back at their defaults | | pages |
+| `setSettings` | any of the fields of `settingsPatch` (`engine/internal/engine/api_settings.go`): a field that is left out stays | the settings now | `Enter a folder`, `That folder does not exist`, `DMS² cannot write to that folder` (for `saveDir`); an approval error for unapproved network destinations | background, pages |
+| `restoreSettings` | none | the settings now, after restoring defaults while keeping connection, VPN, IPv6, torrent port and approved-share settings | | pages |
 | `getAutostart` | none | bool: DMS² starts with Windows | | window |
 | `setAutostart` | `on` (bool) | nothing | the registry's error | pages |
 | `openLog` | none | nothing; opens `engine.log` | | pages |

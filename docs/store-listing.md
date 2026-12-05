@@ -45,8 +45,9 @@ DMS² downloads one big file over all your network connections at once: Ethernet
 
 How it works
 - You install the DMS² engine, a small free Windows app: https://github.com/unicrncndms/downloadmanagersquared/releases/latest
-- This extension hands the engine the downloads it should take: files above a size you choose (100 MB by default), .torrent and Metalink files, and magnet: links. You can also right-click a link and choose "Download with DMS²".
-- The engine does the downloading. This extension shows its list, with a square map of each file that shows which connection fetched which part, and has the settings page.
+- This extension hands the engine the downloads it should take: eligible files at or above a size you choose (100 MB by default), .torrent and Metalink files. You can also right-click a link and choose "Download with DMS²".
+- Turn on "Magnet and ftp links in pages" to send clicks on those links to DMS².
+- The engine does the downloading. This extension shows its list, with a square map that shows which connection fetched each part, and has the settings page. The popup opens by default when DMS² takes a download.
 - If the engine can't take a download, your browser downloads it as usual.
 
 Sites that give each IP its own link
@@ -61,12 +62,12 @@ What you get
 - Free and open source (MIT)
 
 Privacy
-No account, no analytics, no telemetry. The extension sends data only to the engine on your own PC, through Chrome's native messaging. The engine contacts the sites you download from, and api.github.com once a day to see if a newer version exists. Details: PRIVACY.md in the project.
+No account, no analytics, no telemetry. The extension sends data only to the engine on your own PC, through Chrome's native messaging. The engine contacts download sites and peers, and checks api.github.com daily for updates. The privacy policy lists the other services used by optional features. Details: PRIVACY.md in the project.
 
 Source code and issues: https://github.com/unicrncndms/downloadmanagersquared
 ```
 
-**Single purpose:** Hand large downloads, torrents and magnet links from the browser to the DMS² engine on the user's PC, which downloads them over all the user's network connections at once, and show the engine's download list.
+**Single purpose:** Hand large downloads, torrents and supported link clicks from the browser to the DMS² engine on the user's PC, which downloads them over all the user's network connections at once, and show the engine's download list.
 
 **Permission justifications**
 
@@ -129,12 +130,13 @@ DMS² downloads one big file over all your network connections at once: Ethernet
 
 **How it works**
 - You install the DMS² engine, a small free Windows app. It does the downloading.
-- This add-on hands the engine the downloads it should take: files above a size you choose (100 MB by default), .torrent and Metalink files, and magnet: links. You can also right-click a link and choose "Download with DMS²".
-- The add-on shows the engine's list, with a square map of each file that shows which connection fetched which part, and has the settings page.
+- This add-on hands the engine the downloads it should take: eligible files at or above a size you choose (100 MB by default), .torrent and Metalink files. You can also right-click a link and choose "Download with DMS²".
+- If Firefox asks what opens a magnet link, choose "DMS² (Firefox extension)". The FTP handler asks before sending the link to the engine.
+- The add-on shows the engine's list, with a square map that shows which connection fetched each part, and has the settings page. The popup opens by default when DMS² takes a download.
 - If the engine can't take a download, Firefox downloads it as usual.
 
 **Sites that give each IP its own link**
-Some sites tie a download link to the IP address that asked for it. For each connection, DMS² opens the page in a temporary container that reaches the internet only through that connection, replays the clicks you showed it once, and hands the link to the engine. With no recorded clicks yet, it asks you to click through once.
+Some sites tie a download link to the IP address that asked for it. With "One link per connection" on, DMS² opens a temporary container for each connection, loads the page through that connection, replays the clicks you showed it once, and hands the link to the engine. With no recorded clicks yet, it asks you to click through once.
 
 **What you get**
 - Several connections per file, each with its own speed
@@ -144,7 +146,7 @@ Some sites tie a download link to the IP address that asked for it. For each con
 - Free and open source (MIT)
 
 **Privacy**
-No account, no analytics, no telemetry. The add-on sends data only to the engine on your own PC, through Firefox's native messaging. The engine contacts the sites you download from, and api.github.com once a day to see if a newer version exists.
+No account, no analytics, no telemetry. The add-on sends data only to the engine on your own PC, through Firefox's native messaging. The engine contacts download sites and peers, and checks api.github.com daily for updates. The privacy policy lists the other services used by optional features.
 ```
 
 **Categories:** Download Management. One is enough; do not add a second just to fill the slot.

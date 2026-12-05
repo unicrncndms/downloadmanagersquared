@@ -93,7 +93,7 @@ The downloads list in the order added, or as the user moved them, deciding which
 Per weekday, the hours the queue runs (setting). Outside it nothing starts; running downloads pause and seeding torrents stop, and only those resume when it begins. A download the user starts or resumes by hand outside it still runs.
 
 **Slot**:
-One of the *Max parallel* places a running download holds. Seeding and fetching a torrent's metadata hold none, but together they are capped (a setting, 50 by default; the rest wait). Neither does an HTTP download whose links are all *Retrying* (or waiting on the user): it keeps trying, and the next one starts. Once one of its links is ready again it holds a slot, and the newest running download gives its slot back. Only link states decide this, never speed: a slow download keeps its slot.
+One of the *Downloads at once* places a running download holds. Seeding and fetching a torrent's metadata hold none, but together they are capped by *Seeding and metadata torrents at once* (50 by default; the rest wait). Neither does an HTTP download whose links are all *Retrying* (or waiting on the user): it keeps trying, and the next one starts. Once one of its links is ready again it holds a slot, and the newest running download gives its slot back. Only link states decide this, never speed: a slow download keeps its slot.
 
 ### Torrents
 
@@ -116,7 +116,7 @@ How much a torrent has uploaded divided by its size. Seeding stops when the rati
 ### Archives
 
 **Download as folder**:
-A ZIP, 7z or RAR download that is extracted while it downloads, so the user ends up with the extracted folder and never the archive. The archive's bytes are thrown away once the files in them are extracted.
+A ZIP, 7z or RAR download that is extracted while it downloads, so the user gets the extracted folder. Archive keeping determines when or whether the archive's bytes are freed.
 _Avoid_: Unpack in place, streaming unzip, auto-extract
 
 **Archive keeping**:
@@ -156,12 +156,12 @@ _Avoid_: Kill switch (it is what VPN only does, not a separate setting)
 Where tunnel configs come from: imported WireGuard `.conf` files, or PIA, which generates one config per interface through its API. An interface with an imported config uses it; PIA serves the interfaces without one.
 
 **Forwarded port**:
-A port the VPN server forwards to a tunnel, so torrent peers can connect in ("reachable"). A PIA tunnel gets one through PIA's API. An imported tunnel gets one if its gateway answers NAT-PMP (Proton VPN does), or the user types in a port their provider forwards (AirVPN); otherwise it is outgoing only. A typed-in port shows as "forwarded", not "reachable": the engine can't check it. It belongs to the imported tunnel and goes when that tunnel is removed. A forwarded port lasts one tunnel start: a restarted tunnel gets a new one.
+A port the VPN server forwards to a tunnel, so torrent peers can connect in ("reachable"). A PIA tunnel gets one through PIA's API. An imported tunnel gets one if its gateway answers NAT-PMP (Proton VPN does), or the user types in a port their provider forwards (AirVPN); otherwise it is outgoing only. A typed-in port shows as "forwarded", not "reachable": the engine can't check it. It belongs to the imported tunnel and goes when that tunnel is removed. An automatically forwarded port belongs to one tunnel start. A fixed port stays in settings until cleared or the tunnel is removed.
 
 ### Browser
 
 **Capture**:
-The extension taking a download away from the browser and handing it to the engine. It happens to every download at or above the capture threshold, and to every torrent file.
+The extension taking a download away from the browser and handing it to the engine. Eligible downloads at or above the threshold, torrent files and Metalinks are captured subject to the site's takeover rules. Firefox can also take over from response headers before the browser creates a download.
 _Avoid_: Intercept, grab, take over (except in user-facing text)
 
 **Page access**:
@@ -175,5 +175,5 @@ The engine's own window, opened from the tray, with the downloads list and the s
 _Avoid_: GUI, app, manager, popup (the popup is the extension's toolbar panel)
 
 **Log privacy**:
-How much of what is the user's own engine.log and Copy diagnostics leave out. *Off*: nothing. *Standard*, the default: passwords, cookies and tokens, links' paths and queries, file and folder names in paths, public IP addresses; the sites stay. *Increased*: the sites and every file name too. DMS²'s own code (its pages' addresses, Go source files) stays readable at every level ([ADR 0014](docs/adr/0014-log-privacy.md)).
+How much of what is the user's own engine.log and Copy diagnostics leave out. *Off*: nothing. *Standard*, the default: passwords, cookies and tokens, links' paths and queries, file and folder names in paths, public IP addresses. Site names and bare file names can stay. *Increased*: the sites and every file name too. DMS²'s own code (its pages' addresses, Go source files) stays readable at every level ([ADR 0014](docs/adr/0014-log-privacy.md)).
 _Avoid_: Redact, censor, anonymize, scrub (the code's word for what a level leaves out)
