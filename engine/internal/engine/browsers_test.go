@@ -310,7 +310,8 @@ func TestAddExtensionRefusesABrowserThatIsNotInstalled(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Shutdown()
-	if _, err := e.Call(nil, "addExtension", []byte(`{"exe":"C:\Windows\System32\cmd.exe"}`)); err == nil {
-		t.Fatal("cmd.exe is not an installed browser")
+	params, _ := json.Marshal(map[string]string{"exe": `C:\Windows\System32\cmd.exe`})
+	if _, err := e.Call(nil, "addExtension", params); err == nil || err.Error() != "not an installed browser" {
+		t.Fatalf("cmd.exe is not an installed browser: %v", err)
 	}
 }

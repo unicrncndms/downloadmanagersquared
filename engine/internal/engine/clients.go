@@ -189,7 +189,7 @@ func (e *Engine) resolvingIDsLocked() map[string]bool {
 // extensionConnectedLocked is whether any browser's extension has said hello.
 func (e *Engine) extensionConnectedLocked() bool {
 	for _, cl := range e.clients {
-		if cl.extension && cl.browser != "" {
+		if cl.extension && !cl.inProcess { // the window's own connection says hello too
 			return true
 		}
 	}

@@ -97,8 +97,11 @@ function link(url, text) {
 // Only the Downloads window uses them; a browser's own pages already have the extension.
 function addExtensionButtons(call, onError) {
   const box = el("span", { class: "buttons" });
-  call("installedBrowsers", {}).then((list) => box.replaceChildren(...list.map((b) =>
-    el("button", { class: "small", onclick: () => call("addExtension", { exe: b.exe }).catch((e) => onError(e.message)) }, "Add to " + b.name))), () => {});
+  const load = () => call("installedBrowsers", {}).then((list) => box.replaceChildren(...(list.length ? list.map((b) =>
+    el("button", { class: "small", onclick: () => call("addExtension", { exe: b.exe }).catch((e) => onError(e.message)) }, "Add to " + b.name))
+    : [el("span", { class: "muted" }, "No supported browser found")])),
+  () => box.replaceChildren(el("button", { class: "small", onclick: load }, "Find browsers"))); // the lookup failed: ask again
+  load();
   return box;
 }
 

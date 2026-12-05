@@ -265,7 +265,7 @@ var methods = map[string]handler{
 	}) (any, error) {
 		for _, b := range winutil.Browsers() {
 			if strings.EqualFold(b.Exe, p.Exe) {
-				return nil, winutil.OpenBrowser(b.Exe, install.ExtensionURL(b.Chromium))
+				return nil, winutil.OpenBrowserExact(b.Exe, install.ExtensionURL(b.Chromium))
 			}
 		}
 		return nil, errors.New("not an installed browser")
@@ -666,10 +666,12 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
 		p.UserAgent = "" // not a browser's: it would go out as a header
 	}
 	e.mu.Lock()
+	first := false
 	if cl := e.clients[c]; cl != nil {
 		if cl.inProcess {
 			p.Browser = "" // only dms-host's hello may name an exe the engine starts
 		}
+		first = !cl.inProcess && e.settings.ExtensionSeen != Version // the window's own hello is no extension
 		cl.extension, cl.browser, cl.userAgent = true, p.Browser, p.UserAgent
 		cl.noResolve = p.Resolves != nil && !*p.Resolves
 	}
@@ -686,10 +688,11 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
 		}
 	}
 	h := hello{Settings: e.settings.clone(), State: e.snapshot, Version: Version, Clash: relver.Clash(Version, p.Version)}
-	first := p.Browser != "" && e.settings.ExtensionSeen != Version
 	e.mu.Unlock()
-	if first { // settingsMu comes before e.mu, so not under it
-		go e.applySettings(func(s *Settings) { s.ExtensionSeen = Version })
+	if first { // settingsMu comes before e.mu, so not under it; done before the answer, so a quit right after still has it
+		if _, err := e.applySettings(func(s *Settings) { s.ExtensionSeen = Version }); err != nil {
+			log.Printf("could not save that an extension connected: %v", err)
+		}
 	}
 	if h.Clash {
 		log.Printf("the extension is v%s but the engine is v%s: they may not work together", p.Version, Version)

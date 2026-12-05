@@ -75,6 +75,23 @@ func OpenBrowser(exe, url string) error {
 	return startFirefox(url)
 }
 
+// OpenBrowserExact opens url in the browser at exe and in no other: where OpenBrowser falls back to the default
+// browser or Firefox, this reports that the browser could not be started (a packaged browser has no exe to start).
+func OpenBrowserExact(exe, url string) error {
+	if !pageURL(url) {
+		return errors.New("not a web address: " + url)
+	}
+	if browserLaunch(exe) != launchExe {
+		return errors.New("this browser can't be started by its path")
+	}
+	cmd := exec.Command(exe, url)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
 // startFirefox starts Firefox as "start firefox" would find it (its App Paths
 // entry), with url if not "". No shell is involved: a URL is never a command line.
 func startFirefox(url string) error {
