@@ -61,11 +61,12 @@ type StateEvent struct {
 	Speed      float64                 `json:"speed"`
 	ETA        float64                 `json:"eta"`
 	Active     int                     `json:"active"`
-	Update     *UpdateView             `json:"update,omitempty"`    // a newer release exists
-	IPv6Only   []string                `json:"ipv6Only,omitempty"`  // adapters left out because they have only IPv6 and IPv6 is off
-	VPNDown    bool                    `json:"vpnDown,omitempty"`   // downloads under VPN only stopped because the VPN dropped (noticeVPN)
-	DropsWiFi  bool                    `json:"dropsWifi,omitempty"` // Windows drops Wi-Fi while another line is up (dropsWiFi)
-	Asks       []AskView               `json:"asks,omitempty"`      // downloads held back until the user answers (asks.go)
+	Update     *UpdateView             `json:"update,omitempty"`       // a newer release exists
+	IPv6Only   []string                `json:"ipv6Only,omitempty"`     // adapters left out because they have only IPv6 and IPv6 is off
+	VPNDown    bool                    `json:"vpnDown,omitempty"`      // downloads under VPN only stopped because the VPN dropped (noticeVPN)
+	DropsWiFi  bool                    `json:"dropsWifi,omitempty"`    // Windows drops Wi-Fi while another line is up (dropsWiFi)
+	Asks       []AskView               `json:"asks,omitempty"`         // downloads held back until the user answers (asks.go)
+	AddExt     bool                    `json:"addExtension,omitempty"` // no browser's extension is connected and the user hasn't opted out: the window offers it
 }
 
 // BadgeEvent is all the toolbar badge needs of the state: how many downloads
@@ -191,7 +192,7 @@ func (e *Engine) updateSnapshot(dt time.Duration) {
 	tviews := e.tunnelViewsLocked(tunnels, speeds)
 	sort.Slice(tviews, func(i, j int) bool { return tviews[i].Name < tviews[j].Name })
 	views = append(views, tviews...)
-	e.snapshot = StateEvent{Downloads: sums, Groups: download.Groups(sums), Interfaces: views, PIA: e.vpn.PIA(), Speed: total, ETA: e.eta.Seconds(), Active: active, Update: e.updateViewLocked(), IPv6Only: e.ipv6Only, DropsWiFi: e.dropsWiFi, VPNDown: e.vpnDown, Asks: e.asksLocked()}
+	e.snapshot = StateEvent{Downloads: sums, Groups: download.Groups(sums), Interfaces: views, PIA: e.vpn.PIA(), Speed: total, ETA: e.eta.Seconds(), Active: active, Update: e.updateViewLocked(), IPv6Only: e.ipv6Only, DropsWiFi: e.dropsWiFi, VPNDown: e.vpnDown, Asks: e.asksLocked(), AddExt: !e.settings.NoExtension && !e.extensionConnectedLocked()}
 }
 
 // markLimitLocked names the limit holding the running download s back: its own,

@@ -320,6 +320,11 @@
           <div class="setting wide"><span>Updates</span>
             <span class="buttons"><button id="checkUpdate">Check for updates</button><button id="updateNow" class="primary" hidden>Update now</button>
               <button id="updateExt" hidden>Update the extension</button> <span id="updateStatus" class="muted" role="status"></span></span></div>
+          <div class="setting wide" id="extRow" hidden><span>Browser extension</span>
+            <span class="buttons" id="extButtons"></span></div>
+          <div class="setting" id="extOptRow" hidden><label for="sNoExt">Use DMS² without a browser extension
+            <span class="note">The Downloads window stops offering to add it.</span></label>
+            <span class="ctl"><span class="state" aria-hidden="true"></span><input type="checkbox" class="sw" role="switch" id="sNoExt" data-setting></span></div>
           <div class="setting wide"><span>Help</span>
             <span class="buttons"><button id="openLog">Open log</button><button id="openData">Open data folder</button>
               <a href="#" data-guide="">Guide</a><a href="#" data-releases>Release notes</a></span></div>

@@ -338,7 +338,7 @@ function fillWindow(s) {
 }
 
 // The checkboxes: the setting each one holds, and whether it is on when the engine sends none.
-const CHECKS = { sFolder: ["folderDefault", false], sParts: ["partsParallel", true], sNotify: ["notifyDone", true], sAwake: ["keepAwake", true], sCapturePopup: ["showCapturePopup", true] };
+const CHECKS = { sFolder: ["folderDefault", false], sParts: ["partsParallel", true], sNotify: ["notifyDone", true], sAwake: ["keepAwake", true], sCapturePopup: ["showCapturePopup", true], sNoExt: ["noExtension", false] };
 
 // The download folder is checked by the engine: what it refuses is said at the field.
 function dirError(text) {
@@ -727,6 +727,11 @@ $("checkUpdate").onclick = async () => {
   } catch (e) { say(e.message); }
 };
 $("updateNow").onclick = () => call("installUpdate", {}).catch((e) => say(e.message));
+// The Downloads window can open the extension's store page in an installed browser; a browser's own settings page has the extension already.
+if (Host.openDownloads) {
+  $("extRow").hidden = $("extOptRow").hidden = false;
+  $("extButtons").replaceWith(Object.assign(addExtensionButtons(call, say), { id: "extButtons" }));
+}
 if (Host.updateExtension) {
   $("updateExt").hidden = false;
   $("updateExt").onclick = async () => {

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/install"
 	"downloadmanagersquared/engine/internal/ipc"
 	"downloadmanagersquared/engine/internal/netif"
 	"downloadmanagersquared/engine/internal/queue"
@@ -244,6 +245,30 @@ var methods = map[string]handler{
 			}
 		}
 		return out, nil
+	}),
+	// The browsers installed here, for the "add the extension" buttons.
+	"installedBrowsers": bare(func(e *Engine) (any, error) {
+		type view struct {
+			Name     string `json:"name"`
+			Exe      string `json:"exe"`
+			Chromium bool   `json:"chromium"`
+		}
+		out := []view{}
+		for _, b := range winutil.Browsers() {
+			out = append(out, view{b.Name, b.Exe, b.Chromium})
+		}
+		return out, nil
+	}),
+	// Opens the store page of the extension in one of those browsers (only one of that list: the exe is not taken as given).
+	"addExtension": on(func(e *Engine, _ *ipc.Conn, p struct {
+		Exe string `json:"exe"`
+	}) (any, error) {
+		for _, b := range winutil.Browsers() {
+			if strings.EqualFold(b.Exe, p.Exe) {
+				return nil, winutil.OpenBrowser(b.Exe, install.ExtensionURL(b.Chromium))
+			}
+		}
+		return nil, errors.New("not an installed browser")
 	}),
 	"add": on(func(e *Engine, c *ipc.Conn, p AddRequest) (any, error) {
 		e.mu.Lock()

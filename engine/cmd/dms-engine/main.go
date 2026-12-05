@@ -118,10 +118,7 @@ func main() {
 // browserTarget is what a browser opens to add the extension: Chromium
 // browsers install from the Chrome Web Store, the Firefox family from AMO.
 func browserTarget(b winutil.Browser) string {
-	if b.Chromium {
-		return install.ChromiumStoreURL()
-	}
-	return install.AMOListingURL()
+	return install.ExtensionURL(b.Chromium)
 }
 
 // run is the installed engine.

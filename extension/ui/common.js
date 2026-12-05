@@ -93,6 +93,15 @@ function link(url, text) {
   return el("a", { href: url, onclick: (e) => { e.preventDefault(); Host.openUrl(url); } }, text);
 }
 
+// "Add to <browser>" buttons for each browser installed here: the engine opens the extension's store page in that one.
+// Only the Downloads window uses them; a browser's own pages already have the extension.
+function addExtensionButtons(call, onError) {
+  const box = el("span", { class: "buttons" });
+  call("installedBrowsers", {}).then((list) => box.replaceChildren(...list.map((b) =>
+    el("button", { class: "small", onclick: () => call("addExtension", { exe: b.exe }).catch((e) => onError(e.message)) }, "Add to " + b.name))), () => {});
+  return box;
+}
+
 // Where the engine and the extension are released (build.ps1 -Repo sets the repo).
 const RELEASES_URL = "https://github.com/unicrncndms/downloadmanagersquared/releases/latest";
 

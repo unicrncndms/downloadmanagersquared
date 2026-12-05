@@ -130,6 +130,9 @@ func (e *Engine) setSettings(p settingsPatch) (Settings, error) {
 		if p.FoldedSections != nil {
 			s.FoldedSections = *p.FoldedSections
 		}
+		if p.NoExtension != nil {
+			s.NoExtension = *p.NoExtension
+		}
 	})
 	if err != nil {
 		return Settings{}, err
@@ -249,6 +252,7 @@ type settingsPatch struct {
 	DismissedUpdate    *string       `json:"dismissedUpdate"`
 	SeenVersion        *string       `json:"seenVersion"`
 	FoldedSections     *[]string     `json:"foldedSections"`
+	NoExtension        *bool         `json:"noExtension"`
 }
 
 type ifacePatch struct {

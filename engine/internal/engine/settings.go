@@ -164,6 +164,9 @@ type Settings struct {
 	DismissedUpdate string   `json:"dismissedUpdate,omitempty"` // the release whose "is available" note was closed
 	SeenVersion     string   `json:"seenVersion,omitempty"`     // the engine version whose "Updated to" note was last closed
 	FoldedSections  []string `json:"foldedSections,omitempty"`  // list sections folded away
+
+	// The engine used without browser integration: no note asks to add the extension.
+	NoExtension bool `json:"noExtension,omitempty"`
 }
 
 // clone is a copy that shares nothing with s, to read (and encode) after the
@@ -454,7 +457,7 @@ func (s Settings) restored() Settings {
 	d.Interfaces, d.MainInterface = s.Interfaces, s.MainInterface
 	d.VPNHTTP, d.VPNTorrent, d.VPNProvider, d.PIARegion = s.VPNHTTP, s.VPNTorrent, s.VPNProvider, s.PIARegion
 	d.IPv6, d.TorrentPort = s.IPv6, s.TorrentPort
-	d.ThemeAccent, d.DismissedUpdate, d.SeenVersion, d.FoldedSections = s.ThemeAccent, s.DismissedUpdate, s.SeenVersion, s.FoldedSections
+	d.ThemeAccent, d.DismissedUpdate, d.SeenVersion, d.FoldedSections, d.NoExtension = s.ThemeAccent, s.DismissedUpdate, s.SeenVersion, s.FoldedSections, s.NoExtension
 	d.FolderDirs = s.FolderDirs
 	d.NetworkShares = s.NetworkShares
 	return d

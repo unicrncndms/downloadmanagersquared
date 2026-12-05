@@ -763,6 +763,10 @@ function renderUpdate(m) {
         text: [`DMS² v${u.version} is available: `,
           el("button", { class: "primary small", disabled: !!u.installing, onclick: () => call("installUpdate", {}).catch((e) => toast(e.message, true)) }, u.installing ? "Downloading update…" : "Update now"),
           " ", link(u.url, "see the release"), u.error ? el("div", { role: "alert" }, u.error) : null] };
+    // Only the Downloads window offers the extension, and only to someone who hasn't opted out (noExtension): closing it asks again next time.
+    } else if (Host.openDownloads && m.state && m.state.addExtension) {
+      want = { key: "ext", text: ["No browser is connected to DMS². ", addExtensionButtons(call, (t) => toast(t, true)), " ",
+        el("button", { class: "small", onclick: () => { closedNotes.add("ext"); note.hidden = true; call("setSettings", { noExtension: true }).catch(() => {}); } }, "Don't ask again")] };
     }
   }
   if (want && closedNotes.has(want.key)) want = null;
@@ -774,7 +778,7 @@ function renderUpdate(m) {
     iconButton("close", "Dismiss this note", () => {
       closedNotes.add(want.key);
       note.hidden = true;
-      call("setSettings", want.save).catch(() => {});
+      if (want.save) call("setSettings", want.save).catch(() => {});
     }));
 }
 

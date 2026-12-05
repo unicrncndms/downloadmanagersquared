@@ -242,3 +242,47 @@ func TestAResolveSkipsExtensionsThatCannotResolve(t *testing.T) {
 		t.Fatal("a browser that can't resolve got a resolve")
 	}
 }
+
+// The Downloads window offers the extension while no browser's extension is connected, unless the user opted out.
+func TestStateOffersTheExtensionUntilOneConnectsOrTheUserOptsOut(t *testing.T) {
+	t.Parallel()
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	e.updateSnapshot(0)
+	if !e.Snapshot().AddExt {
+		t.Fatal("no extension connected: the window should offer it")
+	}
+	yes := true
+	if _, err := e.setSettings(settingsPatch{NoExtension: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	e.updateSnapshot(0)
+	if e.Snapshot().AddExt {
+		t.Fatal("opted out: nothing to offer")
+	}
+	connectExtension(t, e, fakeBrowserExe(t, "firefox.exe"), "")
+	no := false
+	if _, err := e.setSettings(settingsPatch{NoExtension: &no}); err != nil {
+		t.Fatal(err)
+	}
+	e.updateSnapshot(0)
+	if e.Snapshot().AddExt {
+		t.Fatal("an extension is connected: nothing to offer")
+	}
+}
+
+// addExtension opens a store page only in a browser the engine found itself.
+func TestAddExtensionRefusesABrowserThatIsNotInstalled(t *testing.T) {
+	t.Parallel()
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	if _, err := e.Call(nil, "addExtension", []byte(`{"exe":"C:\Windows\System32\cmd.exe"}`)); err == nil {
+		t.Fatal("cmd.exe is not an installed browser")
+	}
+}

@@ -343,6 +343,10 @@ for (const count of [2, 3, 4, 5]) for (const [label, speed] of [["idle", 0], ["s
 }
 FIXTURES.windowSftp = { ...FIXTURES.sftp, recipes: null, host: { version: "0.3.0", userAgent: null, openDownloads: true } };
 
+// The Downloads window with no extension connected: the note offers it (?fixture=windowNoExtension).
+FIXTURES.windowNoExtension = { ...FIXTURES.window, state: { ...STATE, addExtension: true },
+  browsers: [{ name: "Firefox", exe: "C:\Firefox\firefox.exe", chromium: false }, { name: "Google Chrome", exe: "C:\Chrome\chrome.exe", chromium: true }] };
+
 // Resting cards together for checking the popup and Downloads window.
 FIXTURES.collapsed = { ...FIXTURES.window, state: { ...STATE, downloads: [
   zipDownload("cp", "paused.zip", null, { status: "paused", label: "Paused", speed: 0, actions: { resume: true, remove: true } }),

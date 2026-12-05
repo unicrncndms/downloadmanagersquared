@@ -183,6 +183,8 @@ The extension that resolves links (Firefox) and the engine's own resolver (Chrom
 | `watch` | none | nothing; the whole `state` event follows at once | | background |
 | `unwatch` | none | nothing; from now on the client gets `badge` events | | background |
 | `extensionBrowsers` | none | the exes of the browsers whose extension has said hello | | exe |
+| `installedBrowsers` | none | `[{name, exe, chromium}]`: the browsers installed here | `not for the browser extension` | window |
+| `addExtension` | `exe` (one of `installedBrowsers`) | nothing; opens the extension's store page in that browser, error `not an installed browser` for any other exe | `not for the browser extension` | window |
 | `openManager` | `hash` (`""` the downloads, `#settings` the settings page) | nothing; shows that view in the Downloads window. The name is from before the window | | background, exe |
 | `restartCost` | none | `{bytes, names}`: what stopping the engine would download again | `not for the browser extension` | exe |
 | `quit` | none | `{"pid"}` of the engine, which then quits. The caller waits for that process to exit | `not for the browser extension` | exe |

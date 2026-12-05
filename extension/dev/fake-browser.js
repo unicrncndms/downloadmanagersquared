@@ -44,6 +44,7 @@ window.onerror = (msg, src, line) => { window.errs.push(`${msg} @ ${src}:${line}
     call: (method, params) => record({ call: method, params })
       .then(() => method === "setSettings" ? applySettings(params) : method === "setInterface" ? applyInterface(params) : method === "torrentFiles" ? (window.fixture().files || {})[params.id] || []
         : method === "sftpHostKeys" || method === "sftpLogins" ? (window.fixture()[method] || [])
+        : method === "installedBrowsers" ? window.fixture().browsers || []
         : method === "browseFolder" ? { dir: "D:\\Picked" }
         : method === "checkLines" ? window.fixture().lines || []
         : method === "piaRegions" ? window.fixture().piaRegions || []

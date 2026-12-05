@@ -9,6 +9,8 @@
 | `watch` | Subscribes to state and sends a snapshot | Same snapshot as getState, in events | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |
 | `unwatch` | Switches client to badge events | Running count and IDs needing attention | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |
 | `extensionBrowsers` | Reads connected browser registrations | Local browser executable paths | [E-HELLO-BROWSER](security/attack-surface.md#e-hello-browser-hello-names-a-browser-exe-that-the-engine-later-starts) |
+| `installedBrowsers` | Reads the registered browsers | Browser names and executable paths | [E-HELLO-BROWSER](security/attack-surface.md#e-hello-browser-hello-names-a-browser-exe-that-the-engine-later-starts) |
+| `addExtension` | Starts or reuses a browser to open the extension's store page; only an `installedBrowsers` exe is accepted | — | [E-HELLO-BROWSER](security/attack-surface.md#e-hello-browser-hello-names-a-browser-exe-that-the-engine-later-starts) |
 | `add` | Reads selected source, probes destination, creates queue state and can write payload. `private: true` keeps queue state in memory | ID, duplicate or pending question | [E-ADD](security/attack-surface.md#e-add-add-url-file-filepath-magnet-dir) |
 | `answerAsk` | Consumes pending choice and may add or replace the download | Add result | [E-ADD](security/attack-surface.md#e-add-add-url-file-filepath-magnet-dir) |
 | `startNow` | Changes queue preference and may start I/O | — | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |

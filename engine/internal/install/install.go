@@ -50,6 +50,15 @@ func ChromiumStoreURL() string {
 	return "https://chromewebstore.google.com/detail/" + ChromiumExtensionID
 }
 
+// ExtensionURL is the page a browser adds the extension from: Chromium
+// browsers use the Chrome Web Store, the Firefox family AMO.
+func ExtensionURL(chromium bool) string {
+	if chromium {
+		return ChromiumStoreURL()
+	}
+	return AMOListingURL()
+}
+
 // Layout is where an install lives: its folder, its shortcuts and its
 // registry entries under HKEY_CURRENT_USER. Tests point it at temp folders
 // and a test key.

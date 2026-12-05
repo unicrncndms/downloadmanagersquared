@@ -186,6 +186,16 @@ func (e *Engine) resolvingIDsLocked() map[string]bool {
 	return ids
 }
 
+// extensionConnectedLocked is whether any browser's extension has said hello.
+func (e *Engine) extensionConnectedLocked() bool {
+	for _, cl := range e.clients {
+		if cl.extension && cl.browser != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // startBrowser starts a browser so its extension connects; tests replace it.
 var startBrowser = winutil.OpenBrowser
 
