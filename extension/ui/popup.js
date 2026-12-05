@@ -707,8 +707,6 @@ function renderVPN(m) {
 // (seenVersion), else a newer release as the engine found it on GitHub (at most
 // once a day). Closing either is kept in the engine's settings (seenVersion,
 // dismissedUpdate), so it stays closed in the popup and the window.
-const closedNotes = new Set(); // closed, though the engine hasn't said so yet
-let recordedSeen = "";
 function renderUpdate(m) {
   const note = $("updateNote");
   const s = m.settings;
@@ -716,8 +714,7 @@ function renderUpdate(m) {
   let want = null;
   if (m.connected && s) {
     const act = updateNote(s.seenVersion, m.engineVersion);
-    if (act === "record" && recordedSeen !== m.engineVersion) { // a first install has nothing to announce
-      recordedSeen = m.engineVersion;
+    if (act === "record" && uiState.markVersionRecorded(m.engineVersion)) { // a first install has nothing to announce
       call("setSettings", { seenVersion: m.engineVersion }).catch(() => {});
     }
     if (act === "show") {
@@ -728,27 +725,27 @@ function renderUpdate(m) {
           el("button", { class: "primary small", disabled: !!u.installing, onclick: () => call("installUpdate", {}).catch((e) => toast(e.message, true)) }, u.installing ? "Downloading update…" : "Update now"),
           " ", link(u.url, "see the release"), u.error ? el("div", { role: "alert" }, u.error) : null] };
     // Only the Downloads window offers the extension, and only to someone who hasn't opted out (noExtension): closing it asks again next time.
-    } else if (Host.openDownloads && m.addExtension && !closedNotes.has("ext")) {
+    } else if (Host.openDownloads && m.addExtension && !uiState.isNoteClosed("ext")) {
       // The buttons look the browsers up: only when the note is drawn, not at each redraw.
       want = { key: "ext", text: note.dataset.key === "ext" ? [] : ["No browser is connected to DMS². ", addExtensionButtons(call, (t) => toast(t, true)), " ",
-        el("button", { class: "small", onclick: () => call("setSettings", { noExtension: true }).then(() => { closedNotes.add("ext"); note.hidden = true; }, (e) => toast(e.message, true)) }, "Don't ask again")] };
+        el("button", { class: "small", onclick: () => call("setSettings", { noExtension: true }).then(() => { uiState.closeNote("ext"); note.hidden = true; }, (e) => toast(e.message, true)) }, "Don't ask again")] };
     }
   }
-  if (want && closedNotes.has(want.key)) want = null;
+  if (want && uiState.isNoteClosed(want.key)) want = null;
   note.hidden = !want;
   if (!want || (note.dataset.key === want.key && note.dataset.sig === (want.sig || ""))) return;
   note.dataset.key = want.key;
   note.dataset.sig = want.sig || "";
   note.replaceChildren(el("span", {}, ...want.text),
     iconButton("close", "Dismiss this note", () => {
-      closedNotes.add(want.key);
+      uiState.closeNote(want.key);
       note.hidden = true;
       if (want.save) call("setSettings", want.save).catch(() => {});
     }));
 }
 
 onCall = (method, params, answer) => uiState.trackCall(method, params, answer, render);
-connectUI((message) => render(uiState.receive(message)));
+connectUI(uiState, render);
 
 function render(m) {
   renderConn(m);

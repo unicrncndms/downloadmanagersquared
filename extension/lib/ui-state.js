@@ -24,6 +24,7 @@ function createUIState({ remove, timers = globalThis } = {}) {
   let engine = null; // what the engine last said, with nothing laid over it
   let displayed;
   let view = { hasState: false };
+  let settingsView = {};
 
   // The downloads selected, by id: a click selects a row, Ctrl and Shift add to
   // it, and with several the bar over the tools acts on all of them.
@@ -39,6 +40,9 @@ function createUIState({ remove, timers = globalThis } = {}) {
   let folded = new Set();
   let foldWrites = 0; // while one is on its way the engine's older list isn't taken back
   let draftTaken = false;
+  const closedNotes = new Set(); // closed, though the engine hasn't said so yet
+  let recordedSeen = "";
+  const forgetting = new Set();
 
   function publish() {
     const { connected, error, notInstalled, quit, engineVersion, settings, recipes, autostart, state } = engine;
@@ -46,15 +50,19 @@ function createUIState({ remove, timers = globalThis } = {}) {
       ? pending.reduce((s, e) => predictState(s, e.method, e.params), state) : state;
     const { downloads, groups, interfaces, active, speed, eta, vpnDown, update, asks, addExtension,
       pia, ipv6Only, dropsWifi } = displayed || {};
+    const hasSettingsView = !remove && !!state && !!settings;
+    const settingsChanged = hasSettingsView && JSON.stringify(settings) !== JSON.stringify(settingsView.settings);
     view = { connected, error, notInstalled, quit, engineVersion, settings, recipes, autostart,
       hasState: !!state, downloads, groups, interfaces, active, speed, eta, vpnDown, update, asks,
-      addExtension, pia, ipv6Only, dropsWifi };
+      addExtension, pia, ipv6Only, dropsWifi, settingsChanged };
+    if (hasSettingsView) settingsView = view;
     if (remove && !foldWrites && settings) folded = new Set(settings.foldedSections || []);
     return view;
   }
 
   return {
     get view() { return view; },
+    get settingsView() { return settingsView; },
     receive(message) {
       if (!engine || message.state !== engine.state) {
         for (let i = pending.length - 1; i >= 0; i--) if (pending[i].answered) pending.splice(i, 1);
@@ -121,6 +129,26 @@ function createUIState({ remove, timers = globalThis } = {}) {
       if (!take || draftTaken || !view.connected || !view.settings) return;
       draftTaken = true;
       return take().then((draft) => { if (draft) restore(addDraftValues(draft)); }, () => {});
+    },
+    isNoteClosed(key) { return closedNotes.has(key); },
+    closeNote(key) { closedNotes.add(key); },
+    markVersionRecorded(version) {
+      if (recordedSeen === version) return false;
+      recordedSeen = version;
+      return true;
+    },
+    visibleRecipes() {
+      return Object.fromEntries(Object.entries(settingsView.recipes || {}).filter(([host]) => !forgetting.has(host)));
+    },
+    forgetRecipe(host, forget, redraw, onError) {
+      const recipe = settingsView.recipes?.[host];
+      forgetting.add(host);
+      redraw();
+      forget(host).catch(onError).finally(() => {
+        forgetting.delete(host);
+        redraw();
+      });
+      return recipe;
     },
   };
 }

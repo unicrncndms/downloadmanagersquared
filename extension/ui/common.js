@@ -13,8 +13,14 @@ function call(method, params) {
   return answer;
 }
 
-function connectUI(onUpdate) {
-  const draw = (m) => { applyAccent(m.settings); applyTheme(m.settings); if (m.settings) setSpeedUnit(m.settings.speedUnit); onUpdate(m); };
+function connectUI(state, render) {
+  const draw = (message) => {
+    const view = state.receive(message);
+    applyAccent(view.settings);
+    applyTheme(view.settings);
+    if (view.settings) setSpeedUnit(view.settings.speedUnit);
+    render(view);
+  };
   // A hidden page (a minimized Downloads window, another tab) draws nothing:
   // it keeps the latest news and draws it when shown again.
   let held = null;

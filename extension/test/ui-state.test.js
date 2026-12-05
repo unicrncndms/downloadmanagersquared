@@ -145,3 +145,31 @@ test("the folder picker draft takes only Add fields and restores once after sett
   assert.equal(ui.takeAddDraft(take, restore), undefined);
   assert.deepEqual(restored, [{ ...draft, dir: "D:\\Downloads" }]);
 });
+
+test("Settings keeps the last complete view and hides a recipe through a pending forget", async () => {
+  const ui = createUIState();
+  const recipe = { steps: [] };
+  const message = { ...engineUpdate(), recipes: { "a.test": recipe, "b.test": recipe } };
+  assert.equal(ui.receive(message).settingsChanged, true);
+  assert.equal(ui.receive({ ...message, settings: {} }).settingsChanged, false);
+  const complete = ui.settingsView;
+  assert.equal(ui.receive({ connected: false, state: null, settings: null }).hasState, false);
+  assert.equal(ui.settingsView, complete);
+
+  const request = Promise.withResolvers(), redrawn = Promise.withResolvers();
+  const seen = [];
+  const forget = (host) => {
+    assert.equal(host, "a.test");
+    assert.deepEqual(seen, [["b.test"]]);
+    return request.promise;
+  };
+  const redraw = () => {
+    seen.push(Object.keys(ui.visibleRecipes()));
+    if (seen.length === 2) redrawn.resolve();
+  };
+  assert.equal(ui.forgetRecipe("a.test", forget, redraw, assert.fail), recipe);
+  assert.equal(ui.receive({ ...message, settings: { maxParallel: 2 }, recipes: { "c.test": recipe } }).settingsChanged, true);
+  request.resolve();
+  await redrawn.promise;
+  assert.deepEqual(seen, [["b.test"], ["c.test"]]);
+});
