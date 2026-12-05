@@ -252,9 +252,10 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		}
 		return id, nil
 	}
-	ftp := download.IsFTP(r.URL) || download.IsSFTP(r.URL)
+	scheme := download.SchemeOf(r.URL)
 	var login download.Secret
-	if download.IsSFTP(r.URL) {
+	switch scheme {
+	case download.SchemeSFTP:
 		// Kept encrypted per host and user in the SFTP store, which later links with no login use too.
 		var user, host string
 		if r.URL, user, host, login, err = download.SplitSFTP(r.URL, strings.TrimSpace(r.KeyFile), r.KeyPass); err != nil {
@@ -270,17 +271,20 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 			}
 			login = ""
 		}
-	} else if ftp {
+	case download.SchemeFTP:
 		// The password is kept encrypted apart from the link, which is saved and shown without it.
 		if r.URL, login, err = download.SplitLogin(r.URL); err != nil {
 			return "", err
 		}
-	} else if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") {
-		return "", errors.New("only http, https, ftp, ftps, sftp and magnet links are supported")
-	} else if u, perr := url.Parse(r.URL); perr == nil && u.User != nil {
-		// An http(s) link's user:password is kept encrypted too, and sent as Basic auth.
-		if r.URL, login, err = download.SplitLogin(r.URL); err != nil {
-			return "", err
+	default:
+		if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") {
+			return "", errors.New("only http, https, ftp, ftps, sftp and magnet links are supported")
+		}
+		if u, perr := url.Parse(r.URL); perr == nil && u.User != nil {
+			// An http(s) link's user:password is kept encrypted too, and sent as Basic auth.
+			if r.URL, login, err = download.SplitLogin(r.URL); err != nil {
+				return "", err
+			}
 		}
 	}
 	if r.UserAgent == "" {
@@ -293,10 +297,10 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 		r.UserAgent = defaultUserAgent
 	}
 	r.login = login
-	if !ftp && (r.Torrent || isTorrentURL(r.URL)) {
+	if scheme == download.SchemeHTTP && (r.Torrent || isTorrentURL(r.URL)) {
 		return e.addTorrentURL(r)
 	}
-	if !ftp && (r.Metalink || isMetalinkURL(r.URL)) {
+	if scheme == download.SchemeHTTP && (r.Metalink || isMetalinkURL(r.URL)) {
 		return e.addMetalinkURL(r)
 	}
 	sha, md, err := download.ParseChecksum(r.Checksum)
@@ -406,11 +410,12 @@ func (e *Engine) AddUnlessKnown(r AddRequest) (id string, known bool, err error)
 func (e *Engine) findURL(link string) string {
 	link = strings.TrimSpace(link)
 	// Saved links have no login in them, so a link that has one is compared without it.
-	if download.IsFTP(link) {
+	switch download.SchemeOf(link) {
+	case download.SchemeFTP:
 		if c, _, err := download.SplitLogin(link); err == nil {
 			link = c
 		}
-	} else if download.IsSFTP(link) {
+	case download.SchemeSFTP:
 		if c, _, _, _, err := download.SplitSFTP(link, "", ""); err == nil {
 			link = c
 		}
@@ -604,9 +609,10 @@ func (e *Engine) addTorrent(st torrent.State, vpn string) (string, error) {
 	// insert are one step, so two concurrent adds of one torrent cannot both miss.
 	e.torrentAdd.Lock()
 	defer e.torrentAdd.Unlock()
+	hash := t.InfoHash()
 	for _, d := range e.queue.List() {
-		if o, ok := d.(*torrent.Torrent); ok && o.InfoHash() == t.InfoHash() {
-			return o.ID(), nil
+		if d.InfoHash() == hash {
+			return d.ID(), nil
 		}
 	}
 	if afterTorrentScan != nil {

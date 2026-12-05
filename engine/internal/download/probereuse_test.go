@@ -15,7 +15,7 @@ func TestFirstRequestAfterProbeReusesItsConnection(t *testing.T) {
 	defer srv.Close()
 	client := srv.Client()
 	url := srv.URL + "/file/any"
-	if _, err := probeLink(context.Background(), client, Link{URL: url}, ""); err != nil {
+	if _, err := testHTTPProbe(context.Background(), client, Link{URL: url}, ""); err != nil {
 		t.Fatal(err)
 	}
 	var reused bool

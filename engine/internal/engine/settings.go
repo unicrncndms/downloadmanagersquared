@@ -8,6 +8,7 @@ import (
 	mrand "math/rand/v2"
 	"net"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -114,62 +115,167 @@ const (
 
 type Settings struct {
 	Interfaces         map[string]*IfaceSettings `json:"interfaces"`
-	MainInterface      string                    `json:"mainInterface"` // "" = Windows default route
-	ThresholdBytes     int64                     `json:"thresholdBytes"`
-	ShowCapturePopup   bool                      `json:"showCapturePopup"`
-	SaveDir            string                    `json:"saveDir"`
-	MaxParallel        int                       `json:"maxParallel"`
-	UploadLimit        int64                     `json:"uploadLimit,omitempty"`   // across every interface, bytes per second, 0 = none
-	DownloadLimit      int64                     `json:"downloadLimit,omitempty"` // the same
-	ETAWindowSec       int                       `json:"etaWindowSec"`
-	DefaultConnections int                       `json:"defaultConnections"`
-	SeedRatio          float64                   `json:"seedRatio"`        // seed a torrent until uploaded/size reaches this; 0 = don't seed
-	PeersPerLine       int                       `json:"peersPerLine"`     // connected peers a torrent may have per line it uses
-	SlotlessTorrents   int                       `json:"slotlessTorrents"` // seeding torrents and metadata fetches in the swarm at once; the rest wait
-	TorrentPort        int                       `json:"torrentPort"`      // where peers connect in, on every interface; picked once
-	VPNHTTP            paths.Mode                `json:"vpnHttp"`          // VPN mode an HTTP download gets unless chosen when added
-	VPNTorrent         paths.Mode                `json:"vpnTorrent"`       // the same for a torrent
-	PIARegion          string                    `json:"piaRegion"`        // "" = the lowest latency
-	VPNProvider        string                    `json:"vpnProvider"`      // the settings page's provider choice: "", "conf" or "pia"
-	NotifyDone         bool                      `json:"notifyDone"`       // a balloon when a download finishes or fails
-	KeepAwake          bool                      `json:"keepAwake"`        // Windows stays awake while a download runs
-	SpeedUnit          string                    `json:"speedUnit"`        // how speeds and limits are shown: SpeedBytes (MB/s) or SpeedBits (Mbit/s); stored limits are bytes per second either way
-	IPv6               bool                      `json:"ipv6"`             // Enable IPv6 (experimental); off: IPv4 only, no AAAA lookups, no IPv6 sockets
-	NeverCapture       []string                  `json:"neverCapture"`     // sites (host names) whose downloads the browser keeps; the extension checks it
-	FolderRules        []FolderRule              `json:"folderRules"`      // where downloads of an extension or a site are saved, unless added with a folder; the first rule that fits wins
-	NetworkShares      []string                  `json:"networkShares"`    // roots approved through the native picker
-	OnExists           string                    `json:"onExists"`         // a download whose file is already there: OnExistsRename (default), OnExistsOverwrite, OnExistsSkip or OnExistsAsk
-	AlwaysCapture      []string                  `json:"alwaysCapture"`    // sites (host names) whose downloads come to DMS² whatever thresholdBytes says; the extension checks it
-	Theme              string                    `json:"theme"`            // "" = follow the system, "light" or "dark"
-	QueueWindow        queue.Week                `json:"queueWindow"`      // per weekday when the queue runs; none set = always
+	MainInterface      string                    `json:"mainInterface" patch:"true"`                      // "" = Windows default route
+	ThresholdBytes     int64                     `json:"thresholdBytes" patch:"true" default:"100000000"` // 100 MB, shown in MB on the settings page
+	ShowCapturePopup   bool                      `json:"showCapturePopup" patch:"true" default:"true"`
+	SaveDir            string                    `json:"saveDir" patch:"true"`
+	MaxParallel        int                       `json:"maxParallel" patch:"true" default:"1"`
+	UploadLimit        int64                     `json:"uploadLimit,omitempty" patch:"true"`   // across every interface, bytes per second, 0 = none
+	DownloadLimit      int64                     `json:"downloadLimit,omitempty" patch:"true"` // the same
+	ETAWindowSec       int                       `json:"etaWindowSec" patch:"true" default:"60"`
+	DefaultConnections int                       `json:"defaultConnections" patch:"true" default:"4"`
+	SeedRatio          float64                   `json:"seedRatio" patch:"true" default:"1"`      // seed a torrent until uploaded/size reaches this; 0 = don't seed
+	PeersPerLine       int                       `json:"peersPerLine" patch:"true" default:"100"` // connected peers a torrent may have per line it uses
+	SlotlessTorrents   int                       `json:"slotlessTorrents" patch:"true"`           // seeding torrents and metadata fetches in the swarm at once; the rest wait
+	TorrentPort        int                       `json:"torrentPort" patch:"true"`                // where peers connect in, on every interface; picked once
+	VPNHTTP            paths.Mode                `json:"vpnHttp" patch:"true"`                    // VPN mode an HTTP download gets unless chosen when added
+	VPNTorrent         paths.Mode                `json:"vpnTorrent" patch:"true"`                 // the same for a torrent; each new torrent asks first
+	PIARegion          string                    `json:"piaRegion"`                               // "" = the lowest latency
+	VPNProvider        string                    `json:"vpnProvider" patch:"true"`                // the settings page's provider choice: "", "conf" or "pia"
+	NotifyDone         bool                      `json:"notifyDone" patch:"true" default:"true"`  // a balloon when a download finishes or fails
+	KeepAwake          bool                      `json:"keepAwake" patch:"true" default:"true"`   // Windows stays awake while a download runs
+	SpeedUnit          string                    `json:"speedUnit" patch:"true"`                  // how speeds and limits are shown: SpeedBytes (MB/s) or SpeedBits (Mbit/s); stored limits are bytes per second either way
+	IPv6               bool                      `json:"ipv6" patch:"true"`                       // Enable IPv6 (experimental); off: IPv4 only, no AAAA lookups, no IPv6 sockets
+	NeverCapture       []string                  `json:"neverCapture" patch:"true"`               // sites (host names) whose downloads the browser keeps; the extension checks it
+	FolderRules        []FolderRule              `json:"folderRules" patch:"true"`                // where downloads of an extension or a site are saved, unless added with a folder; the first rule that fits wins
+	NetworkShares      []string                  `json:"networkShares"`                           // roots approved through the native picker
+	OnExists           string                    `json:"onExists" patch:"true"`                   // a download whose file is already there: OnExistsRename (default), OnExistsOverwrite, OnExistsSkip or OnExistsAsk
+	AlwaysCapture      []string                  `json:"alwaysCapture" patch:"true"`              // sites (host names) whose downloads come to DMS² whatever thresholdBytes says; the extension checks it
+	Theme              string                    `json:"theme" patch:"true"`                      // "" = follow the system, "light" or "dark"
+	QueueWindow        queue.Week                `json:"queueWindow" patch:"true"`                // per weekday when the queue runs; none set = always
 
 	// Download as folder
-	FolderDefault  bool     `json:"folderDefault"`        // new .zip, .7z and .rar downloads are one, asking where to extract
-	PartsParallel  bool     `json:"partsParallel"`        // a split archive's parts download at once even where that keeps more on disk
-	ArchiveKeeping string   `json:"archiveKeeping"`       // what one does with its archive unless chosen for it: download.KeepAuto, KeepFree, KeepUntil or KeepAfter (ADR 0007)
-	FolderDirs     []string `json:"folderDirs,omitempty"` // the folders last extracted into, newest first: Change… offers them
+	FolderDefault  bool     `json:"folderDefault" patch:"true"`                // new .zip, .7z and .rar downloads are one, asking where to extract
+	PartsParallel  bool     `json:"partsParallel" patch:"true" default:"true"` // a split archive's parts download at once even where that keeps more on disk
+	ArchiveKeeping string   `json:"archiveKeeping" patch:"true"`               // what one does with its archive unless chosen for it: download.KeepAuto, KeepFree, KeepUntil or KeepAfter (ADR 0007)
+	FolderDirs     []string `json:"folderDirs,omitempty"`                      // the folders last extracted into, newest first: Change… offers them
 
 	// The pages' accent color, "#rrggbb": the one chosen, else Firefox's
 	// theme's as the extension last saw it, else the pages' own.
-	Accent      string `json:"accent,omitempty"`      // "" = follow Firefox
-	ThemeAccent string `json:"themeAccent,omitempty"` // "" = Firefox's theme has none
+	Accent      string `json:"accent,omitempty" patch:"true"`      // "" = follow Firefox
+	ThemeAccent string `json:"themeAccent,omitempty" patch:"true"` // "" = Firefox's theme has none
 	// How much of the accent the pages' surfaces take: 0 is neutral grey, 50 the most.
-	Tint int `json:"tint,omitempty"`
+	Tint int `json:"tint,omitempty" patch:"true"`
 
 	// How much engine.log leaves out of what is the user's own (logprivacy):
 	// "" standard, "off" nothing, "strict" the sites and every file name too.
-	LogPrivacy string `json:"logPrivacy,omitempty"`
+	LogPrivacy string `json:"logPrivacy,omitempty" patch:"true"`
 
 	// What the downloads page remembers, shared by the popup and the window.
-	DismissedUpdate string   `json:"dismissedUpdate,omitempty"` // the release whose "is available" note was closed
-	SeenVersion     string   `json:"seenVersion,omitempty"`     // the engine version whose "Updated to" note was last closed
-	FoldedSections  []string `json:"foldedSections,omitempty"`  // list sections folded away
+	DismissedUpdate string   `json:"dismissedUpdate,omitempty" patch:"true"` // the release whose "is available" note was closed
+	SeenVersion     string   `json:"seenVersion,omitempty" patch:"true"`     // the engine version whose "Updated to" note was last closed
+	FoldedSections  []string `json:"foldedSections,omitempty" patch:"true"`  // list sections folded away
 
 	// The engine used without browser integration: no note asks to add the extension.
-	NoExtension bool `json:"noExtension,omitempty"`
+	NoExtension bool `json:"noExtension,omitempty" patch:"true"`
 	// The engine version an extension connected to: the user knows it exists, so the window doesn't offer it again
 	// until an update changes the version (set by the engine, not a setting).
 	ExtensionSeen string `json:"extensionSeen,omitempty"`
+}
+
+// settingsFields derives the RPC's optional fields from the explicit write
+// permissions on Settings. Using the JSON decoder for that struct preserves
+// its handling of field names, duplicate members and null values.
+var settingsFields = describeSettings()
+
+type settingsDescription struct {
+	defaults Settings
+	patch    reflect.Type
+	indices  []int // corresponding Settings index for each writable patch field
+}
+
+func describeSettings() settingsDescription {
+	var d settingsDescription
+	var patch []reflect.StructField
+	settings := reflect.ValueOf(&d.defaults).Elem()
+	for i := 0; i < settings.NumField(); i++ {
+		f := settings.Type().Field(i)
+		if literal, ok := f.Tag.Lookup("default"); ok {
+			if err := json.Unmarshal([]byte(literal), settings.Field(i).Addr().Interface()); err != nil {
+				panic(fmt.Errorf("default for setting %s: %w", f.Name, err))
+			}
+		}
+		if f.Tag.Get("patch") == "true" {
+			tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			patch = append(patch, reflect.StructField{
+				Name: f.Name, Type: reflect.PointerTo(f.Type), Tag: reflect.StructTag(fmt.Sprintf("json:%q", tag)),
+			})
+			d.indices = append(d.indices, i)
+		}
+	}
+	patch = append(patch, reflect.StructField{
+		Name: "ForgetNetworkShare", Type: reflect.TypeFor[string](), Tag: `json:"forgetNetworkShare"`,
+	})
+	d.patch = reflect.StructOf(patch)
+	return d
+}
+
+type settingsPatch struct {
+	fields reflect.Value // the decoded struct, or an invalid Value for absent params
+}
+
+func (p *settingsPatch) UnmarshalJSON(data []byte) error {
+	fields := reflect.New(settingsFields.patch)
+	if err := json.Unmarshal(data, fields.Interface()); err != nil {
+		if typeErr, ok := err.(*json.UnmarshalTypeError); ok {
+			if typeErr.Type == settingsFields.patch {
+				typeErr.Type = reflect.TypeFor[settingsPatch]()
+			} else if typeErr.Struct == "" && typeErr.Field != "" {
+				typeErr.Struct = "settingsPatch"
+			}
+		}
+		return err
+	}
+	p.fields = fields.Elem()
+	return nil
+}
+
+func (p settingsPatch) has(field string) bool {
+	return p.fields.IsValid() && !p.fields.FieldByName(field).IsNil()
+}
+
+func (p settingsPatch) validate(e *Engine) error {
+	if p.has("SaveDir") {
+		dir := p.fields.FieldByName("SaveDir").Elem().String()
+		if err := e.allowDestination(dir); err != nil {
+			return err
+		}
+		if err := checkSaveDir(dir); err != nil {
+			return err
+		}
+	}
+	if p.has("FolderRules") {
+		for _, rule := range p.fields.FieldByName("FolderRules").Elem().Interface().([]FolderRule) {
+			if err := e.allowDestination(rule.Dir); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (p settingsPatch) merge(s *Settings) {
+	if !p.fields.IsValid() {
+		return
+	}
+	if path := p.fields.FieldByName("ForgetNetworkShare").String(); path != "" {
+		root := shareRoot(path)
+		s.NetworkShares = slices.DeleteFunc(s.NetworkShares, func(share string) bool { return share == root })
+	}
+	settings := reflect.ValueOf(s).Elem()
+	for i, index := range settingsFields.indices {
+		value := p.fields.Field(i)
+		if value.IsNil() {
+			continue
+		}
+		dst := settings.Field(index)
+		value = value.Elem()
+		if mode, ok := dst.Addr().Interface().(*paths.Mode); ok {
+			*mode = paths.ParseMode(value.String(), *mode)
+		} else {
+			dst.Set(value)
+		}
+	}
 }
 
 // clone is a copy that shares nothing with s, to read (and encode) after the
@@ -241,25 +347,14 @@ func (s *Settings) useFolder(dir string) {
 }
 
 func defaultSettings() Settings {
-	return Settings{
-		Interfaces:         map[string]*IfaceSettings{},
-		ThresholdBytes:     100_000_000, // 100 MB, shown in MB on the settings page
-		ShowCapturePopup:   true,
-		SaveDir:            winutil.DownloadsFolder(),
-		MaxParallel:        1,
-		ETAWindowSec:       60,
-		DefaultConnections: 4,
-		PartsParallel:      true,
-		ArchiveKeeping:     download.KeepAuto,
-		SeedRatio:          1,
-		PeersPerLine:       100,
-		SlotlessTorrents:   queue.MaxSlotless,
-		NotifyDone:         true,
-		KeepAwake:          true,
-		SpeedUnit:          SpeedBytes,
-		VPNHTTP:            paths.Off,
-		VPNTorrent:         paths.Off, // each new torrent asks first
-	}
+	s := settingsFields.defaults
+	s.Interfaces = map[string]*IfaceSettings{}
+	s.SaveDir = winutil.DownloadsFolder()
+	s.ArchiveKeeping = download.KeepAuto
+	s.SlotlessTorrents = queue.MaxSlotless
+	s.SpeedUnit = SpeedBytes
+	s.VPNHTTP, s.VPNTorrent = paths.Off, paths.Off
+	return s
 }
 
 func (s *Settings) normalize() {
@@ -297,12 +392,12 @@ func (s *Settings) normalize() {
 		s.SlotlessTorrents = d.SlotlessTorrents
 	}
 	s.SlotlessTorrents = min(s.SlotlessTorrents, 1000)
-	if !download.KeepChoice(s.ArchiveKeeping) {
+	if !download.KeepChoice(s.ArchiveKeeping) { // put back one that isn't a choice
 		s.ArchiveKeeping = d.ArchiveKeeping
 	}
 	s.VPNHTTP = paths.ParseMode(string(s.VPNHTTP), d.VPNHTTP)
 	s.VPNTorrent = paths.ParseMode(string(s.VPNTorrent), d.VPNTorrent)
-	if s.SpeedUnit != SpeedBits {
+	if s.SpeedUnit != SpeedBits { // put back one that isn't a choice
 		s.SpeedUnit = SpeedBytes
 	}
 	switch s.VPNProvider {
@@ -321,19 +416,19 @@ func (s *Settings) normalize() {
 	s.NeverCapture = cleanHosts(s.NeverCapture)
 	s.AlwaysCapture = cleanHosts(s.AlwaysCapture)
 	s.FolderRules = slices.DeleteFunc(s.FolderRules, func(r FolderRule) bool { return s.unapprovedKnownShare(r.Dir) })
-	s.FolderRules = cleanFolderRules(s.FolderRules)
+	s.FolderRules = cleanFolderRules(s.FolderRules) // drop the ones that are no rule
 	s.FolderDirs = slices.DeleteFunc(s.FolderDirs, func(path string) bool { return s.unapprovedKnownShare(path) })
 	switch s.OnExists {
 	case OnExistsOverwrite, OnExistsSkip, OnExistsAsk:
-	default:
+	default: // put back one that isn't a choice
 		s.OnExists = OnExistsRename
 	}
 	for i, sp := range s.QueueWindow {
-		if _, _, ok := sp.Valid(); !ok {
+		if _, _, ok := sp.Valid(); !ok { // clear a day that is no window
 			s.QueueWindow[i] = queue.Span{}
 		}
 	}
-	if s.TorrentPort < 1024 || s.TorrentPort > 65535 {
+	if s.TorrentPort < 1024 || s.TorrentPort > 65535 { // pick another when out of range
 		s.TorrentPort = pickTorrentPort(func() int { return 20000 + mrand.IntN(40000) })
 	}
 	for id, is := range s.Interfaces {

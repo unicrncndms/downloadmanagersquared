@@ -331,8 +331,9 @@ func TestNotifyDoneSettingSilencesTheBalloons(t *testing.T) {
 	defer e.Shutdown()
 	s := download.Summary{Filename: "a.zip", Status: download.StatusCompleted}
 	e.notifyFinished(s, "")
-	off := false
-	e.setSettings(settingsPatch{NotifyDone: &off})
+	if _, err := e.setSettings(testSettingsPatch(t, `{"notifyDone":false}`)); err != nil {
+		t.Fatal(err)
+	}
 	e.notifyFinished(s, "")
 	if len(*shown) != 1 {
 		t.Fatalf("balloons %q, want only the one before notifyDone went off", *shown)

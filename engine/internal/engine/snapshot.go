@@ -94,11 +94,7 @@ func (e *Engine) updateSnapshot(dt time.Duration) {
 	browsers := []string{} // each download's browser, for Record recipe
 	for _, d := range e.queue.List() {
 		sums = append(sums, d.Summary())
-		b := ""
-		if hd, ok := d.(*download.Download); ok {
-			b = hd.Browser()
-		}
-		browsers = append(browsers, b)
+		browsers = append(browsers, d.Browser())
 	}
 	speeds := map[string]float64{}
 	var total float64
@@ -119,6 +115,7 @@ func (e *Engine) updateSnapshot(dt time.Duration) {
 		}
 	}
 
+	update := e.updates.view()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	resolving := e.resolvingIDsLocked()
@@ -192,7 +189,7 @@ func (e *Engine) updateSnapshot(dt time.Duration) {
 	tviews := e.tunnelViewsLocked(tunnels, speeds)
 	sort.Slice(tviews, func(i, j int) bool { return tviews[i].Name < tviews[j].Name })
 	views = append(views, tviews...)
-	e.snapshot = StateEvent{Downloads: sums, Groups: download.Groups(sums), Interfaces: views, PIA: e.vpn.PIA(), Speed: total, ETA: e.eta.Seconds(), Active: active, Update: e.updateViewLocked(), IPv6Only: e.ipv6Only, DropsWiFi: e.dropsWiFi, VPNDown: e.vpnDown, Asks: e.asksLocked(), AddExt: !e.settings.NoExtension && e.settings.ExtensionSeen != Version && !e.extensionConnectedLocked()}
+	e.snapshot = StateEvent{Downloads: sums, Groups: download.Groups(sums), Interfaces: views, PIA: e.vpn.PIA(), Speed: total, ETA: e.eta.Seconds(), Active: active, Update: update, IPv6Only: e.ipv6Only, DropsWiFi: e.dropsWiFi, VPNDown: e.vpnDown, Asks: e.asksLocked(), AddExt: !e.settings.NoExtension && e.settings.ExtensionSeen != Version && !e.extensionConnectedLocked()}
 }
 
 // markLimitLocked names the limit holding the running download s back: its own,

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"net/http"
 	"testing"
 	"time"
 )
@@ -8,29 +9,35 @@ import (
 // installUpdate called while one is running is refused, and does not start a
 // second download.
 func TestInstallUpdateTwiceIsRefused(t *testing.T) {
-	oldVersion := Version
-	Version = "0.8.0"
-	defer func() { Version = oldVersion }()
-	e := loopbackEngine(t)
-	e.mu.Lock()
-	e.updInstall = true
-	e.mu.Unlock()
-	if err := e.installUpdate(); err == nil {
+	release := make(chan struct{})
+	defer close(release)
+	selecting := make(chan struct{}, 2)
+	u := newUpdateState(t.TempDir(), "0.8.0", "", func() *http.Client {
+		selecting <- struct{}{}
+		<-release
+		return nil
+	}, func() {})
+	if err := u.installUpdate(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-selecting:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the install didn't start")
+	}
+	if err := u.installUpdate(); err == nil {
 		t.Error("a second install was accepted while one runs")
 	}
 }
 
 // A development build never asks GitHub and never installs.
 func TestADevelopmentBuildNeitherChecksNorInstalls(t *testing.T) {
-	oldVersion := Version
-	Version = "dev"
-	defer func() { Version = oldVersion }()
-	e := loopbackEngine(t)
-	if err := e.installUpdate(); err == nil {
+	u := newUpdateState(t.TempDir(), "dev", "", func() *http.Client {
+		t.Error("a development build selected a client")
+		return nil
+	}, func() {})
+	if err := u.installUpdate(); err == nil {
 		t.Error("a development build installed an update")
 	}
-	e.checkUpdate(time.Now())
-	if e.updChecking {
-		t.Error("a development build checked for an update")
-	}
+	u.checkUpdate(time.Now())
 }

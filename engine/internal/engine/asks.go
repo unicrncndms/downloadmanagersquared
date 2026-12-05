@@ -175,9 +175,8 @@ func (e *Engine) answerAsk(id, choice string) (any, error) {
 	e.held = slices.Delete(e.held, i, i+1)
 	e.mu.Unlock()
 	if h.torrent != "" {
-		j, err := e.queue.Get(h.torrent)
-		t, ok := j.(*torrent.Torrent)
-		if err != nil || !ok {
+		t, err := e.getTorrent(h.torrent)
+		if err != nil {
 			return nil, errors.New("that torrent is no longer in the list")
 		}
 		how := map[string]string{"rename": torrent.ExistsRename, "replace": torrent.ExistsReplace, "check": torrent.ExistsCheck}[choice]

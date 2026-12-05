@@ -269,7 +269,7 @@ func TestHeaderFloodStopsAtTheLimit(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = probeLink(t.Context(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: url + "/x.bin"}, "")
+			_, errs[i] = testHTTPProbe(t.Context(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: url + "/x.bin"}, "")
 		}()
 	}
 	wg.Wait()

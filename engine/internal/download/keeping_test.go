@@ -224,7 +224,7 @@ func TestAKeptArchiveStoppedHalfwayFetchesNothingAgain(t *testing.T) {
 		f := d.Summary().Folder
 		return f != nil && f.Extracted >= e.Start+4<<20
 	})
-	if c := d.RestartCost(); c != 0 {
+	if c, _ := d.RestartCost(); c != 0 {
 		t.Fatalf("a restart would cost %d bytes, want none", c)
 	}
 	d.Stop(StatusPaused)

@@ -30,7 +30,6 @@ import (
 	"downloadmanagersquared/engine/internal/rate"
 	"downloadmanagersquared/engine/internal/resolver"
 	"downloadmanagersquared/engine/internal/torrent"
-	"downloadmanagersquared/engine/internal/update"
 	"downloadmanagersquared/engine/internal/vpn"
 	"downloadmanagersquared/engine/internal/winutil"
 )
@@ -104,10 +103,7 @@ type Engine struct {
 	eta      rate.ETA
 	snapshot StateEvent
 
-	upd         update.State // the last check for a newer release; under mu
-	updChecking bool         // a check is running; under mu
-	updInstall  bool         // an update is being downloaded; under mu
-	updErr      string       // why the last install failed; under mu
+	updates *updateState
 
 	mapPort   func(ctx context.Context, gw portmap.Gateway, port int, lifetime time.Duration) (time.Duration, error)
 	unmapPort func(ctx context.Context, gw portmap.Gateway, port int) error
@@ -261,7 +257,6 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 	ctx, stop := context.WithCancel(context.Background())
 	e := &Engine{
 		dir:  dir,
-		upd:  update.Load(filepath.Join(dir, "update.json")),
 		sftp: download.OpenSFTPStore(filepath.Join(dir, "sftp.json")),
 		pickFolder: func(owner uintptr, start, title string) (string, bool) {
 			return winutil.PickFolder(windows.Handle(owner), start, title)
@@ -286,6 +281,7 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 		quitReq:     make(chan struct{}),
 		pushReq:     make(chan struct{}, 1),
 	}
+	e.updates = newUpdateState(dir, Version, updateAPI(), e.updateClient, e.requestPush)
 	e.recipes = openRecipes(dir)
 	e.stepBacks = openStepBacks(dir)
 	e.bases = openSpeedBases(dir)
@@ -404,7 +400,7 @@ func (e *Engine) Run() {
 			tm.begin()
 			e.tickVPN(now)
 			e.syncTorrentIfaces()
-			e.checkUpdate(now)
+			e.updates.checkUpdate(now)
 			e.syncSets()
 			e.schedule()
 			tm.phase(0)
@@ -656,10 +652,8 @@ func (e *Engine) Finished(d *download.Download) {
 	}
 	var group []download.Summary
 	for _, j := range e.queue.List() {
-		if o, ok := j.(*download.Download); ok {
-			if o.Group() == s.Group {
-				group = append(group, o.Summary())
-			}
+		if j.Group() == s.Group {
+			group = append(group, j.Summary())
 		}
 	}
 	title, msg, ok := groupNotice(group)
@@ -851,12 +845,14 @@ func (e *Engine) moveTorrent(t *torrent.Torrent, m paths.Mode) error {
 // chooseTorrentVPN answers a new torrent's VPN question, moving it to the
 // session of that mode before it joins the swarm.
 func (e *Engine) chooseTorrentVPN(id, vpn string) (*torrent.Torrent, error) {
-	j, err := e.queue.Get(id)
+	t, err := e.getTorrent(id)
 	if err != nil {
+		if errors.Is(err, errNotTorrent) {
+			return nil, fmt.Errorf("%q isn't waiting for a VPN choice", id)
+		}
 		return nil, err
 	}
-	t, ok := j.(*torrent.Torrent)
-	if !ok || !t.State().AskVPN || t.Active() {
+	if !t.State().AskVPN || t.Active() {
 		return nil, fmt.Errorf("%q isn't waiting for a VPN choice", id)
 	}
 	st := t.State()
@@ -1057,7 +1053,7 @@ func (e *Engine) PickSaveFolder() {
 			log.Printf("download folder picker: %v", err)
 		}
 		if dir != "" {
-			e.setSettings(settingsPatch{SaveDir: &dir})
+			e.applySettings(func(s *Settings) { s.SaveDir = dir })
 		}
 	}()
 }

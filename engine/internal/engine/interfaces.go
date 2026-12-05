@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net"
+	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -456,6 +457,17 @@ func (e *Engine) pathsLocked(m paths.Mode) []download.Iface {
 		out = append(out, download.Iface{ID: p.ID, Client: p.Client, ByFamily: p.ByFamily, Conns: p.Conns, Dial: p.Dial})
 	}
 	return out
+}
+
+// updateClient is the client for the GitHub calls: the main path of the VPN
+// mode HTTP downloads get, so the tunnel under VPN only. Nil when no path is up.
+func (e *Engine) updateClient() *http.Client {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if ps := e.pathsLocked(e.settings.VPNHTTP); len(ps) > 0 {
+		return ps[0].Client
+	}
+	return nil
 }
 
 // pathSnapshotLocked is the interfaces and their tunnels as the path policy sees them.

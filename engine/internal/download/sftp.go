@@ -28,9 +28,6 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// IsSFTP: the link is an sftp:// one.
-func IsSFTP(u string) bool { return strings.HasPrefix(strings.ToLower(u), "sftp://") }
-
 // HostKeyAsk is an unknown server key waiting for the user's yes: the download shows it.
 type HostKeyAsk struct {
 	Host        string `json:"host"`        // host:port
@@ -286,12 +283,22 @@ func sftpVersion(fi os.FileInfo) Version {
 	return Version{LastModified: fi.ModTime().UTC().Format(http.TimeFormat)}
 }
 
-// probeSFTP asks for the file's size and version. Everything but a network
+type sftpFetcher struct {
+	d    *Download
+	dial dialFunc
+	link Link
+	conn *sftpConn // kept with its file open from chunk to chunk
+}
+
+func (f *sftpFetcher) policy() fetchPolicy { return fetchPolicy{} }
+
+// probe asks for the file's size and version. Everything but a network
 // error is an answer; an unknown host key comes back as hostKey.
-func (store *SFTPStore) probe(ctx context.Context, dial dialFunc, l Link) (probeResult, error) {
+func (f *sftpFetcher) probe(ctx context.Context) (probeResult, error) {
+	store := f.d.env.SFTPStore()
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	hostport, user, name, err := sftpTarget(l.URL)
+	hostport, user, name, err := sftpTarget(f.link.URL)
 	if err != nil {
 		return probeResult{fail: err.Error()}, nil
 	}
@@ -312,7 +319,7 @@ func (store *SFTPStore) probe(ctx context.Context, dial dialFunc, l Link) (probe
 		}
 		return probeResult{status: 550, msg: fe.msg}, nil
 	}
-	c, err := store.dial(ctx, dial, hostport, user, nil)
+	c, err := store.dial(ctx, f.dial, hostport, user, nil)
 	if err != nil {
 		return answer(err)
 	}
@@ -327,17 +334,17 @@ func (store *SFTPStore) probe(ctx context.Context, dial dialFunc, l Link) (probe
 	return probeResult{status: 200, size: fi.Size(), name: SanitizeFilename(path.Base(name)), version: sftpVersion(fi), rangeOK: true}, nil
 }
 
-// openSFTP is a chunk of an SFTP file. The worker keeps its session and the
+// open is a chunk of an SFTP file. The worker keeps its session and the
 // open file from chunk to chunk; each chunk checks the file with one fstat, then
 // seeks and streams. A stale kept session is replaced once, silently, within
 // the same chunk deadline.
-func (w *worker) openSFTP(rctx context.Context, start, end int64, ranged bool, size int64, ver Version) (io.ReadCloser, error) {
-	hostport, user, name, err := sftpTarget(w.link.URL)
+func (f *sftpFetcher) open(_, rctx context.Context, chunk chunkRequest) (io.ReadCloser, error) {
+	hostport, user, name, err := sftpTarget(f.link.URL)
 	if err != nil {
 		return nil, &fetchError{kind: kindRange, msg: err.Error()}
 	}
-	for reused := w.sftp != nil; ; reused = false {
-		b, err := w.trySFTP(rctx, hostport, user, name, start, end, ranged, size, ver)
+	for reused := f.conn != nil; ; reused = false {
+		b, err := f.try(rctx, hostport, user, name, chunk)
 		var fe *fetchError
 		if err != nil && reused && rctx.Err() == nil && !(errors.As(err, &fe) && fe.kind == kindChanged) {
 			continue
@@ -346,23 +353,24 @@ func (w *worker) openSFTP(rctx context.Context, start, end int64, ranged bool, s
 	}
 }
 
-func (w *worker) trySFTP(rctx context.Context, hostport, user, name string, start, end int64, ranged bool, size int64, ver Version) (io.ReadCloser, error) {
-	c := w.sftp
+func (f *sftpFetcher) try(rctx context.Context, hostport, user, name string, chunk chunkRequest) (io.ReadCloser, error) {
+	start, end, ranged, size, ver := chunk.start, chunk.end, chunk.ranged, chunk.size, chunk.version
+	c := f.conn
 	var stop func() bool
 	if c == nil {
 		var err error
-		if c, err = w.d.env.SFTPStore().dial(rctx, w.dial, hostport, user, &w.d.keys); err != nil {
+		if c, err = f.d.env.SFTPStore().dial(rctx, f.dial, hostport, user, &f.d.keys); err != nil {
 			return nil, sftpFetchError(err)
 		}
 		stop = c.stop
-		w.sftp = c
+		f.conn = c
 	} else {
 		// Closing the transport unblocks both metadata requests and read-ahead.
 		stop = context.AfterFunc(rctx, func() { c.raw.Close() })
 	}
 	fail := func(err error) (io.ReadCloser, error) {
 		stop()
-		w.dropSFTP()
+		f.close()
 		return nil, err
 	}
 	if c.f == nil {
@@ -402,10 +410,10 @@ func (w *worker) trySFTP(rctx context.Context, hostport, user, name string, star
 	return &sftpBody{pr: pr, done: done, stop: stop}, nil
 }
 
-func (w *worker) dropSFTP() {
-	if w.sftp != nil {
-		w.sftp.close()
-		w.sftp = nil
+func (f *sftpFetcher) close() {
+	if f.conn != nil {
+		f.conn.close()
+		f.conn = nil
 	}
 }
 

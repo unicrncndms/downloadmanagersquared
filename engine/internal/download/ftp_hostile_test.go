@@ -144,7 +144,7 @@ func TestFTPPathWithLineBreaksIsRefusedBeforeAnyCommand(t *testing.T) {
 	t.Parallel()
 	s := newScriptFTP(t)
 	for _, p := range []string{"a%0d%0aDELE%20x", "a%0aDELE%20x", "a%0dDELE%20x"} {
-		if _, err := probeFTP(context.Background(), plainDial, Link{URL: s.url(p)}, ""); err == nil {
+		if _, err := testFTPProbe(context.Background(), plainDial, Link{URL: s.url(p)}, ""); err == nil {
 			t.Errorf("%s: probed", p)
 		}
 	}
@@ -157,7 +157,7 @@ func TestFTPLoginWithLineBreaksIsRefused(t *testing.T) {
 	t.Parallel()
 	s := newScriptFTP(t)
 	for _, login := range []string{"us%0d%0aDELE%20x:pw", "bob:p%0d%0aDELE%20x", "bob:p%0aDELE"} {
-		if _, err := probeFTP(context.Background(), plainDial, Link{URL: s.url("f.bin")}, login); err == nil {
+		if _, err := testFTPProbe(context.Background(), plainDial, Link{URL: s.url("f.bin")}, login); err == nil {
 			t.Errorf("login %q was sent", login)
 		}
 	}
@@ -326,7 +326,7 @@ func TestFTPSWithACertificateForAnotherNameFails(t *testing.T) {
 	f := newFakeFTP(t, randomData(1<<20))
 	f.tlsCfg = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	f.start()
-	r, err := probeFTP(context.Background(), plainDial, Link{URL: "ftps://localhost:" + f.port() + "/big.bin"}, "")
+	r, err := testFTPProbe(context.Background(), plainDial, Link{URL: "ftps://localhost:" + f.port() + "/big.bin"}, "")
 	if err != nil || !strings.Contains(r.fail, "certificate") {
 		t.Fatalf("probe: %+v, %v; want the link failed on its certificate", r, err)
 	}
@@ -348,7 +348,7 @@ func TestFTPSNeverFallsBackToClearText(t *testing.T) {
 	noProt.refuseProt = true
 	noProt.start()
 	for name, f := range map[string]*fakeFTP{"AUTH TLS refused": noTLS, "PROT P refused": noProt} {
-		r, err := probeFTP(context.Background(), plainDial, Link{URL: "ftps://127.0.0.1:" + f.port() + "/big.bin"}, "")
+		r, err := testFTPProbe(context.Background(), plainDial, Link{URL: "ftps://127.0.0.1:" + f.port() + "/big.bin"}, "")
 		if err != nil || r.status == 200 || r.msg == "" {
 			t.Errorf("%s: probe %+v, %v; want a refusal", name, r, err)
 		}

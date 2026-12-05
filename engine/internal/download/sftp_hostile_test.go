@@ -36,7 +36,7 @@ func TestSFTPStateHostAskIsNotTrustedWithoutTheUser(t *testing.T) {
 	ask := &HostKeyAsk{Host: f.hostPort(), Fingerprint: fingerprint(key), Key: base64.StdEncoding.EncodeToString(key.Marshal())}
 	d := New(&testEnv{}, State{ID: "ha", URL: f.url("bob"), Dir: t.TempDir(), Size: -1, HostAsk: ask})
 	// Loading the state trusts nothing: the server is still asked about, and no login goes out.
-	r, err := SFTP.probe(context.Background(), plainDial, Link{URL: f.url("bob")})
+	r, err := testSFTPProbe(context.Background(), Link{URL: f.url("bob")})
 	if err != nil || r.hostKey == nil || f.auths != 0 {
 		t.Fatalf("probe %+v, %v, %d logins; want the key asked about and no login", r, err, f.auths)
 	}
@@ -60,7 +60,7 @@ func TestSFTPUnusualHostKeyTypeIsAskedAbout(t *testing.T) {
 	f.hostKey, _ = ssh.NewSignerFromKey(priv)
 	f.start()
 	SFTP.SaveLogin(f.hostPort(), "bob", Secret("ppw"))
-	r, err := SFTP.probe(context.Background(), plainDial, Link{URL: f.url("bob")})
+	r, err := testSFTPProbe(context.Background(), Link{URL: f.url("bob")})
 	if err != nil || r.hostKey == nil || !strings.HasPrefix(r.hostKey.Fingerprint, "SHA256:") || f.auths != 0 {
 		t.Fatalf("probe %+v, %v, %d logins", r, err, f.auths)
 	}
@@ -95,7 +95,7 @@ func TestSFTPHugeBannerFails(t *testing.T) {
 	SFTP.SaveLogin(ln.Addr().String(), "bob", Secret("ppw"))
 	done := make(chan probeResult, 1)
 	go func() {
-		r, _ := SFTP.probe(context.Background(), plainDial, Link{URL: "sftp://bob@" + ln.Addr().String() + "/x"})
+		r, _ := testSFTPProbe(context.Background(), Link{URL: "sftp://bob@" + ln.Addr().String() + "/x"})
 		done <- r
 	}()
 	select {

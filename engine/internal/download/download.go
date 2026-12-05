@@ -119,7 +119,7 @@ type Iface struct {
 	// chunks keep to the family its probe got; nil without IPv6.
 	ByFamily map[string]*http.Client
 	Conns    int
-	// Dial opens this path's connections, as Client does for HTTP; FTP uses it.
+	// Dial opens this path's connections, as Client does for HTTP; FTP and SFTP use it.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
@@ -772,7 +772,7 @@ func mainOf(paths []Iface) string {
 // is a landing page, the other interfaces would get the same page, N requests
 // for nothing. If it is the file, they probe right after.
 func (d *Download) pageGuessLocked(id, mainID string, l *Link, usable map[string]Iface) bool {
-	if id == mainID || l.URL != d.st.URL || d.st.Probed || d.st.PageURL != "" || d.mirrorLocked(l.URL) != nil || IsFTP(l.URL) || IsSFTP(l.URL) {
+	if id == mainID || l.URL != d.st.URL || d.st.Probed || d.st.PageURL != "" || d.mirrorLocked(l.URL) != nil || SchemeOf(l.URL) != SchemeHTTP {
 		return false // only a web link can turn out to be a landing page
 	}
 	ml := d.st.Links[mainID]

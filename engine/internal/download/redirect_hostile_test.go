@@ -107,7 +107,7 @@ func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
 		"http://rebound.test/x-" + tok,  // a name that resolves to 127.0.0.1
 		"http://printer.local/x-" + tok, // an internal name
 	} {
-		_, err := probeLink(context.Background(), client, Link{URL: "http://pub.test/r?to=" + url.QueryEscape(to)}, "")
+		_, err := testHTTPProbe(context.Background(), client, Link{URL: "http://pub.test/r?to=" + url.QueryEscape(to)}, "")
 		if !errors.Is(err, netif.ErrInternalTarget) {
 			t.Errorf("redirect to %s: err = %v, want refused", to, err)
 		}
@@ -116,7 +116,7 @@ func TestRedirectToAnInternalAddressIsRefused(t *testing.T) {
 		t.Errorf("%d requests reached the internal server", n)
 	}
 	// Control: the guard lets a public redirect through.
-	if _, err := probeLink(context.Background(), client, Link{URL: "http://pub.test/r?to=" + url.QueryEscape("http://pub2.test/ok")}, ""); err != nil {
+	if _, err := testHTTPProbe(context.Background(), client, Link{URL: "http://pub.test/r?to=" + url.QueryEscape("http://pub2.test/ok")}, ""); err != nil {
 		t.Errorf("public to public: %v", err)
 	}
 	// The whole download: nothing is saved and the internal server is never asked.
@@ -145,7 +145,7 @@ func TestRedirectLoopStopsAtTenHops(t *testing.T) {
 		http.Redirect(w, r, fmt.Sprintf("/loop/%d", n.Add(1)), http.StatusFound)
 	}))
 	defer srv.Close()
-	_, err := probeLink(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: srv.URL + "/loop"}, "")
+	_, err := testHTTPProbe(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: srv.URL + "/loop"}, "")
 	if err == nil || !strings.Contains(err.Error(), "10 redirects") {
 		t.Fatalf("err = %v, want stopped after 10 redirects", err)
 	}
@@ -165,7 +165,7 @@ func TestRedirectToAnotherSchemeIsRefused(t *testing.T) {
 	}))
 	defer srv.Close()
 	for _, to := range []string{"ftp://" + hostOfServer(victim) + "/x", "file:///C:/Windows/win.ini", "javascript:alert(1)", "data:text/plain,hi", "gopher://127.0.0.1/x"} {
-		_, err := probeLink(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: srv.URL + "/?to=" + url.QueryEscape(to)}, "")
+		_, err := testHTTPProbe(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: srv.URL + "/?to=" + url.QueryEscape(to)}, "")
 		if err == nil {
 			t.Errorf("redirect to %s was followed", to)
 		}
@@ -200,7 +200,7 @@ func TestCookieDoesNotFollowARedirectToAnotherDomain(t *testing.T) {
 		b.mu.Lock()
 		b.reqs = nil
 		b.mu.Unlock()
-		_, err := probeLink(context.Background(), client, Link{URL: "http://site.test/r?to=" + url.QueryEscape(c.to), Cookie: "sid=SECRET"}, "")
+		_, err := testHTTPProbe(context.Background(), client, Link{URL: "http://site.test/r?to=" + url.QueryEscape(c.to), Cookie: "sid=SECRET"}, "")
 		if err != nil {
 			t.Fatalf("%s: %v", c.to, err)
 		}
@@ -239,11 +239,11 @@ func TestHostileCookieIsNotSentAsAHeader(t *testing.T) {
 	var raw atomic.Value
 	url := rawServer(t, func(c net.Conn, r *http.Request) { got.Add(1); raw.Store(r.Header.Clone()); reply(c, "200 OK", 0, nil) })
 	for _, v := range []string{"a=b\r\nX-Injected: 1", "a=b\nX-Injected: 1", "a=b\x00c"} {
-		_, err := probeLink(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: url + "/x", Cookie: Secret(v)}, "")
+		_, err := testHTTPProbe(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: url + "/x", Cookie: Secret(v)}, "")
 		if err == nil {
 			t.Errorf("cookie %q was sent", v)
 		}
-		_, err = probeLink(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: url + "/x", Referer: v}, "")
+		_, err = testHTTPProbe(context.Background(), netif.NewHTTPClient((&net.Dialer{}).DialContext), Link{URL: url + "/x", Referer: v}, "")
 		if err == nil {
 			t.Errorf("referer %q was sent", v)
 		}

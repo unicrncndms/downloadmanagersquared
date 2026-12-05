@@ -259,16 +259,14 @@ func TestStateOffersTheExtensionUntilOneConnectsOrTheUserOptsOut(t *testing.T) {
 	if !e.Snapshot().AddExt {
 		t.Fatal("no extension connected: the window should offer it")
 	}
-	yes := true
-	if _, err := e.setSettings(settingsPatch{NoExtension: &yes}); err != nil {
+	if _, err := e.setSettings(testSettingsPatch(t, `{"noExtension":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	e.updateSnapshot(0)
 	if e.Snapshot().AddExt {
 		t.Fatal("opted out: nothing to offer")
 	}
-	no := false
-	if _, err := e.setSettings(settingsPatch{NoExtension: &no}); err != nil {
+	if _, err := e.setSettings(testSettingsPatch(t, `{"noExtension":false}`)); err != nil {
 		t.Fatal(err)
 	}
 	e.updateSnapshot(0)

@@ -93,8 +93,7 @@ func (e *Engine) Diagnostics(id string) (string, error) {
 		line("- none yet")
 	}
 
-	if d, ok := j.(*download.Download); ok {
-		events := d.Log()
+	if events := j.Log(); events != nil {
 		if len(events) > diagEvents {
 			events = events[len(events)-diagEvents:]
 		}

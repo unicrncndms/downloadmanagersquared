@@ -59,29 +59,30 @@ func TestOverlappingSettingsSavesPropagateAndPublishInCommitOrder(t *testing.T) 
 	e.afterCommit = func() {
 		once.Do(func() { close(held); <-release })
 	}
-	first, second := string(paths.Alongside), string(paths.VPNOnly)
+	first := testSettingsPatch(t, `{"vpnHttp":"alongside"}`)
+	second := testSettingsPatch(t, `{"vpnHttp":"vpn"}`)
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); e.setSettings(settingsPatch{VPNHTTP: &first}) }()
+	go func() { defer wg.Done(); e.setSettings(first) }()
 	<-held
-	go func() { defer wg.Done(); e.setSettings(settingsPatch{VPNHTTP: &second}) }()
+	go func() { defer wg.Done(); e.setSettings(second) }()
 	time.Sleep(100 * time.Millisecond) // the second save runs now, or waits for the first
 	close(release)
 	wg.Wait()
 
-	if got := d.VPN(); got != paths.Mode(second) {
-		t.Errorf("the download ended with VPN mode %q, want the later save's %q", got, second)
+	if got := d.VPN(); got != paths.VPNOnly {
+		t.Errorf("the download ended with VPN mode %q, want the later save's %q", got, paths.VPNOnly)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		mu.Lock()
 		got := last
 		mu.Unlock()
-		if got == paths.Mode(second) {
+		if got == paths.VPNOnly {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the last settings published had VPN mode %q, want %q", got, second)
+			t.Fatalf("the last settings published had VPN mode %q, want %q", got, paths.VPNOnly)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -119,12 +120,12 @@ func TestExtensionHelloKeepsTheNewestSettings(t *testing.T) {
 	held, release := make(chan struct{}), make(chan struct{})
 	releaseSave := sync.OnceFunc(func() { close(release) })
 	e.afterCommit = sync.OnceFunc(func() { close(held); <-release })
-	first := []string{"first.example"}
+	first := testSettingsPatch(t, `{"neverCapture":["first.example"]}`)
 	var saveErr error
 	saved := make(chan struct{})
 	go func() {
 		defer close(saved)
-		_, saveErr = e.setSettings(settingsPatch{NeverCapture: &first})
+		_, saveErr = e.setSettings(first)
 	}()
 	defer func() { releaseSave(); <-saved }()
 	select {
@@ -157,7 +158,7 @@ func TestExtensionHelloKeepsTheNewestSettings(t *testing.T) {
 		t.Fatal(saveErr)
 	}
 	want := []string{"first.example", "never.example"}
-	if _, err := e.setSettings(settingsPatch{NeverCapture: &want}); err != nil {
+	if _, err := e.setSettings(testSettingsPatch(t, `{"neverCapture":["first.example","never.example"]}`)); err != nil {
 		t.Fatal(err)
 	}
 
