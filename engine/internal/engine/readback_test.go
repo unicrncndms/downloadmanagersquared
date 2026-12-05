@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"downloadmanagersquared/engine/internal/ipc"
 )
 
 // No read method gives back a secret a download was added with: a cookie, a login in the link, a referer token.
@@ -26,6 +28,9 @@ func TestNoReadMethodReturnsASecret(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", m, err)
 			continue
+		}
+		if after, ok := res.(ipc.AfterReply); ok {
+			res = after.Result
 		}
 		b, _ := json.Marshal(res)
 		if s := string(b); strings.Contains(s, cookie) || strings.Contains(s, pass) {

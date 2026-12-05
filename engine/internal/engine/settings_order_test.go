@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -83,5 +84,117 @@ func TestOverlappingSettingsSavesPropagateAndPublishInCommitOrder(t *testing.T) 
 			t.Fatalf("the last settings published had VPN mode %q, want %q", got, second)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+type gatedHello struct {
+	*Engine
+	beforeReply func()
+}
+
+func (g gatedHello) Call(c *ipc.Conn, method string, params json.RawMessage) (any, error) {
+	res, err := g.Engine.Call(c, method, params)
+	if method != "hello" || err != nil {
+		return res, err
+	}
+	g.beforeReply()
+	after, ok := res.(ipc.AfterReply)
+	if !ok {
+		after.Result = res
+	}
+	return ipc.AfterReply{Result: after.Result, Then: func() {
+		if after.Then != nil {
+			after.Then()
+		}
+		// Mark the end of hello's messages so the client can check its final settings.
+		c.Emit("helloDone", nil)
+	}}, nil
+}
+
+func TestExtensionHelloKeepsTheNewestSettings(t *testing.T) {
+	e := openTemp(t)
+	firefox := fakeBrowserExe(t, "firefox.exe")
+	connectExtension(t, e, firefox, "Firefox UA") // record the seen version before holding a save
+
+	held, release := make(chan struct{}), make(chan struct{})
+	releaseSave := sync.OnceFunc(func() { close(release) })
+	e.afterCommit = sync.OnceFunc(func() { close(held); <-release })
+	first := []string{"first.example"}
+	var saveErr error
+	saved := make(chan struct{})
+	go func() {
+		defer close(saved)
+		_, saveErr = e.setSettings(settingsPatch{NeverCapture: &first})
+	}()
+	defer func() { releaseSave(); <-saved }()
+	select {
+	case <-held:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first save did not reach the propagation gate")
+	}
+
+	ready, reply := make(chan struct{}), make(chan struct{})
+	releaseReply := sync.OnceFunc(func() { close(reply) })
+	defer releaseReply()
+	client, server := net.Pipe()
+	defer client.Close()
+	go ipc.ServeConn(server, gatedHello{Engine: e, beforeReply: func() { close(ready); <-reply }})
+	client.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	params, _ := json.Marshal(helloParams{Browser: firefox, UserAgent: "Firefox UA"})
+	if err := json.NewEncoder(client).Encode(ipc.Request{ID: 1, Method: "hello", Params: params}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ready:
+	case <-time.After(2 * time.Second):
+		t.Fatal("hello did not take its snapshot while the save was held")
+	}
+
+	// Let a second save broadcast newer settings before IPC can queue the reply.
+	releaseSave()
+	<-saved
+	if saveErr != nil {
+		t.Fatal(saveErr)
+	}
+	want := []string{"first.example", "never.example"}
+	if _, err := e.setSettings(settingsPatch{NeverCapture: &want}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.SetReadDeadline(time.Now().Add(2 * time.Second))
+	dec := json.NewDecoder(client)
+	var last []string
+	var answered bool
+	read := func() string {
+		var msg struct {
+			ID     int
+			Result hello
+			Error  string
+			Event  string
+			Data   Settings
+		}
+		if err := dec.Decode(&msg); err != nil {
+			t.Fatalf("reading extension messages: %v", err)
+		}
+		if msg.ID == 1 {
+			if msg.Error != "" {
+				t.Fatal(msg.Error)
+			}
+			answered = true
+			last = msg.Result.Settings.NeverCapture
+		}
+		if msg.Event == "settings" {
+			last = msg.Data.NeverCapture
+		}
+		return msg.Event
+	}
+	for !slices.Equal(last, want) {
+		read()
+	}
+	releaseReply()
+	for read() != "helloDone" {
+	}
+	if !answered || !slices.Equal(last, want) {
+		t.Fatalf("hello answered: %v, final Never Capture rules: %q, want %q", answered, last, want)
 	}
 }

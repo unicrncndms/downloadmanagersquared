@@ -54,8 +54,12 @@ func connectExtensionWith(t *testing.T, e *Engine, hp helloParams) *fakeExtensio
 	}()
 	e.Connected(x.conn)
 	params, _ := json.Marshal(hp)
-	if _, err := e.Call(x.conn, "hello", params); err != nil {
+	res, err := e.Call(x.conn, "hello", params)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if after, ok := res.(ipc.AfterReply); ok {
+		after.Then()
 	}
 	return x
 }

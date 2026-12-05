@@ -661,7 +661,7 @@ var changesList = map[string]bool{
 // hello registers the caller as the browser extension and hands it anything it
 // missed. The browser's user agent is kept for downloads added without one.
 // The browser's exe is kept to open pages in that browser.
-func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
+func (e *Engine) hello(c *ipc.Conn, p helloParams) any {
 	if len(p.UserAgent) > maxUserAgent || strings.ContainsFunc(p.UserAgent, func(r rune) bool { return r < ' ' || r == 0x7f }) {
 		p.UserAgent = "" // not a browser's: it would go out as a header
 	}
@@ -702,10 +702,20 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
 	}
 	h.Autostart = winutil.Autostart()
 
-	go func() {
+	if c == nil {
+		return h
+	}
+	return ipc.AfterReply{Result: h, Then: func() {
+		// Serialize the post-reply refresh with saves so it queues in commit order.
+		e.settingsMu.Lock()
+		e.mu.Lock()
+		s := e.settings.clone()
+		e.mu.Unlock()
+		c.Emit("settings", s)
+		e.settingsMu.Unlock()
+
 		for _, r := range pending {
 			c.Emit("resolve", r)
 		}
-	}()
-	return h
+	}}
 }
