@@ -13,7 +13,7 @@
 function doneActions(id) {
   const open = menuItem("Open", () => act("open", { id }));
   const again = menuItem("Download again", () => act("again", { id }, "Download started"));
-  const del = menuItem("Delete file…", () => { ask.hidden = false; ask.querySelector(".danger").focus(); });
+  const del = menuItem("Delete file…", () => { setPartHidden(ask, false); ask.querySelector(".danger").focus(); });
   const ask = confirmRow("Delete this file? It goes to the Recycle Bin.",
     el("button", { class: "small danger", onclick: () => act("deleteFile", { id }, "Moved to the Recycle Bin") }, "Delete file"));
   const sync = (d, on) => {
@@ -21,7 +21,7 @@ function doneActions(id) {
     open.hidden = !on || !can.open;
     again.hidden = !on || !can.again;
     del.hidden = !on || !can.deleteFile;
-    if (!on || !can.deleteFile) ask.hidden = true;
+    if (!on || !can.deleteFile) setPartHidden(ask, true);
   };
   return { open, again, del, ask, sync };
 }
@@ -81,12 +81,12 @@ function makeLine(id) {
 function folderChooser(getId, current, chosen, other) {
   const box = el("div", { class: "choices", hidden: true });
   const toggle = () => {
-    if (!box.hidden) { box.hidden = true; return; }
+    if (!box.hidden) { setPartHidden(box, true); return; }
     box.replaceChildren(
-      ...(other === null ? [] : [el("button", { class: "choice other", type: "button", onclick: () => { box.hidden = true; (other || (() => act("pickFolder", { id: getId() })))(); } }, "Choose folder…")]),
+      ...(other === null ? [] : [el("button", { class: "choice other", type: "button", onclick: () => { setPartHidden(box, true); (other || (() => act("pickFolder", { id: getId() })))(); } }, "Choose folder…")]),
       ...folderChoices(latest.settings, current()).map((dir) =>
-        el("button", { class: "choice", type: "button", title: dir, onclick: () => { box.hidden = true; chosen(dir); } }, dir)));
-    box.hidden = false;
+        el("button", { class: "choice", type: "button", title: dir, onclick: () => { setPartHidden(box, true); chosen(dir); } }, dir)));
+    setPartHidden(box, false);
   };
   return { box, button: el("button", { class: "small", type: "button", onclick: toggle }, "Change…") };
 }
@@ -152,20 +152,20 @@ function folderSwitch(getId, getPassId) {
     el("div", { class: "row" }, passWhy, passIn, el("button", { class: "small primary" }, "Unlock")));
   // v: a folderView or setFolderView, or null for neither.
   function update(v) {
-    pass.hidden = !(v && v.password);
+    setPartHidden(pass, !(v && v.password));
     if (v && v.password) {
       passWhy.textContent = v.password.wrong ? "Wrong password. Try another:" : "Password:";
       passWhy.classList.toggle("bad", v.password.wrong);
     }
     // Not an archive at all (the engine's "Only a .zip, .7z or .rar …"): an option that can never apply is not worth showing.
-    row.hidden = !(v && v.toggle) || (!v.toggle.on && /^Only a \./.test(v.toggle.reason));
+    setPartHidden(row, !(v && v.toggle) || (!v.toggle.on && /^Only a \./.test(v.toggle.reason)));
     if (v && v.toggle) {
       on.checked = v.toggle.on;
       on.disabled = v.toggle.disabled;
       tag.hidden = !v.toggle.disabled;
       tag.title = v.toggle.reason;
     }
-    ask.hidden = !(v && v.ask);
+    setPartHidden(ask, !(v && v.ask));
     if (v && v.ask) into.textContent = v.ask.prefill;
   }
   return { row, pass, ask, update, asFile, declinable: (v) => !!(v && (v.password || v.ask)) };
@@ -226,7 +226,8 @@ function extractBar() {
   return {
     bar, line,
     update(v) {
-      bar.hidden = line.hidden = !v;
+      setPartHidden(bar, !v);
+      setPartHidden(line, !v);
       if (!v) return;
       row.set(v.percent);
       line.textContent = v.text;
@@ -633,7 +634,7 @@ function makeCard(id) {
     const fv = folderView(d, latest.settings);
     const settled = folderSettled(fv);
     fold.update(fv);
-    if (settled || (resting && !(fv && fv.ask))) fold.row.hidden = true;
+    if (settled || (resting && !(fv && fv.ask))) setPartHidden(fold.row, true);
     foldOn.update(settled || (resting && fv && !fv.ask) ? { toggle: fv.toggle } : null);
     menuAsFile.hidden = !fold.declinable(fv);
     if (fv && fv.ask) sub.hidden = true; // the engine's "choose a folder" says what the step shows
@@ -665,12 +666,12 @@ function makeCard(id) {
     // Held back shows on the connection's colour; failed gets a row with why, and Retry.
     const problems = new Set(problemLinks(d));
     const shown = ids.filter((ifc) => problems.has(ifc) && d.links[ifc].tone !== "warn");
-    cardConns.hidden = resting || !shown.length;
+    setPartHidden(cardConns, done || resting || !shown.length);
     renderLinks(id, d, cardConns, cardRows, shown);
     connSection.hidden = done || !ids.length;
 
-    if (done) for (const n of extras) n.hidden = true;
-    trust.hidden = done || !d.hostKey;
+    if (done) for (const n of extras) setPartHidden(n, true);
+    setPartHidden(trust, done || !d.hostKey);
     if (d.hostKey) trustText.textContent = `Trust ${d.hostKey.host}? Its key is ${d.hostKey.fingerprint}. Nothing, not even your login, has been sent to it.`;
     // A button on the row, never a sheet opening by itself: the user may be typing in the search.
     needsPageBtn.hidden = done || torrent || !ids.some((ifc) => d.links[ifc].status === "needs-page");
@@ -776,7 +777,7 @@ function makeGroupCard(gid) {
     el("button", { class: "small primary", "data-keep": "", onclick: () => each("remove", { deleteFile: false }, "Removed from list (files kept)") }, "Remove, keep files"),
     el("button", { class: "small danger", onclick: () => each("remove", { deleteFile: true }, "Removed, unfinished files deleted") }, "Remove and delete unfinished files"));
   const menuRemove = menuItem("Remove all…", () => {
-    if (groupView(g.summary).partialFile) { ask.hidden = false; ask.querySelector("[data-keep]").focus(); }
+    if (groupView(g.summary).partialFile) { setPartHidden(ask, false); ask.querySelector("[data-keep]").focus(); }
     else each("remove", { deleteFile: false }, "Removed from list (files kept)");
   });
   const menuAsFile = menuItem("Download as a file instead", () => fold.asFile());
@@ -791,15 +792,29 @@ function makeGroupCard(gid) {
   const extract = extractBar();
   // Once set up (folderSettled), the switch and the keeping fold away behind
   // "Folder options", leaving the download's and the extraction's progress.
-  const optsSummary = el("summary", {}, "Folder options");
+  const optsSummary = el("summary", { onclick: (e) => {
+    e.preventDefault();
+    withListMotion(() => setOptionsOpen(!opts.open));
+  } }, "Folder options");
   const opts = el("details", { class: "fold-opts", open: true }, optsSummary, fold.row, keep.root);
+  function setOptionsOpen(on) {
+    if (!on && opts.open) {
+      exitPart(fold.row);
+      exitPart(keep.root);
+    }
+    if (on) {
+      cancelExit(fold.row);
+      cancelExit(keep.root);
+    }
+    opts.open = on;
+  }
   let wasSettled = false;
   // Open, it draws its files a hundred at a time: a Metalink can list thousands.
   const STEP = 100;
   let limit = STEP;
-  const toggle = iconButton("chevron", "Show its files", () => { open = !open; limit = STEP; update(g); });
+  const toggle = iconButton("chevron", "Show its files", () => withListMotion(() => { open = !open; limit = STEP; update(g); }));
   const files = el("div", { class: "group-files" });
-  const moreFiles = el("button", { class: "small", onclick: () => { limit += STEP; update(g); } });
+  const moreFiles = el("button", { class: "small", onclick: () => withListMotion(() => { limit += STEP; update(g); }) });
   const root = el("div", { class: "card group", tabindex: "-1", "data-group": gid },
     num, name, el("span", { class: "end" }, toggle, pause, resume, el("span", { class: "more" }, more, menu)),
     el("div", { class: "prog" }, bar), el("div", { class: "nums" }, numsMain), el("div", { class: "what" }, status, left),
@@ -823,10 +838,10 @@ function makeGroupCard(gid) {
     fold.update(fv);
     keep.update(fv && fv.keep);
     const settled = folderSettled(fv);
-    if (settled !== wasSettled) opts.open = !settled; // folds once, then stays as the user leaves it
+    if (settled !== wasSettled) setOptionsOpen(!settled); // folds once, then stays as the user leaves it
     wasSettled = settled;
     optsSummary.hidden = !settled;
-    opts.hidden = fold.row.hidden && keep.root.hidden;
+    setPartHidden(opts, fold.row.hidden && keep.root.hidden);
     menuAsFile.hidden = !fold.declinable(fv);
     menuRemove.textContent = v.partialFile ? "Remove all…" : "Remove all";
     menuRetry.hidden = !parts || g.summary.finished || !ds.some((d) => d.folder && d.folder.on);
@@ -842,7 +857,7 @@ function makeGroupCard(gid) {
     numsMain.textContent = v.speed > 0 ? fmtSpeed(v.speed) : "";
     pause.hidden = !v.pause;
     resume.hidden = !v.resume;
-    files.hidden = !open;
+    setPartHidden(files, !open);
     // Closed, its files draw nothing, so they update nothing: a Metalink can list a thousand.
     let i = 0;
     const hidden = open ? Math.max(0, g.items.length - limit) : 0;
@@ -912,6 +927,8 @@ function cardFor(id) {
       const old = light || line;
       if (old) {
         const focused = old.root.contains(document.activeElement);
+        full.root.dataset.shown = "";
+        full.root.tabIndex = old.root.tabIndex;
         old.root.replaceWith(full.root);
         if (focused) full.root.focus();
       }
@@ -927,7 +944,7 @@ function cardFor(id) {
         last = d;
         if (form === "light" && !full && !line) {
           if (!light) {
-            light = makeLight(id, () => { if (!full) { build(); full.update(last); } });
+            light = makeLight(id, () => { if (!full) withListMotion(() => { build(); full.update(last); }); });
             light.number(place);
           }
           light.update(d);
@@ -939,7 +956,11 @@ function cardFor(id) {
           // until the page opens again; a group's fetched part turns into a line.
           line = makeLine(id);
           const old = full || light;
-          if (old) old.root.replaceWith(line.root);
+          if (old) {
+            line.root.dataset.shown = "";
+            line.root.tabIndex = old.root.tabIndex;
+            old.root.replaceWith(line.root);
+          }
           full = light = null;
         }
         (full || line).update(d);
@@ -968,7 +989,7 @@ function removeDownload(id, ask) {
   const d = (latest.state.downloads || []).find((x) => x.id === id);
   if (!d) return;
   if (!d.partialFile) return removeWithUndo([id]);
-  ask.hidden = false;
+  setPartHidden(ask, false);
   ask.querySelector("[data-keep]").focus(); // keeping is the default; deleting takes a deliberate click
 }
 

@@ -24,6 +24,10 @@ function closeMenu() {
 // Below its button (or at the pointer, for a right-click: at is {x, y}),
 // pushed up and left as far as needed to stay inside the window.
 function showMenu(menu, button, at) {
+  // Finish the slide before measuring a fixed menu in viewport coordinates.
+  if (typeof listMoves !== "undefined") {
+    for (let row = menu.closest(".card"); row; row = row.parentElement.closest(".card")) listMoves.get(row)?.cancel();
+  }
   menu.hidden = false;
   openMenu = menu;
   const more = moreOf(menu);
@@ -31,6 +35,9 @@ function showMenu(menu, button, at) {
   const b = at ? { bottom: at.y - 4, right: at.x + menu.offsetWidth } : button.getBoundingClientRect();
   menu.style.top = Math.max(4, Math.min(b.bottom + 4, innerHeight - menu.offsetHeight - 4)) + "px";
   menu.style.left = Math.max(4, Math.min(b.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4)) + "px";
+  const top = parseFloat(menu.style.top), left = parseFloat(menu.style.left);
+  const x = at ? at.x : (b.left + b.right) / 2;
+  menu.style.transformOrigin = `${Math.max(0, Math.min(x - left, menu.offsetWidth))}px ${top < b.bottom ? "bottom" : "top"}`;
   const first = menuItems(menu)[0];
   if (first) first.focus({ preventScroll: true }); // a scroll would close it
 }
@@ -143,7 +150,7 @@ function fileItems(id, getUrl) {
 function confirmRow(question, ...buttons) {
   const text = el("span", { class: "muted" }, question);
   const ask = el("div", { class: "actions ask", hidden: true }, text, ...buttons,
-    el("button", { class: "small", onclick: () => { ask.hidden = true; } }, "Cancel"));
+    el("button", { class: "small", onclick: () => setPartHidden(ask, true) }, "Cancel"));
   ask.text = text;
   return ask;
 }

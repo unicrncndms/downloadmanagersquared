@@ -14,24 +14,33 @@ let queue = { at: new Map(), len: 0 }; // each queued download's place in the wh
 const detail = { id: "", body: $("detailBody"), title: $("detailTitle") };
 // quiet: from inside a draw, which goes on to show it itself.
 function showDetail(id, quiet) {
-  detail.id = id;
-  saveSpot();
-  $("detail").hidden = false;
-  document.body.classList.add("detailing");
+  withListMotion(() => {
+    detail.id = id;
+    saveSpot();
+    cancelExit($("detail"));
+    $("detail").hidden = false;
+    document.body.classList.add("detailing");
+    if (!quiet && latest.state) renderDownloads(latest.state);
+  });
   if (quiet) return;
-  if (latest.state) renderDownloads(latest.state);
   // Under the sheet the row would be covered: it goes to the top of what is left of the list.
   const row = $("list").querySelector(".card.detailed");
   if (row && matchMedia("(max-width: 759px)").matches) row.scrollIntoView({ block: "start" });
 }
 function closeDetail() {
   const row = $("list").querySelector(".card.detailed");
-  detail.id = "";
-  saveSpot();
-  $("detail").hidden = true;
-  document.body.classList.remove("detailing");
-  if (latest.state) renderDownloads(latest.state);
+  withListMotion(() => {
+    detail.id = "";
+    saveSpot();
+    hideDetail();
+    document.body.classList.remove("detailing");
+    if (latest.state) renderDownloads(latest.state);
+  });
   if (row) row.focus();
+}
+function hideDetail() {
+  const narrow = matchMedia("(max-width: 759px)").matches;
+  hideWithExit($("detail"), [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: narrow ? "0 20px" : "16px 0" }]);
 }
 $("detailClose").append(icon("close"));
 
@@ -157,7 +166,10 @@ function removeWithUndo(ids) {
       removal.undo();
       if (latest.state) renderDownloads(latest.state);
     } }, "Undo"));
-  removal.start(ids, 8000, () => node.remove());
+  removal.start(ids, 8000, () => {
+    hideWithExit(node, [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "0 8px" }]);
+    node.remove();
+  });
   document.body.append(node);
   if (latest.state) renderDownloads(latest.state);
 }
@@ -482,17 +494,15 @@ function sectionHead(name) {
 
 // arrange puts the nodes wanted into the list in order and takes out the
 // rest. A row that changes place slides there, so the eye can follow it.
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let arranged = [];
 function arrange(list, want) {
   if (want.length === arranged.length && want.every((n, i) => n === arranged[i] && n.parentNode === list)) return;
-  const was = new Map();
-  if (!calm.matches && arranged.length && want.length < 400) for (const n of list.children) was.set(n, n.offsetTop);
   // A row or heading comes up into place once, when it first shows. Moved later (paused, resumed, into another
   // section), it is put back in the list, which would play that again: one that was shown only slides.
   for (const n of arranged) n.dataset.shown = "";
   let at = list.firstElementChild;
   for (const node of want) {
+    cancelExit(rowKey(node));
     if (at === node) at = at.nextElementSibling;
     else list.insertBefore(node, at);
   }
@@ -502,10 +512,6 @@ function arrange(list, want) {
     at = next;
   }
   arranged = want;
-  for (const [n, top] of was) {
-    const dy = n.parentNode === list ? top - n.offsetTop : 0;
-    if (dy) n.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 180, easing: "cubic-bezier(.2, .8, .2, 1)" });
-  }
 }
 
 async function clearFinished() {
@@ -521,6 +527,10 @@ $("search").addEventListener("input", () => { if (latest.state) renderDownloads(
 let announced = null; // id -> status last seen, for the screen reader's news
 
 function renderDownloads(state) {
+  withListMotion(() => drawDownloads(state));
+}
+
+function drawDownloads(state) {
   if (hiding.size) state = { ...state, downloads: (state.downloads || []).filter((d) => !hiding.has(d.id)) };
   const list = $("list");
   const all = state.downloads || [];
@@ -532,7 +542,7 @@ function renderDownloads(state) {
   for (const id of selected) if (!res.selected.has(id)) selected.delete(id);
   if (res.openedGone) {
     detail.id = "";
-    $("detail").hidden = true;
+    hideDetail();
     document.body.classList.remove("detailing");
   }
   const want = []; // the list's nodes, in order

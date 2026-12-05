@@ -59,12 +59,13 @@
     </form>
   </header>
   <div class="body">
-    <main id="listScroll"><div id="list"></div></main>
-    <aside id="detail" aria-label="Details" hidden>
-      <div class="detail-head"><b id="detailTitle"></b><button class="icon" id="detailClose" title="Close details" aria-label="Close details"></button></div>
+    <main id="listScroll"><div id="list"></div><div id="listExits" inert aria-hidden="true"></div></main>
+    <aside id="detail" class="detail" aria-label="Details" hidden>
+      <div class="detail-head"><b id="detailTitle" class="detail-title"></b><button class="icon" id="detailClose" title="Close details" aria-label="Close details"></button></div>
       <div id="detailBody"></div>
     </aside>
   </div>
+  <div id="floatingExits" inert aria-hidden="true"></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="sr-only" id="announce" role="status" aria-live="polite"></div>
   <script src="../lib/version.js"></script>
@@ -79,6 +80,7 @@
   <script src="../lib/permissions.js"></script>
   <script src="host.js"></script>
   <script src="common.js"></script>
+  <script src="list-motion.js"></script>
   <script src="menu.js"></script>
   <script src="card-details.js"></script>
   <script src="card-pick.js"></script>

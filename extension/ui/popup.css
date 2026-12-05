@@ -51,7 +51,7 @@ body:not(.windowed) #conn.ok { width: 7px; overflow: hidden; white-space: nowrap
   background: transparent; font-size: 12px; white-space: nowrap; }
 .strip .chip + .chip { margin-left: var(--s1); }
 .strip .chip:hover { border-color: var(--line); }
-.strip .chip .dot { transition: background var(--t), box-shadow var(--t), opacity var(--t); }
+.strip .chip .dot { transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease), opacity var(--t) var(--ease); }
 .strip .chip .dot { width: 8px; height: 8px; }
 /* In the popup, with more than two, the short names. */
 .strip .nm.short, body:not(.windowed) .strip.many .nm { display: none; }
@@ -90,15 +90,22 @@ body:has(main .void) #pauseAll:disabled { display: none; } /* no downloads: noth
 main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); background: var(--bg); }
 /* Measure the space available to the cards after the scrollbar. */
 #list { container-type: inline-size; }
+#listScroll { position: relative; container-type: inline-size; }
+/* Exit copies follow the scroller and leave the live list's layout and controls immediately. */
+#listExits { position: absolute; inset: 0 0 auto; pointer-events: none; }
+#floatingExits { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+.motion-exit { position: absolute; overflow: clip; pointer-events: none; transform-origin: top; }
+.motion-exit *, .motion-exit::before { animation: none !important; transition: none !important; }
+.motion-exit > :first-child { position: relative; inset: auto; width: 100%; height: 100%; margin: 0; transform: none; translate: none; }
 
 /* A section: its mark, its name, how many. A click folds it; folded, its mark pales. */
 .sec { display: flex; align-items: center; gap: var(--s2); margin: var(--s4) var(--pad-r) var(--s1) var(--pad-l); font-size: 12px; font-weight: 600; }
 .sec button { display: inline-flex; align-items: center; gap: var(--s1); padding: 2px var(--s1) 2px 0; border: 0; background: transparent;
   color: inherit; font: inherit; }
-.sec button::before { transition: opacity var(--t); }
+.sec button::before { transition: opacity var(--t) var(--ease); }
 .sec button[aria-expanded="false"]::before { opacity: .35; }
 .sec button svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-  opacity: 0; transition: transform var(--t) var(--ease), opacity var(--t); }
+  opacity: 0; transition: transform var(--t) var(--ease), opacity var(--t) var(--ease); }
 .sec:hover button svg, .sec button:focus-visible svg, .sec button[aria-expanded="false"] svg { opacity: 1; }
 .sec button[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .sec .count { margin-left: var(--s1); font-weight: 400; color: var(--muted); }
@@ -109,28 +116,36 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 /* A download's row, stacked: its status tile, name and connection tiles, its speed at the end;
    its squares from edge to edge; how far and how long, with its buttons; a line of what it does.
    Then whatever asks for an answer. Every row has this one shape, so nothing wraps into a column. */
-.card { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) auto; gap: var(--s1) var(--s3); align-items: center;
-  padding-block: var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: var(--panel);
+.card { --card-bg: var(--panel); --card-border: var(--line); position: relative; display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) auto; gap: var(--s1) var(--s3); align-items: center;
+  padding-block: var(--s2); border: 1px solid var(--card-border); border-radius: var(--r); background: var(--card-bg);
   transition: background var(--t) var(--ease), border-color var(--t) var(--ease); animation: rise var(--t) var(--ease); }
 /* What opens under a row comes in after it. */
-.card > .extract, .card > .pick, .card > .ask, .card > .conns, .group-files, .sec { animation: rise var(--t) var(--ease); }
-#list > [data-shown] { animation: none; }
+.card > :is(.prog, .what, .extract, .pick, .ask, .fold, .fold-opts, .conns), .card .choices, .group-files { animation: reveal var(--t) var(--ease); }
+.sec { animation: rise var(--t) var(--ease); }
+@keyframes reveal { from { opacity: 0; } }
+[data-shown].card, [data-shown].sec { animation: none; }
 .card + .card { margin-top: var(--s1); }
 /* A long queue: rows out of view skip layout and paint until scrolled to. Not
    a row with its menu open or the focus: containment would trap the fixed
    menu inside the row and clip focus rings. */
-.card:not(:focus-within, :has(.menu:not([hidden]))) { content-visibility: auto; contain-intrinsic-size: auto 48px; }
-.card:hover { background: color-mix(in srgb, var(--text) 4%, var(--panel)); }
-.card.sel, .card.sel:hover { background: var(--accent-soft); border-color: var(--accent); }
-.card.detailed { border-color: var(--accent); }
-.card.drop { border-color: var(--accent); border-style: dashed; }
+.card:not(.motion-sizing, .motion-exit *, :focus-within, :has(.menu:not([hidden]))) { content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.card:hover { --card-bg: color-mix(in srgb, var(--text) 4%, var(--panel)); }
+.card.sel, .card.sel:hover { --card-bg: var(--accent-soft); --card-border: var(--accent); }
+.card.detailed, .card.drop { --card-border: var(--accent); }
+.card.drop { border-style: dashed; }
+.card.motion-sizing { position: relative; isolation: isolate; content-visibility: visible; background: transparent; border-color: transparent; transition: none; }
+.card > .motion-surface { position: absolute; grid-area: auto !important; inset: -1px; border: 1px solid var(--card-border); border-radius: inherit;
+  background: var(--card-bg); transform-origin: top; pointer-events: none; z-index: -1; }
+.motion-exit.motion-part { position: absolute; display: block; content-visibility: visible; padding: 0; border: 0; background: transparent; }
+.motion-exit > .card { content-visibility: visible; }
 .card[draggable="true"] { cursor: grab; }
 .grip { display: inline-flex; flex: none; color: var(--muted); cursor: grab; }
 .grip[hidden] { display: none; }
 .grip svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .ctile.busy { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .ctile.busy > span { color: currentColor; }
-.toast.undo { pointer-events: auto; display: flex; align-items: center; gap: var(--s3); bottom: 96px; }
+.toast.undo { pointer-events: auto; display: flex; align-items: center; gap: var(--s3); bottom: 96px; animation: reveal var(--t) var(--ease); }
+.motion-exit > .toast.undo { bottom: auto; }
 .card [hidden] { display: none !important; }
 .card > .n { grid-area: 1 / 1; }
 .card > .title { grid-area: 1 / 2 / 2 / 3; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
@@ -138,7 +153,7 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 .title > .name { flex: 1 1 auto; }
 .card > .name, .title > .name { grid-area: 1 / 2; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 24px; line-height: 24px; }
 /* A file name in Arabic or Hebrew reads in its own direction, still at the left. */
-.name, #detailTitle { unicode-bidi: plaintext; text-align: left; }
+.name, .detail-title { unicode-bidi: plaintext; text-align: left; }
 /* A row's buttons always show, quietly; hover, focus and selection strengthen them. */
 .card > .end { grid-area: 3 / 3; margin-right: -5px; display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; opacity: .6; transition: opacity var(--t) var(--ease); }
 /* Above whatever shares its cell (the speed, in a wide list), so a click always lands on the button. */
@@ -179,13 +194,14 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
    side. What is left over goes to both sides alike (--pad), so a row's content is exactly as wide as its squares:
    the name and the tile start where the squares start, the speed and the buttons end where they end. In a window
    wider than full-size squares need, that centres the list. Every map is 32 columns. */
-#list > * { --sq: round(down, clamp(3px, calc((100cqw - 32px + var(--sq-gap)) / 32 - var(--sq-gap)), 14px), var(--px));
+:is(#list, #listExits) > * { --sq: round(down, clamp(3px, calc((100cqw - 32px + var(--sq-gap)) / 32 - var(--sq-gap)), 14px), var(--px));
   --gw: calc(32 * var(--sq) + 31 * var(--sq-gap)); --pad-l: calc((100cqw - var(--gw)) / 2); --pad-r: var(--pad-l); }
 /* The window keeps one left edge, the header's: its list starts there at every width and in both layouts, so the
    tile and the name stay put when the window is resized; the room left over is at the right. */
-.windowed #list > * { --pad-l: min(calc((100cqw - var(--gw)) / 2), 24px); --pad-r: calc(100cqw - var(--gw) - var(--pad-l)); }
+.windowed :is(#list, #listExits) > * { --pad-l: min(calc((100cqw - var(--gw)) / 2), 24px); --pad-r: calc(100cqw - var(--gw) - var(--pad-l)); }
 /* Inset the panels while keeping the content aligned with the section headings and progress squares. */
-#list > .card { margin-inline: var(--s2) calc(var(--pad-r) - var(--pad-l) + var(--s2));
+#list > .card { margin-inline: var(--s2) calc(var(--pad-r) - var(--pad-l) + var(--s2)); }
+#list > .card, #listExits > .motion-exit > .card {
   padding-inline: calc(var(--pad-l) - var(--s2) - 1px); }
 /* The header's tools end where the list's speeds and buttons end, in a window wider than the list (1200px). */
 .windowed header { padding-inline: 24px; }
@@ -195,7 +211,7 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
    up to full size; the list stays at most 1200px wide, from the left edge. It starts where full-size squares fit beside the
    text (300px: a name and three connection tiles), so the squares keep their size when the layout changes. */
 @container (min-width: 1056px) {
-  #list > *, .windowed #list > * { --lw: min(100cqw, 1200px); --pad-l: 24px; --pad-r: calc(100cqw - var(--lw) + 24px);
+  :is(#list, #listExits) > *, .windowed :is(#list, #listExits) > * { --lw: min(100cqw, 1200px); --pad-l: 24px; --pad-r: calc(100cqw - var(--lw) + 24px);
     --sq: round(down, clamp(3px, calc((var(--lw) - 48px - var(--tile-sm) - 300px - 136px - 3 * var(--s3) + var(--sq-gap)) / 32 - var(--sq-gap)), 14px), var(--px)); }
   .card { grid-template-columns: var(--tile-sm) minmax(300px, 1fr) var(--gw) 136px; row-gap: 2px; }
   .card > .n { grid-area: 1 / 1; }
@@ -314,8 +330,8 @@ button.icon[aria-expanded] svg { transition: transform var(--t) var(--ease); }
 .files .k-archive { color: var(--c3); } .files .k-program { color: var(--warn, var(--c2)); } .files .k-disc { color: var(--c4); } .files .k-folder { color: var(--accent); }
 .files .dir { color: var(--muted); }
 .files .size { flex: none; text-align: right; }
-details.files-fold > summary, #detail details.files-fold > summary { display: list-item; cursor: pointer; } /* the pane hides its Details' own summary, not this one */
-details.files-fold > summary h3, #detail details.files-fold > summary h3 { display: inline-flex; margin: 0 var(--s1) 0 0; vertical-align: middle; }
+details.files-fold > summary, .detail details.files-fold > summary { display: list-item; cursor: pointer; } /* the pane hides its Details' own summary, not this one */
+details.files-fold > summary h3, .detail details.files-fold > summary h3 { display: inline-flex; margin: 0 var(--s1) 0 0; vertical-align: middle; }
 .conns { margin-top: var(--s1); display: grid; grid-template-columns: minmax(70px, auto) 1fr auto auto; gap: 2px var(--s2); align-items: center; font-size: 12px; }
 .conns > span { white-space: nowrap; }
 .conns > span:nth-child(5n+2) { white-space: normal; }
@@ -334,26 +350,27 @@ details.files-fold > summary h3, #detail details.files-fold > summary h3 { displ
 .group.parts .group-files .fold { display: none !important; }
 
 /* Details: one download, beside the list. In the popup a sheet over its lower half. */
-#detail { width: 360px; flex: none; overflow-y: auto; overflow-x: hidden; padding: var(--s3) var(--s4) var(--s4); border-left: 1px solid var(--line);
-  background: var(--panel); font-size: 12px; container-type: inline-size; animation: side .22s var(--ease); }
+.detail { width: 360px; flex: none; overflow-y: auto; overflow-x: hidden; padding: var(--s3) var(--s4) var(--s4); border-left: 1px solid var(--line);
+  background: var(--panel); font-size: 12px; container-type: inline-size; }
+#detail { animation: side .22s var(--ease); }
 @keyframes side { from { opacity: 0; transform: translateX(20px); } }
 .detail-head { display: flex; align-items: center; gap: var(--s2); }
-#detailTitle { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.detail-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 /* The squares as wide as the pane allows, each a whole pixel size. */
-#detail .chunks { --sq: round(down, calc((100cqw - 62px) / 32), var(--px)); margin: var(--s2) 0; }
-#detail .read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
-#detail .read b { font-size: 14px; font-weight: 600; }
-#detail .badge { white-space: normal; }
-#detail details > summary { display: none; }
-#detail details section { margin-top: var(--s4); }
-#detail details h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px; font-weight: 600; }
-#detail details .row .path { font-weight: 400; }
+.detail .chunks { --sq: round(down, calc((100cqw - 62px) / 32), var(--px)); margin: var(--s2) 0; }
+.detail .read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
+.detail .read b { font-size: 14px; font-weight: 600; }
+.detail .badge { white-space: normal; }
+.detail details > summary { display: none; }
+.detail details section { margin-top: var(--s4); }
+.detail details h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12px; font-weight: 600; }
+.detail details .row .path { font-weight: 400; }
 /* Each connection's share of the speed, as a bar of its colour. */
 .share { display: flex; gap: 2px; height: 4px; margin-bottom: var(--s1); }
-.share i { border-radius: 2px; background: currentColor; transition: flex-grow .4s; }
+.share i { border-radius: 2px; background: currentColor; }
 @media (max-width: 759px) {
-  #detail { position: fixed; inset: 46% 0 0 0; width: auto; z-index: 20; border: 0; border-top: 1px solid var(--accent);
-    box-shadow: 0 -10px 28px rgba(0, 0, 0, .3); animation: sheet .22s var(--ease); }
+  .detail { border: 0; border-top: 1px solid var(--accent); box-shadow: 0 -10px 28px rgba(0, 0, 0, .3); }
+  #detail { position: fixed; inset: 46% 0 0 0; width: auto; z-index: 20; animation: sheet .22s var(--ease); }
   /* The list can still scroll its last rows out from under the sheet. */
   .detailing main { padding-bottom: 56vh; }
 }

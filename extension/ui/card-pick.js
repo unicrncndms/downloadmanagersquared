@@ -29,9 +29,9 @@ function pickStep(id) {
       el("label", {}, el("input", { type: "radio", name: "vpn-" + id, value: "off", checked: !hasVpn() }), " Off (stay on the current connection)")) : ""; // not null: replaceChildren would print "null"
     const vpnValue = () => (root.querySelector(`input[name="vpn-${id}"]:checked`) || {}).value;
     if (!files.length) { // a magnet link: the question comes before fetching the files
-      root.replaceChildren(vpnChoice, el("div", { class: "actions" },
+      withListMotion(() => root.replaceChildren(vpnChoice, el("div", { class: "actions" },
         el("button", { class: "small primary", onclick: () => act("chooseVpn", { id, vpn: vpnValue() }) }, "Continue"),
-        el("button", { class: "small", onclick: () => act("remove", { id, deleteFile: false }, "Cancelled") }, "Cancel")));
+        el("button", { class: "small", onclick: () => act("remove", { id, deleteFile: false }, "Cancelled") }, "Cancel"))));
       return;
     }
     const boxes = files.map((f) => el("input", { type: "checkbox", checked: f.selected }));
@@ -61,7 +61,7 @@ function pickStep(id) {
         el("span", { class: "muted num size" }, `${plural(g.items.length, "file")} · ${fmtBytes(bytes)}`)),
         el("div", {}, g.items.map((i) => row(i, g.name))));
     });
-    root.replaceChildren(vpnChoice,
+    withListMotion(() => root.replaceChildren(vpnChoice,
       files.length > 1 ? el("div", { class: "bulk" },
         el("button", { class: "small", onclick: () => tick(files.map((_, i) => i), true) }, "Select all"),
         el("button", { class: "small", onclick: () => tick(files.map((_, i) => i), false) }, "Select none"), total) : "",
@@ -70,11 +70,11 @@ function pickStep(id) {
       files.length > 1 ? el("div", { class: "muted" }, "In a folder named after the torrent") : "",
       el("div", { class: "actions" },
         el("button", { class: "small primary", onclick: () => act("chooseFiles", { id, files: boxes.map((b) => b.checked), dir: dir.get() || latest.settings.saveDir, ...(d.askVpn ? { vpn: vpnValue() } : {}) }, "Download queued") }, "Download"),
-        el("button", { class: "small", onclick: () => act("remove", { id, deleteFile: false }, "Cancelled") }, "Cancel")));
+        el("button", { class: "small", onclick: () => act("remove", { id, deleteFile: false }, "Cancelled") }, "Cancel"))));
   }
 
   function update(d, choosing) {
-    root.hidden = !choosing;
+    setPartHidden(root, !choosing);
     const step = choosing ? `${d.askVpn}|${d.fileCount || 0}|${hasVpn()}` : "";
     const newStep = step && step !== picking;
     picking = step;

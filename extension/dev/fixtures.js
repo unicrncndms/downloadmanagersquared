@@ -348,6 +348,27 @@ FIXTURES.collapsed = { ...FIXTURES.window, state: { ...STATE, downloads: [
 ] } };
 FIXTURES.collapsedPopup = { ...FIXTURES.collapsed, host: { version: "0.3.0", userAgent: null } };
 
+// The fake engine can cycle one download through the forms and sections on demand.
+document.addEventListener("DOMContentLoaded", () => {
+  const name = new URLSearchParams(location.search).get("fixture");
+  if (!["collapsed", "collapsedPopup"].includes(name) || !document.querySelector("#list")) return;
+  const f = FIXTURES[name];
+  const paused = f.state.downloads.find((d) => d.id === "cp");
+  const running = zipDownload(paused.id, paused.filename, null);
+  const done = { ...running, status: "completed", label: "Completed", done: running.size, speed: 0, partialFile: false,
+    actions: { open: true, showInFolder: true, remove: true } };
+  const forms = [paused, running, done].map((d) => ({ ...d, section: sectionOf(d), plain: plainOf(d) }));
+  const button = document.createElement("button");
+  button.textContent = "Cycle test status";
+  let step = 0;
+  button.onclick = () => {
+    step = (step + 1) % forms.length;
+    f.state = { ...f.state, downloads: f.state.downloads.map((d) => d.id === paused.id ? forms[step] : d) };
+    window.feed(f);
+  };
+  document.querySelector(".tools").append(button);
+});
+
 // What the real engine adds to every download and to each group of them (Present
 // and Groups in engine/internal/download): the section, whether the label is plain, and the group summaries.
 // The fake state is written by hand, so this fills them in from its statuses.
