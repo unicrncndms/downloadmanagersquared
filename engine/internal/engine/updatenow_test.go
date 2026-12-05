@@ -12,29 +12,20 @@ func TestCheckUpdateNow(t *testing.T) {
 		w.Write([]byte(`{"tag_name":"v0.9.0","html_url":"https://github.com/o/r/releases/tag/v0.9.0"}`))
 	}))
 	defer srv.Close()
-	oldAPI, oldVersion := updateAPI, Version
-	updateAPI = func() string { return srv.URL }
-	defer func() { updateAPI, Version = oldAPI, oldVersion }()
-
-	e, err := open(t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
+	dir := t.TempDir()
+	dev := newUpdateState(dir, "dev", srv.URL, srv.Client, func() {})
+	if _, err := dev.checkUpdateNow(); err != errDevBuild {
+		t.Fatalf("a development build checked: %v", err)
 	}
-	defer e.Shutdown()
-	withLoopback(e) // the check goes through a connection, so there must be one
-	Version = "dev"
-	if _, err := e.checkUpdateNow(); err == nil {
-		t.Fatal("a development build checked")
+	if err := dev.installUpdate(); err != errDevBuild {
+		t.Fatalf("a development build installed: %v", err)
 	}
-	if err := e.installUpdate(); err == nil {
-		t.Fatal("a development build installed")
+	u := newUpdateState(dir, "0.8.0", srv.URL, srv.Client, func() {})
+	if view, err := u.checkUpdateNow(); err != nil || view == nil || view.Version != "0.9.0" {
+		t.Fatalf("checkUpdateNow = %+v, %v", view, err)
 	}
-	Version = "0.8.0"
-	if u, err := e.checkUpdateNow(); err != nil || u == nil || u.Version != "0.9.0" {
-		t.Fatalf("checkUpdateNow = %+v, %v", u, err)
-	}
-	Version = "0.9.0"
-	if u, err := e.checkUpdateNow(); err != nil || u != nil {
-		t.Fatalf("on the newest: %+v, %v", u, err)
+	current := newUpdateState(dir, "0.9.0", srv.URL, srv.Client, func() {})
+	if view, err := current.checkUpdateNow(); err != nil || view != nil {
+		t.Fatalf("on the newest: %+v, %v", view, err)
 	}
 }

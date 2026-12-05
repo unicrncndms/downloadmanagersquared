@@ -11,36 +11,16 @@ import (
 	"downloadmanagersquared/engine/internal/tunnel"
 )
 
-// withLoopback gives e the loopback as its only connection.
-func withLoopback(e *Engine) {
-	e.mu.Lock()
-	e.refreshInterfacesLocked(loopbackIfaces())
-	e.mu.Unlock()
-}
-
 // The update check and install take the main path of the HTTP VPN mode, as
 // downloads do: the interface's client when the mode is off, the tunnel's under
 // VPN only, and no request at all while no tunnel is up.
 func TestUpdateCheckUsesTheMainPathsClient(t *testing.T) {
-	var asked atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked.Add(1)
-		w.Write([]byte(`{"tag_name":"v0.9.0"}`))
-	}))
-	defer srv.Close()
-	oldAPI, oldVersion := updateAPI, Version
-	updateAPI = func() string { return srv.URL }
-	Version = "0.8.0"
-	defer func() { updateAPI, Version = oldAPI, oldVersion }()
-
 	e := loopbackEngine(t)
 	e.mu.Lock()
 	e.settings.VPNHTTP = paths.Off
 	e.mu.Unlock()
 	want := e.Paths(paths.Off)
-	e.mu.Lock()
-	got := e.updateClientLocked()
-	e.mu.Unlock()
+	got := e.updateClient()
 	if len(want) == 0 || got != want[0].Client {
 		t.Fatalf("off: the check's client is not the main path's (%d paths)", len(want))
 	}
@@ -48,18 +28,15 @@ func TestUpdateCheckUsesTheMainPathsClient(t *testing.T) {
 	e.mu.Lock()
 	e.settings.VPNHTTP = paths.VPNOnly
 	e.mu.Unlock()
-	e.checkUpdate(time.Now())
-	if asked.Load() != 0 || e.updChecking {
-		t.Fatalf("VPN only without a tunnel: asked %d times", asked.Load())
+	if got := e.updateClient(); got != nil {
+		t.Fatal("VPN only without a tunnel: selected a client")
 	}
 
 	clientPriv, clientPub, _ := tunnel.GenerateKey()
 	importConf(t, e, newVPNServer(t, clientPub), clientPriv)
 	waitTunnelUp(t, e)
 	tun := e.Paths(paths.VPNOnly)
-	e.mu.Lock()
-	got = e.updateClientLocked()
-	e.mu.Unlock()
+	got = e.updateClient()
 	if len(tun) == 0 || tun[0].ID != paths.Tunnel("lo") || got != tun[0].Client {
 		t.Fatalf("VPN only: the check's client is not the tunnel's")
 	}
@@ -75,78 +52,59 @@ func TestUpdateNoticeOncePerDay(t *testing.T) {
 		w.Write([]byte(`{"tag_name":"` + latest + `","html_url":"https://github.com/o/r/releases/tag/` + latest + `"}`))
 	}))
 	defer srv.Close()
-	oldAPI, oldVersion := updateAPI, Version
-	updateAPI = func() string { return srv.URL }
-	Version = "0.8.0"
-	defer func() { updateAPI, Version = oldAPI, oldVersion }()
-
 	dir := t.TempDir()
-	e, err := open(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	withLoopback(e) // the check goes through a connection, so there must be one
-	now := time.Now()
-	waitChecked := func() {
-		t.Helper()
-		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-			e.mu.Lock()
-			done := !e.updChecking
-			e.mu.Unlock()
-			if done {
-				return
-			}
+	pathSelections := 0
+	connected := false
+	client := func() *http.Client {
+		pathSelections++
+		if !connected {
+			return nil
 		}
-		t.Fatal("the check didn't finish")
+		return srv.Client()
 	}
-	e.checkUpdate(now)
-	waitChecked()
-	e.checkUpdate(now.Add(time.Hour)) // not a day yet
-	waitChecked()
-	if n := asked.Load(); n != 1 {
-		t.Fatalf("asked %d times, want 1", n)
+	u := newUpdateState(dir, "0.8.0", srv.URL, client, func() {})
+	now := time.Now()
+	u.checkUpdate(now)
+	if u.view() != nil || asked.Load() != 0 || pathSelections != 1 {
+		t.Fatal("the check with no path should have skipped the request")
 	}
-	e.updateSnapshot(time.Second)
-	if u := e.Snapshot().Update; u == nil || u.Version != "0.9.0" {
-		t.Fatalf("Update = %+v, want 0.9.0", u)
+	connected = true
+	u.checkUpdate(now)
+	for deadline := time.Now().Add(5 * time.Second); u.view() == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the check didn't finish")
+		}
 	}
-	e.Shutdown()
+	u.checkUpdate(now.Add(time.Hour)) // not a day yet
+	if n := asked.Load(); n != 1 || pathSelections != 2 {
+		t.Fatalf("asked %d times through %d path selections, want one request and two selections", n, pathSelections)
+	}
+	if view := u.view(); view == nil || view.Version != "0.9.0" {
+		t.Fatalf("Update = %+v, want 0.9.0", view)
+	}
 
 	// After a restart: the notice stays, and GitHub isn't asked.
-	e2, err := open(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer e2.Shutdown()
-	withLoopback(e2)
-	e2.checkUpdate(now.Add(2 * time.Hour))
-	e2.updateSnapshot(time.Second)
-	if u := e2.Snapshot().Update; u == nil || u.Version != "0.9.0" || asked.Load() != 1 {
-		t.Fatalf("after restart: Update = %+v, asked %d", u, asked.Load())
+	reopened := newUpdateState(dir, "0.8.0", srv.URL, client, func() {})
+	reopened.checkUpdate(now.Add(2 * time.Hour))
+	if view := reopened.view(); view == nil || view.Version != "0.9.0" || asked.Load() != 1 || pathSelections != 2 {
+		t.Fatalf("after restart: Update = %+v, asked %d times through %d path selections", view, asked.Load(), pathSelections)
 	}
 
 	// Once updated to that release, the notice goes.
-	Version = "0.9.0"
-	e2.updateSnapshot(time.Second)
-	if u := e2.Snapshot().Update; u != nil {
-		t.Fatalf("same version: Update = %+v, want none", u)
+	current := newUpdateState(dir, "0.9.0", srv.URL, client, func() {})
+	if view := current.view(); view != nil {
+		t.Fatalf("same version: Update = %+v, want none", view)
 	}
 }
 
 // Development builds never ask GitHub.
 func TestUpdateDevBuildNeverAsks(t *testing.T) {
-	oldAPI := updateAPI
-	updateAPI = func() string { t.Error("a dev build asked GitHub"); return "http://127.0.0.1:1" }
-	defer func() { updateAPI = oldAPI }()
-	e, err := open(t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
+	client := func() *http.Client {
+		t.Error("a dev build selected a client to ask GitHub")
+		return nil
 	}
-	defer e.Shutdown()
-	e.checkUpdate(time.Now())
-	if e.updChecking {
-		t.Fatal("a dev build started a check")
-	}
+	u := newUpdateState(t.TempDir(), "dev", "", client, func() {})
+	u.checkUpdate(time.Now())
 }
 
 // An update or Quit asks first only from 1 GiB to download again, and says
