@@ -404,10 +404,10 @@ var methods = map[string]handler{
 		}
 		return d.TrustHostKey()
 	}),
-	"sftpLogins":        bare(func(e *Engine) (any, error) { return download.SFTP.Logins(), nil }),
-	"sftpHostKeys":      bare(func(e *Engine) (any, error) { return download.SFTP.HostKeys(), nil }),
-	"forgetSftpHostKey": ack(func(e *Engine, p sftpHostParams) error { return download.SFTP.ForgetHostKey(p.Host) }),
-	"removeSftpLogin":   ack(func(e *Engine, p sftpLoginParams) error { return download.SFTP.RemoveLogin(p.Host, p.User) }),
+	"sftpLogins":        bare(func(e *Engine) (any, error) { return e.sftp.Logins(), nil }),
+	"sftpHostKeys":      bare(func(e *Engine) (any, error) { return e.sftp.HostKeys(), nil }),
+	"forgetSftpHostKey": ack(func(e *Engine, p sftpHostParams) error { return e.sftp.ForgetHostKey(p.Host) }),
+	"removeSftpLogin":   ack(func(e *Engine, p sftpLoginParams) error { return e.sftp.RemoveLogin(p.Host, p.User) }),
 	"setArchivePassword": ack(func(e *Engine, p passwordParams) error {
 		d, err := e.get(p.ID)
 		if err != nil {

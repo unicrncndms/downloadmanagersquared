@@ -140,6 +140,7 @@ type Env interface {
 	// does with its archive when none is chosen for it. Called under the
 	// download's lock, so it takes none the engine holds while calling in.
 	ArchiveKeeping() string
+	SFTPStore() *SFTPStore
 	RequestResolve(id, ifaceID, pageURL, browser string)
 	Changed(d *Download)
 	// Save writes d's state to disk at once, for what must be saved before

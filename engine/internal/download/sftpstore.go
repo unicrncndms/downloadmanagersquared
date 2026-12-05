@@ -15,9 +15,6 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// SFTP is the store SFTP downloads use; the engine sets it at start. Tests set their own.
-var SFTP *SFTPStore
-
 type SFTPStore struct {
 	path string
 	mu   sync.Mutex

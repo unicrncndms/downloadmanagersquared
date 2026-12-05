@@ -112,6 +112,7 @@ type Engine struct {
 	mapPort   func(ctx context.Context, gw portmap.Gateway, port int, lifetime time.Duration) (time.Duration, error)
 	unmapPort func(ctx context.Context, gw portmap.Gateway, port int) error
 	vpn       *vpn.Tunnels
+	sftp      *download.SFTPStore
 
 	// unclean: the engine last stopped without Shutdown (a crash, a power
 	// cut), so what it saved may be behind what was on disk.
@@ -252,7 +253,6 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 		}
 	}
 	atomicfile.RemoveStale(dir)
-	download.SFTP = download.OpenSFTPStore(filepath.Join(dir, "sftp.json"))
 	settings, broken := loadSettings(filepath.Join(dir, "settings.json"))
 	logprivacy.Set(logprivacy.Parse(settings.LogPrivacy))
 	if broken {
@@ -260,8 +260,9 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	e := &Engine{
-		dir: dir,
-		upd: update.Load(filepath.Join(dir, "update.json")),
+		dir:  dir,
+		upd:  update.Load(filepath.Join(dir, "update.json")),
+		sftp: download.OpenSFTPStore(filepath.Join(dir, "sftp.json")),
 		pickFolder: func(owner uintptr, start, title string) (string, bool) {
 			return winutil.PickFolder(windows.Handle(owner), start, title)
 		},
@@ -641,6 +642,8 @@ func (e *Engine) keepingNow() { e.keeping.Store(e.settings.ArchiveKeeping) }
 func (e *Engine) Changed(d *download.Download) { e.queue.MarkDirty(d.ID()) }
 
 func (e *Engine) Save(d *download.Download) error { return e.queue.SaveNow(d.ID()) }
+
+func (e *Engine) SFTPStore() *download.SFTPStore { return e.sftp }
 
 // Finished says a download ended. The files of one group (a Metalink's, a
 // split archive's parts) say so once, when the last of them has ended: a

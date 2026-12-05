@@ -156,6 +156,9 @@ func (f *fakeSSH) trust(t *testing.T) {
 	}
 }
 
+// SFTP is the temporary store installed by the serial SFTP tests.
+var SFTP *SFTPStore
+
 func useSFTPStore(t *testing.T) {
 	t.Helper()
 	old := SFTP
