@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { shortName, shortNames, stripSpeed, unitField, sameFolder, canMoveFolder } = require("../lib/uirules.js");
+const { shortName, shortNames, stripSpeed, stripColoursOnly, unitField, sameFolder, canMoveFolder } = require("../lib/uirules.js");
 const { setSpeedUnit } = require("../lib/list.js");
 
 test("shortNames: two that would read the same are told apart by their last word", () => {
@@ -81,4 +81,9 @@ test("stripSpeed: rounds before it picks the G form, so no 1000 or 100.0 in the 
   assert.equal(stripSpeed(999.6e6), "1.0G");
   assert.equal(stripSpeed(99.96e6), "100");
   assert.equal(stripSpeed(87.4e6), "87.4");
+});
+
+test("strip shows only colours beyond four connections", () => {
+  for (const n of [0, 2, 3, 4]) assert.equal(stripColoursOnly(n), false);
+  for (const n of [5, 6]) assert.equal(stripColoursOnly(n), true);
 });

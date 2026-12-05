@@ -672,7 +672,12 @@ function showPage() {
 const sideBar = $("sections");
 const fadeSide = () => sideBar.classList.toggle("more", sideBar.scrollLeft + sideBar.clientWidth < sideBar.scrollWidth - 1);
 sideBar.addEventListener("scroll", fadeSide, { passive: true });
-addEventListener("resize", fadeSide);
+let sideResize;
+addEventListener("resize", () => {
+  // The tabs reflow in CSS. Measure overflow for the edge fade once the resize settles.
+  clearTimeout(sideResize);
+  sideResize = setTimeout(fadeSide, 150);
+});
 addEventListener("load", fadeSide);
 fadeSide();
 addEventListener("hashchange", showPage);

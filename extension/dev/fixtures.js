@@ -332,7 +332,51 @@ FIXTURES.windowPia = { ...FIXTURES.window,
         connections: 4, socksPort: 50005, speed: 0, upload: true, uploadLimit: 0, downloadLimit: 0 }] },
   piaRegions: [{ id: "nl", name: "Netherlands", country: "NL", ms: 21, portForward: true }, { id: "de", name: "DE Frankfurt", country: "DE", ms: 18, portForward: true },
     { id: "de_b", name: "DE Berlin", country: "DE", ms: 24, portForward: true }, { id: "us_east", name: "US East", country: "US", ms: 96, portForward: false }, { id: "jp", name: "Japan", country: "JP", portForward: true }] };
+// Counts and speeds for checking that the connection strip stays on one line.
+const STRIP_IFACES = [
+  ...IFACES.map((i) => ({ ...i, enabled: true })),
+  { ...IFACES[3], id: "wifi~vpn", color: 4, name: "VPN via Wi-Fi", of: "wifi" },
+];
+for (const count of [2, 3, 4, 5]) for (const [label, speed] of [["idle", 0], ["slow", .9e6], ["medium", 11.5e6], ["fast", 112.4e6]]) {
+  FIXTURES[`strip${count}-${label}`] = { ...FIXTURES.downloads, state: { ...STATE,
+    interfaces: STRIP_IFACES.slice(0, count).map((i) => ({ ...i, speed })) } };
+}
 FIXTURES.windowSftp = { ...FIXTURES.sftp, recipes: null, host: { version: "0.3.0", userAgent: null, openDownloads: true } };
+
+// Resting cards together for checking the popup and Downloads window.
+FIXTURES.collapsed = { ...FIXTURES.window, state: { ...STATE, downloads: [
+  zipDownload("cp", "paused.zip", null, { status: "paused", label: "Paused", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cv", "vpn.zip", null, { status: "paused", label: "Waiting for VPN", waitVpn: true, speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cd", "drive.zip", null, { status: "paused", label: "Waiting for drive", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cf", "failed.zip", null, { status: "failed", label: "Failed", error: "Connection failed", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("ce", "extract.zip", { on: true, into: "E:\\Data", extractFailed: true }, { status: "failed", label: "Extraction failed", error: "Archive is damaged", note: "downloaded, not extracted", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cm", "mismatch.zip", null, { status: "completed", label: "Checksum mismatch", error: "SHA-256 does not match", speed: 0, actions: { again: true, deleteFile: true, remove: true } }),
+  zipDownload("cl", "location.zip", { on: true, files: 0, of: 0 }, { done: 4.2e10, label: "Finished: waiting for extract location", speed: 0, note: "choose a folder to extract into" }),
+  { ...DOWNLOADS[4], id: "cs" },
+  zipDownload("ca", "archive.7z.002", { on: true, into: "E:\\Data", set: { finished: false } }, { status: "completed", label: "Completed", done: 4.2e10, speed: 0, note: "kept until its set is extracted", actions: { remove: true } }),
+] } };
+FIXTURES.collapsedPopup = { ...FIXTURES.collapsed, host: { version: "0.3.0", userAgent: null } };
+
+// The fake engine can cycle one download through the forms and sections on demand.
+document.addEventListener("DOMContentLoaded", () => {
+  const name = new URLSearchParams(location.search).get("fixture");
+  if (!["collapsed", "collapsedPopup"].includes(name) || !document.querySelector("#list")) return;
+  const f = FIXTURES[name];
+  const paused = f.state.downloads.find((d) => d.id === "cp");
+  const running = zipDownload(paused.id, paused.filename, null);
+  const done = { ...running, status: "completed", label: "Completed", done: running.size, speed: 0, partialFile: false,
+    actions: { open: true, showInFolder: true, remove: true } };
+  const forms = [paused, running, done].map((d) => ({ ...d, section: sectionOf(d), plain: plainOf(d) }));
+  const button = document.createElement("button");
+  button.textContent = "Cycle test status";
+  let step = 0;
+  button.onclick = () => {
+    step = (step + 1) % forms.length;
+    f.state = { ...f.state, downloads: f.state.downloads.map((d) => d.id === paused.id ? forms[step] : d) };
+    window.feed(f);
+  };
+  document.querySelector(".tools").append(button);
+});
 
 // What the real engine adds to every download and to each group of them (Present
 // and Groups in engine/internal/download): the section, whether the label is plain, and the group summaries.

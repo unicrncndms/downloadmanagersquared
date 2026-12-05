@@ -103,7 +103,7 @@ button {
   border-radius: var(--r);
   padding: 5px 12px;
   cursor: pointer;
-  transition: background var(--t) var(--ease), border-color var(--t) var(--ease), color var(--t) var(--ease), transform .1s;
+  transition: background var(--t) var(--ease), border-color var(--t) var(--ease), color var(--t) var(--ease), transform .1s var(--ease);
 }
 /* What appears comes up into place; never something the pointer has to wait for. */
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
@@ -274,6 +274,6 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   pointer-events: none; display: none;
 }
 /* Hidden it takes no room, so a narrow page never scrolls sideways; common.js picks the side with room. */
-.info:hover::after, .info:focus::after { display: block; animation: pop .14s var(--ease); transform-origin: 12px 0; }
-.info.left::after { left: auto; right: var(--tip-r); }
-.info.up::after { top: auto; bottom: var(--tip-b); transform-origin: 12px 100%; }
+.info:hover::after, .info:focus::after { display: block; animation: pop .14s var(--ease); transform-origin: var(--tip-origin-x, 16px) var(--tip-origin-y, top); }
+.info.left::after { left: auto; right: var(--tip-r); --tip-origin-x: calc(100% - 16px); }
+.info.up::after { top: auto; bottom: var(--tip-b); --tip-origin-y: bottom; }

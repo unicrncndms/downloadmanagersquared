@@ -137,3 +137,11 @@ test("pause and resume keep rows in every section until the engine confirms", ()
     assert.deepEqual(ids(listRows(bulk, ui())), expected, action + " all");
   }
 });
+
+
+test("checksum mismatches use a card in their engine section", () => {
+  const d = dl("m", "completed", { label: "Checksum mismatch", error: "SHA-256 differs" });
+  const r = listRows({ downloads: [d] }, ui());
+  assert.equal(r.sections[0].name, "Finished");
+  assert.equal(r.sections[0].rows[0].form, "card");
+});

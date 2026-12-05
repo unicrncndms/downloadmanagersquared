@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { linesNote, finishedVerdict, moveBefore, statusLine, problemLinks, viaLinks, seedLine, bulkActions, addSubmits, finished, finishedSummary, badgeOf, seenAfter } = require("../lib/list.js");
+const { linesNote, finishedVerdict, moveBefore, statusLine, problemLinks, viaLinks, seedLine, bulkActions, addSubmits, finished, collapsed, finishedSummary, badgeOf, seenAfter } = require("../lib/list.js");
 
 // The engine's section for a status; a test of what needs the user says "needs".
 const SECTION = { running: "active", verifying: "active", metadata: "active", checking: "active", seeding: "seeding", queued: "queued",
@@ -542,4 +542,23 @@ test("parseQuery gives the same answers as the string, states apart from words",
   const d = dl("a", "failed", { filename: "a.iso", url: "https://host.example/a.iso" });
   for (const q of ["", "is:failed", "is:done", "host.example", "a.iso is:failed", "zzz"]) assert.equal(matchesSearch(d, parseQuery(q)), matchesSearch(d, q), q);
   assert.equal(matchesSearch(dl("m", "queued", { url: "magnet:?xt=urn:btih:abc" }), parseQuery("magnet")), false); // a magnet link has no host
+});
+
+
+test("resting statuses collapse, while active and finished cards keep their form", () => {
+  for (const d of [
+    dl("p", "paused", { label: "Paused" }),
+    dl("v", "paused", { label: "Waiting for VPN" }),
+    dl("d", "paused", { label: "Waiting for drive" }),
+    dl("f", "failed", { label: "Failed" }),
+    dl("e", "failed", { label: "Extraction failed", folder: { extractFailed: true } }),
+    dl("m", "completed", { section: "done", label: "Checksum mismatch", error: "mismatch" }),
+    dl("l", "running", { label: "Finished: waiting for extract location" }),
+    dl("s", "seeding", { label: "Seeding" }),
+    dl("a", "completed", { section: "active", label: "Completed", folder: { set: { finished: false } } }),
+  ]) assert.equal(collapsed(d), true, d.label);
+  for (const status of ["running", "queued", "choosing", "verifying", "checking", "metadata", "completed"]) {
+    assert.equal(collapsed(dl("x", status, { label: status })), false, status);
+  }
+  assert.equal(collapsed(dl("x", "completed", { section: "active", label: "Checking files", folder: { set: { finished: false } } })), false);
 });

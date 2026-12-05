@@ -12,26 +12,45 @@ let queue = { at: new Map(), len: 0 }; // each queued download's place in the wh
 // over its lower half (the popup): a row never grows, so the list keeps its
 // shape. The opened download's row puts its Details into body (card.js).
 const detail = { id: "", body: $("detailBody"), title: $("detailTitle") };
+const detailPanel = $("detail"), detailSheet = matchMedia("(max-width: 759px)");
+let detailEntrance;
 // quiet: from inside a draw, which goes on to show it itself.
 function showDetail(id, quiet) {
-  detail.id = id;
-  saveSpot();
-  $("detail").hidden = false;
-  document.body.classList.add("detailing");
+  withListMotion(() => {
+    detail.id = id;
+    saveSpot();
+    const opening = detailPanel.hidden;
+    cancelExit(detailPanel);
+    detailPanel.hidden = false;
+    document.body.classList.add("detailing");
+    // Choose the entrance when opening so crossing the sheet breakpoint cannot replay it.
+    if (opening && !calm.matches) {
+      detailEntrance = playMotion(detailPanel, [
+        { opacity: 0, transform: detailSheet.matches ? "translateY(28px)" : "translateX(20px)" },
+        { opacity: 1, transform: "none" },
+      ], 220);
+    }
+    if (!quiet && latest.state) renderDownloads(latest.state);
+  });
   if (quiet) return;
-  if (latest.state) renderDownloads(latest.state);
   // Under the sheet the row would be covered: it goes to the top of what is left of the list.
   const row = $("list").querySelector(".card.detailed");
-  if (row && matchMedia("(max-width: 759px)").matches) row.scrollIntoView({ block: "start" });
+  if (row && detailSheet.matches) row.scrollIntoView({ block: "start" });
 }
 function closeDetail() {
   const row = $("list").querySelector(".card.detailed");
-  detail.id = "";
-  saveSpot();
-  $("detail").hidden = true;
-  document.body.classList.remove("detailing");
-  if (latest.state) renderDownloads(latest.state);
+  withListMotion(() => {
+    detail.id = "";
+    saveSpot();
+    hideDetail();
+    document.body.classList.remove("detailing");
+    if (latest.state) renderDownloads(latest.state);
+  });
   if (row) row.focus();
+}
+function hideDetail() {
+  hideWithExit(detailPanel, [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: detailSheet.matches ? "0 20px" : "16px 0" }]);
+  detailEntrance?.cancel();
 }
 $("detailClose").append(icon("close"));
 
@@ -157,7 +176,10 @@ function removeWithUndo(ids) {
       removal.undo();
       if (latest.state) renderDownloads(latest.state);
     } }, "Undo"));
-  removal.start(ids, 8000, () => node.remove());
+  removal.start(ids, 8000, () => {
+    hideWithExit(node, [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "0 8px" }]);
+    node.remove();
+  });
   document.body.append(node);
   if (latest.state) renderDownloads(latest.state);
 }
@@ -213,6 +235,7 @@ function renderStrip(s) {
   const busy = new Set((s.downloads || []).flatMap((d) => Object.keys(d.links || {}).filter((id) => d.links[id].busy)));
   const many = ifs.length > 2, wasMany = $("strip").classList.contains("many");
   $("strip").classList.toggle("many", many);
+  $("strip").classList.toggle("colours-only", stripColoursOnly(ifs.length));
   const shorts = shortNames(ifs.map((i) => i.name));
   const changed = fresh($("strip"), ifs.map((i) => [i.id, i.name, idle(i), busy.has(i.id), speedUnitLabel()]), () => ifs.map((i, n) => {
     const sq = el("i", { class: "dot" });
@@ -223,39 +246,86 @@ function renderStrip(s) {
     return el("button", { class: "chip" + (isBusy ? " busy" : isIdle ? " idle" : ""), title: `${i.name}: ${said}`, "aria-label": `${i.name}, ${said}. Open Connections`,
       onclick: () => { Host.openSettings("#connections"); if (!document.body.classList.contains("windowed")) window.close(); } },
       sq, el("span", { class: "nm" }, i.name), el("span", { class: "nm short" }, i.windowsName && i.windowsName !== i.name ? i.name : shorts[n]),
-      el("span", { class: "muted num" }, isIdle ? "idle" : stripSpeed(i.speed || 0) + (n === 0 ? " " + speedUnitLabel() : "")),
-      isBusy ? el("span", { class: "busy" }, "busy") : null);
+      el("span", { class: "muted num strip-speed" + (n === 0 ? " with-unit" : "") + (isBusy ? " busy" : "") },
+        el("span", { class: "sp" }, isBusy ? "busy" : isIdle ? "idle" : stripSpeed(i.speed || 0)),
+        n === 0 && !isBusy && !isIdle ? el("span", { class: "unit" }, " " + speedUnitLabel()) : null));
   }));
   // The speeds change every second: written into the chips as they are, so hover and focus stay.
-  let wider = false; // a digit more may no longer fit the header's line
   if (!changed) ifs.forEach((i, n) => {
     const chip = $("strip").children[n], isBusy = busy.has(i.id);
     if (idle(i) && !isBusy) return;
     const said = fmtSpeed(i.speed || 0) + (isBusy ? ", server busy" : "");
     chip.title = `${i.name}: ${said}`;
     chip.setAttribute("aria-label", `${i.name}, ${said}. Open Connections`);
-    const speed = chip.querySelector(".muted"), text = stripSpeed(i.speed || 0) + (n === 0 ? " " + speedUnitLabel() : "");
-    wider ||= text.length !== speed.textContent.length;
-    speed.textContent = text;
+    if (!isBusy) chip.querySelector(".strip-speed .sp").textContent = stripSpeed(i.speed || 0);
   });
-  if (changed || wider || many !== wasMany) fitStrip(); // measuring forces a layout: only when the strip changed (and on resize)
+  if (!stripResize && (changed || many !== wasMany)) fitStrip();
+}
+
+const strip = $("strip");
+let stripResize, stripFades = [];
+
+function cancelStripFades() {
+  for (const fade of stripFades) fade.cancel();
+  stripFades = [];
 }
 
 // fitStrip keeps the strip on one line. The window's gets the short names
 // when the full ones don't fit, and only the colours and speeds when the
 // short ones don't either; the popup's, which has the short names already,
 // first drops "idle" and "busy", then the names (each still says its name on hover).
-function fitStrip() {
-  const strip = $("strip");
+async function fitStrip(fadeLabels = false) {
+  cancelStripFades();
+  const previous = strip.classList.contains("tighter") ? 2 : Number(strip.classList.contains("tight"));
+  const setFit = (fit) => {
+    strip.classList.toggle("tight", fit >= 1);
+    strip.classList.toggle("tighter", fit === 2);
+  };
+  const labels = fadeLabels && !calm.matches ? [...strip.querySelectorAll(".nm, .chip .strip-speed")] : [];
+  const visible = () => labels.filter((label) => label.offsetWidth);
+  const before = visible();
+
   // The chips reach 4px past the strip by design (their hover box); that is not running out of room.
-  // In the popup it may take two lines (its max-height), not a third.
   const over = () => strip.scrollWidth > strip.clientWidth + 5 || strip.scrollHeight > strip.clientHeight + 1;
-  strip.classList.remove("tight", "tighter");
-  if (over()) strip.classList.add("tight");
-  if (over()) strip.classList.add("tighter");
+  let fit = 0;
+  setFit(fit);
+  while (fit < 2 && over()) setFit(++fit);
+  if (fit === previous || !labels.length) return;
+
+  const after = visible();
+  const leaving = before.filter((label) => !after.includes(label));
+  const arriving = after.filter((label) => !before.includes(label));
+  if (leaving.length) {
+    // Opacity alone moves during the fade. Commit the new widths once between the two fades.
+    setFit(previous);
+    stripFades = leaving.map((label) => playMotion(label, [{ opacity: 1 }, { opacity: 0 }], 80));
+    for (const fade of stripFades) fade.effect.updateTiming({ fill: "forwards" });
+    try { await Promise.all(stripFades.map((fade) => fade.finished)); } catch { return; }
+    setFit(fit);
+    cancelStripFades();
+  }
+  stripFades = arriving.map((label) => playMotion(label, [{ opacity: 0 }, { opacity: 1 }], 100));
 }
-addEventListener("resize", fitStrip);
-document.fonts.ready.then(fitStrip); // the first measure may come before Rubik: its letters are wider
+
+let viewportWidth = window.innerWidth;
+addEventListener("resize", () => {
+  if (viewportWidth === window.innerWidth) return;
+  viewportWidth = window.innerWidth;
+  detailEntrance?.cancel();
+  cancelExit(detailPanel);
+  cancelStripFades();
+  clearTimeout(stripResize);
+  // Keep the last fit while dragging and only measure and fade once the width settles.
+  stripResize = setTimeout(() => { stripResize = 0; fitStrip(true); }, 150);
+});
+calm.addEventListener("change", () => {
+  if (!calm.matches) return;
+  detailEntrance?.cancel();
+  if (!stripResize) fitStrip();
+});
+document.fonts.ready.then(() => {
+  if (!stripResize) fitStrip(); // the first measure may come before Rubik: its letters are wider
+});
 
 // In the Downloads window the header matches the settings page's.
 if (windowHeader()) $("openSettings").hidden = true; // its tabs lead there
@@ -482,17 +552,15 @@ function sectionHead(name) {
 
 // arrange puts the nodes wanted into the list in order and takes out the
 // rest. A row that changes place slides there, so the eye can follow it.
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let arranged = [];
 function arrange(list, want) {
   if (want.length === arranged.length && want.every((n, i) => n === arranged[i] && n.parentNode === list)) return;
-  const was = new Map();
-  if (!calm.matches && arranged.length && want.length < 400) for (const n of list.children) was.set(n, n.offsetTop);
   // A row or heading comes up into place once, when it first shows. Moved later (paused, resumed, into another
   // section), it is put back in the list, which would play that again: one that was shown only slides.
   for (const n of arranged) n.dataset.shown = "";
   let at = list.firstElementChild;
   for (const node of want) {
+    cancelExit(rowKey(node));
     if (at === node) at = at.nextElementSibling;
     else list.insertBefore(node, at);
   }
@@ -502,10 +570,6 @@ function arrange(list, want) {
     at = next;
   }
   arranged = want;
-  for (const [n, top] of was) {
-    const dy = n.parentNode === list ? top - n.offsetTop : 0;
-    if (dy) n.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 180, easing: "cubic-bezier(.2, .8, .2, 1)" });
-  }
 }
 
 async function clearFinished() {
@@ -521,6 +585,10 @@ $("search").addEventListener("input", () => { if (latest.state) renderDownloads(
 let announced = null; // id -> status last seen, for the screen reader's news
 
 function renderDownloads(state) {
+  withListMotion(() => drawDownloads(state));
+}
+
+function drawDownloads(state) {
   if (hiding.size) state = { ...state, downloads: (state.downloads || []).filter((d) => !hiding.has(d.id)) };
   const list = $("list");
   const all = state.downloads || [];
@@ -532,7 +600,7 @@ function renderDownloads(state) {
   for (const id of selected) if (!res.selected.has(id)) selected.delete(id);
   if (res.openedGone) {
     detail.id = "";
-    $("detail").hidden = true;
+    hideDetail();
     document.body.classList.remove("detailing");
   }
   const want = []; // the list's nodes, in order
@@ -566,8 +634,13 @@ function renderDownloads(state) {
   for (const id of groupCards.keys()) if (!haveGroups.has(id)) groupCards.delete(id);
   renderSelBar();
   const emptyText = `No downloads match “${query.trim()}”.`;
-  if (!all.length) want.push(welcome(state, (latest.settings || {}).thresholdBytes));
-  else if (!res.matched) {
+  if (!all.length) {
+    // A popup opened by a new download first gets a state without it: the tall welcome would show for a moment, then shrink to the card.
+    // The toolbar button sets no such hint, and shows the welcome at once.
+    const wait = takeHint === false ? 0 : TAKE_WAIT - performance.now();
+    if (wait > 0) welcomeTimer ||= setTimeout(() => { welcomeTimer = 0; if (latest.state) renderDownloads(latest.state); }, wait);
+    else want.push(welcome(state, (latest.settings || {}).thresholdBytes));
+  } else if (!res.matched) {
     if (emptyNote.textContent !== emptyText) emptyNote.textContent = emptyText;
     want.push(emptyNote);
   }
@@ -579,6 +652,12 @@ function renderDownloads(state) {
   }
 }
 const emptyNote = el("div", { class: "empty", role: "status" });
+const TAKE_WAIT = 1500; // ms after the page opens that an empty list stays blank when a download opened it
+let welcomeTimer = 0;
+// Did a new download open this popup (the background leaves a stamp in storage.session)? null until known.
+let takeHint = null;
+Promise.resolve(Host.popupStamp ? Host.popupStamp() : 0).then((t) => takeHint = Date.now() - t < 3000, () => takeHint = false)
+  .then(() => { if (takeHint === false && latest.state) renderDownloads(latest.state); });
 
 // field is a row of squares: what an empty list waits to fill, or (off)
 // hollow, with the one that failed in red, while the engine is away.

@@ -52,6 +52,7 @@ function listEntries(sorted, groups) {
 function formOf(d, opened, inGroup) {
   if (d.id === opened) return "card";
   if (inGroup && d.status === "completed") return "part";
+  if (d.label === "Checksum mismatch") return "card";
   return d.section === "done" ? "line" : "card";
 }
 

@@ -66,6 +66,14 @@ function finished(d) {
   return d.section === "done";
 }
 
+// Resting downloads need only their immediate action and explanation on the card.
+function collapsed(d) {
+  return d.status === "paused" || d.status === "failed" || d.status === "seeding" ||
+    d.label === "Checksum mismatch" || d.label === "Finished: waiting for extract location" ||
+    (d.status === "completed" && d.label === "Completed" && d.section !== "done" &&
+      !!(d.folder && d.folder.set && !d.folder.set.finished));
+}
+
 // group is a download's place in the list: its section's number.
 function group(d) {
   const i = SECTION_KEYS.indexOf(d.section);
@@ -606,5 +614,5 @@ function pickTotal(sizes, ticked) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { hostOf, fileFolders, fileKind, pickTotal, addSubmits, linesNote, finishedVerdict, finishedSummary, badgeOf, seenAfter, addLines, addPageProblem, addView, plainFtpNote, withLogin, stepIndex, addFileCheck, matchesSearch, parseQuery, errorSource, logLines, announcements, fmtBytes, fmtSpeed, setSpeedUnit, speedUnitLabel, speedToUnit, speedFromUnit, fmtETA, percent, progressText, finished, groupView, extractView, predict, viaLinks, group, SECTIONS, SECTION_KEYS, tileOf, rowNums, mirrorRows, moveBefore, statusLine, problemLinks, seedLine, bulkActions, routerWarnings, routerGroups, lineResults, familyText, ipv6Hints };
+  module.exports = { hostOf, fileFolders, fileKind, pickTotal, addSubmits, linesNote, finishedVerdict, finishedSummary, badgeOf, seenAfter, addLines, addPageProblem, addView, plainFtpNote, withLogin, stepIndex, addFileCheck, matchesSearch, parseQuery, errorSource, logLines, announcements, fmtBytes, fmtSpeed, setSpeedUnit, speedUnitLabel, speedToUnit, speedFromUnit, fmtETA, percent, progressText, finished, collapsed, groupView, extractView, predict, viaLinks, group, SECTIONS, SECTION_KEYS, tileOf, rowNums, mirrorRows, moveBefore, statusLine, problemLinks, seedLine, bulkActions, routerWarnings, routerGroups, lineResults, familyText, ipv6Hints };
 }

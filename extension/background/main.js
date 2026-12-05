@@ -141,6 +141,8 @@ function openDownloadsWindow(incognito) {
 }
 
 async function openDownloadsPopup(incognito) {
+  // The popup first gets a state without the new download; this stamp tells it to wait for one before it shows the empty welcome.
+  try { await (browser.storage.session && browser.storage.session.set({ popupFor: Date.now() })); } catch { /* the welcome may flash */ }
   const popupIsOpen = async () => (await browser.runtime.getContexts({
     contextTypes: ["POPUP"], documentUrls: [DOWNLOADS_URL], incognito: !!incognito,
   })).length > 0;
