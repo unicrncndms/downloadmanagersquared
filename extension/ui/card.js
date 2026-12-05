@@ -513,7 +513,7 @@ function makeCard(id) {
   function update(next) {
     d = next;
     const torrent = d.kind === "torrent";
-    const done = finished(d);
+    const done = finished(d) && d.label !== "Checksum mismatch";
     syncDetail();
     root.classList.toggle("sel", selected.has(id));
     // A finished line never changes: with thousands listed, redrawing each every second adds up.
@@ -522,7 +522,8 @@ function makeCard(id) {
     lineSig = sig;
     const s = statusLine(d);
     // One line: finished, or waiting in the queue with nothing fetched yet.
-    const slim = done || (d.status === "queued" && !d.done && !s.error);
+    const resting = !done && collapsed(d);
+    const slim = done || resting || (d.status === "queued" && !d.done && !s.error);
     root.classList.toggle("line", done);
     root.classList.toggle("one", slim);
     name.textContent = name.title = d.filename || d.url;
@@ -531,14 +532,14 @@ function makeCard(id) {
     status.textContent = d.label;
     status.className = "badge st " + (d.tone || "");
     // Its section's heading says it, unless it says more (Checking, Extracting) or warns.
-    status.hidden = slim || !!d.plain;
+    status.hidden = resting ? !["Waiting for VPN", "Waiting for drive"].includes(d.label) : slim || !!d.plain;
     dropDone.hidden = !done;
     showDone.hidden = !done || !(d.actions || {}).showInFolder;
     paintTile(num, tileOf(d), queuePlace, d.label);
     const nm = rowNums(d);
-    numsMain.textContent = nm.main;
-    numsSub.textContent = nm.sub;
-    numsSub.hidden = !nm.sub;
+    numsMain.textContent = resting ? (d.status === "paused" ? [nm.main, nm.sub].filter(Boolean).join(" \u00b7 ") : "") : nm.main;
+    numsSub.textContent = resting ? "" : nm.sub;
+    numsSub.hidden = !numsSub.textContent;
 
     const choosing = d.status === "choosing";
     const seeding = d.status === "seeding";
@@ -555,7 +556,7 @@ function makeCard(id) {
     bigLeft.textContent = details.open ? [s.left, d.status === "running" ? `${fmtETA(d.eta)} left` : ""].filter(Boolean).join(" · ") : "";
     const up = seedLine(d, latest.settings);
     const errIfc = s.error ? errorSource(d) : "";
-    const leftText = s.error ? s.error : choosing && nFiles ? `${plural(nFiles, "file")} · ${fmtBytes(d.filesSize || 0)}` : seeding ? up : "";
+    const leftText = resting && ["Waiting for VPN", "Waiting for drive"].includes(d.label) ? "" : s.error ? s.error : resting && d.note === "kept until its set is extracted" ? d.note : choosing && nFiles ? `${plural(nFiles, "file")} · ${fmtBytes(d.filesSize || 0)}` : seeding ? up : "";
     const leftSig = [leftText, errIfc && ifaceName(errIfc, latest.state, latest.settings), errIfc && ifaceHue(errIfc, latest.state)].join("|");
     if (left.dataset.sig !== leftSig) {
       left.dataset.sig = leftSig;
@@ -570,7 +571,7 @@ function makeCard(id) {
     // Queued on one line: its number and its section say that it waits.
     sub.textContent = s.error || slim ? "" : [!seeding && torrent ? up : "", s.sub].filter(Boolean).join(" · ");
     sub.hidden = !sub.textContent;
-    const used = s.error ? [] : viaLinks(d, ((latest.state && latest.state.interfaces) || []).map((x) => x.id));
+    const used = s.error || resting ? [] : viaLinks(d, ((latest.state && latest.state.interfaces) || []).map((x) => x.id));
     via.hidden = mini.hidden = !used.length;
     const count = (ifc) => (torrent ? plural(d.links[ifc].conns, "peer") : plural(d.links[ifc].conns, "request"));
     const nameOf = (ifc) => ifaceName(ifc, latest.state, latest.settings);
@@ -595,8 +596,8 @@ function makeCard(id) {
       if (held(ifc)) tile.classList.add("busy"); // a ring instead of a fill
       return el("span", {}, tile);
     }));
-    line.hidden = done || (slim && left.hidden && vpn.hidden);
-    extract.update(extractView([d]));
+    line.hidden = done || (slim && left.hidden && vpn.hidden && status.hidden && !(resting && d.status === "failed" && (d.actions || {}).resume));
+    extract.update(slim ? null : extractView([d]));
 
     const can = d.actions || {};
     pause.hidden = !can.pause;
@@ -622,7 +623,7 @@ function makeCard(id) {
     if (document.activeElement !== limitIn) limitIn.value = unitField(d.limit);
     root.draggable = queued();
     more.parentElement.hidden = choosing;
-    fin.sync(d, done);
+    fin.sync(d, done || d.label === "Checksum mismatch");
     openDetails.hidden = choosing;
 
     picker.update(d, choosing);
@@ -632,12 +633,12 @@ function makeCard(id) {
     const fv = folderView(d, latest.settings);
     const settled = folderSettled(fv);
     fold.update(fv);
-    if (settled) fold.row.hidden = true;
-    foldOn.update(settled ? { toggle: fv.toggle } : null);
+    if (settled || (resting && !(fv && fv.ask))) fold.row.hidden = true;
+    foldOn.update(settled || (resting && fv && !fv.ask) ? { toggle: fv.toggle } : null);
     menuAsFile.hidden = !fold.declinable(fv);
     if (fv && fv.ask) sub.hidden = true; // the engine's "choose a folder" says what the step shows
     if (fv && fv.password) sub.hidden = true; // the engine's "needs the archive's password" says what the form asks
-    foldSection.hidden = !fv || !(settled || fv.extracting || fv.move || fv.keep || fv.facts.length);
+    foldSection.hidden = !fv || !(settled || resting || fv.extracting || fv.move || fv.keep || fv.facts.length);
     foldKeep.update(fv && fv.keep);
     if (fv) {
       foldExtracting.hidden = !fv.extracting;
@@ -664,7 +665,7 @@ function makeCard(id) {
     // Held back shows on the connection's colour; failed gets a row with why, and Retry.
     const problems = new Set(problemLinks(d));
     const shown = ids.filter((ifc) => problems.has(ifc) && d.links[ifc].tone !== "warn");
-    cardConns.hidden = !shown.length;
+    cardConns.hidden = resting || !shown.length;
     renderLinks(id, d, cardConns, cardRows, shown);
     connSection.hidden = done || !ids.length;
 
