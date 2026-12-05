@@ -103,18 +103,18 @@ function takeoverWarning() {
 // The downloads list: said in plain text, with the way to the switch.
 let accessState = null;
 let accessNotice = "";
-let accessLast = null;
-function renderAccess(m) {
+let accessDownloads = null;
+function renderAccess(downloads) {
   const note = $("accessNote");
   if (!Host.pageAccess) return;
-  accessLast = m;
+  accessDownloads = downloads;
   if (!accessState) {
     accessState = { names: [], on: [] }; // until read: nothing to say
-    const read = () => Promise.all([Host.pageAccess.state(), Host.pageAccess.notice()]).then(([s, n]) => { accessState = s; accessNotice = n; renderAccess(accessLast); });
+    const read = () => Promise.all([Host.pageAccess.state(), Host.pageAccess.notice()]).then(([s, n]) => { accessState = s; accessNotice = n; renderAccess(accessDownloads); });
     read().catch(() => {});
     Host.pageAccess.watch(() => read().catch(() => {}));
   }
-  const text = PermissionSwitches.accessHint(accessState, m.state && m.state.downloads, accessNotice);
+  const text = PermissionSwitches.accessHint(accessState, downloads, accessNotice);
   note.hidden = !text;
   if (!text || note.dataset.text === text) return;
   note.dataset.text = text;

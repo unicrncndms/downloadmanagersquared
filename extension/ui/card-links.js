@@ -21,10 +21,10 @@ function renderLinks(id, d, grid, rows, ids) {
       rows.set(ifc, r);
     }
     for (const n of [r.name, r.state, r.info, r.speed, r.why]) place(grid, n, k++);
-    fresh(r.name, [ifc, ifaceName(ifc, latest.state, latest.settings), ifaceHue(ifc, latest.state)], () => {
+    fresh(r.name, [ifc, ifaceName(ifc, uiState.view, uiState.view.settings), ifaceHue(ifc, uiState.view)], () => {
       const dot = el("i", { class: "dot" });
-      dot.style.color = ifaceHue(ifc, latest.state);
-      return [dot, ifaceName(ifc, latest.state, latest.settings)];
+      dot.style.color = ifaceHue(ifc, uiState.view);
+      return [dot, ifaceName(ifc, uiState.view, uiState.view.settings)];
     });
     fresh(r.state, [l.tone, l.label, l.resolved, l.family], () => [
       el("span", { class: "badge " + (l.tone || "dim") }, l.label),

@@ -4,7 +4,7 @@
 // A card shows at a glance what a download is doing; the rest is one click
 // away, in its "⋯" menu or its Details. Finished downloads shrink to a line.
 
-let latest = {};
+const uiState = createUIState();
 const cards = new Map(); // download id -> card controller
 let queue = { at: new Map(), len: 0 }; // each queued download's place in the whole queue, and its length (lib/rows.js)
 
@@ -30,7 +30,7 @@ function showDetail(id, quiet) {
         { opacity: 1, transform: "none" },
       ], 220);
     }
-    if (!quiet && latest.state) renderDownloads(latest.state);
+    if (!quiet && uiState.view.hasState) renderDownloads(uiState.view);
   });
   if (quiet) return;
   // Under the sheet the row would be covered: it goes to the top of what is left of the list.
@@ -44,7 +44,7 @@ function closeDetail() {
     saveSpot();
     hideDetail();
     document.body.classList.remove("detailing");
-    if (latest.state) renderDownloads(latest.state);
+    if (uiState.view.hasState) renderDownloads(uiState.view);
   });
   if (row) row.focus();
 }
@@ -86,14 +86,14 @@ function rowIds(row) {
   const g = groupCards.get(row.dataset.group);
   return g ? g.ids() : [];
 }
-const picked = () => ((latest.state && latest.state.downloads) || []).filter((d) => selected.has(d.id));
+const picked = () => (uiState.view.downloads || []).filter((d) => selected.has(d.id));
 
 function select(ids, e) {
   anchor = clickRows(selected, anchor, ids, e, shown);
   removing = false;
   // Details follows the row selected, once it is open.
   if (detail.id && selected.size === 1 && !selected.has(detail.id)) return showDetail([...selected][0]);
-  if (latest.state) renderDownloads(latest.state);
+  if (uiState.view.hasState) renderDownloads(uiState.view);
 }
 
 $("list").addEventListener("mousedown", (e) => { if (e.shiftKey && e.target.closest(".card")) e.preventDefault(); }); // no text selected by a range
@@ -108,7 +108,7 @@ $("list").addEventListener("dblclick", (e) => {
 });
 // A finished download's row opens the file; any other row, or a file that can't be opened, its Details.
 function openOrDetails(id) {
-  const d = ((latest.state && latest.state.downloads) || []).find((x) => x.id === id);
+  const d = (uiState.view.downloads || []).find((x) => x.id === id);
   if (d && finished(d) && d.actions && d.actions.open) act("open", { id });
   else showDetail(id);
 }
@@ -138,14 +138,14 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (ctrl && k === "n") openAdd(true);
   else if (ctrl && k === "f" || !ctrl && !e.ctrlKey && e.key === "/" && !inField) { $("search").focus(); $("search").select(); }
-  else if (ctrl && k === "a" && !inField) { for (const id of shown.flat()) selected.add(id); removing = false; if (latest.state) renderDownloads(latest.state); }
+  else if (ctrl && k === "a" && !inField) { for (const id of shown.flat()) selected.add(id); removing = false; if (uiState.view.hasState) renderDownloads(uiState.view); }
   else return;
   e.preventDefault();
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented || openMenu) return;
   if (detail.id) closeDetail();
-  else if (selected.size) { selected.clear(); removing = false; renderDownloads(latest.state); }
+  else if (selected.size) { selected.clear(); removing = false; renderDownloads(uiState.view); }
 });
 
 // each sends one request for every selected download that pick takes, at once.
@@ -174,14 +174,14 @@ function removeWithUndo(ids) {
   const node = el("div", { class: "toast show undo", role: "status" }, text,
     el("button", { class: "small", onclick: () => {
       removal.undo();
-      if (latest.state) renderDownloads(latest.state);
+      if (uiState.view.hasState) renderDownloads(uiState.view);
     } }, "Undo"));
   removal.start(ids, 8000, () => {
     hideWithExit(node, [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "0 8px" }]);
     node.remove();
   });
   document.body.append(node);
-  if (latest.state) renderDownloads(latest.state);
+  if (uiState.view.hasState) renderDownloads(uiState.view);
 }
 addEventListener("pagehide", () => removal.flush());
 // The selected queued downloads start next, in the order they are listed.
@@ -197,7 +197,7 @@ function renderSelBar() {
   if (bar.hidden) return;
   const can = (k) => ds.some((d) => d.actions && d.actions[k]);
   const button = (label, go, cls) => el("button", { class: "small " + (cls || ""), onclick: go }, label);
-  const clear = iconButton("close", "Clear the selection", () => { selected.clear(); removing = false; renderDownloads(latest.state); });
+  const clear = iconButton("close", "Clear the selection", () => { selected.clear(); removing = false; renderDownloads(uiState.view); });
   fresh(bar, [ds.length, removing, can("pause"), can("resume"), ds.some((d) => d.status === "queued"), ds.some((d) => d.partialFile)], () => (removing ? [
     el("span", { class: "grow" }, `Remove ${plural(ds.length, "download")}?`),
     button("Keep files", () => { removing = false; each("remove", { deleteFile: false }, null, "Removed from the list (files kept)"); }, "primary"),
@@ -216,7 +216,7 @@ function renderSelBar() {
 // dropOn: queued download from is dropped on target. Dragged from a
 // selection, the selected queued downloads go together, in their order.
 function dropOn(from, target) {
-  const all = latest.state.downloads || [];
+  const all = uiState.view.downloads || [];
   const group = selected.has(from) ? all.filter((d) => selected.has(d.id) && d.status === "queued").map((d) => d.id) : [];
   const running = all.some((d) => d.id === target && d.status === "running");
   if (group.length < 2 || running || group.includes(target)) return moveDownload(from, target);
@@ -394,7 +394,7 @@ document.addEventListener("paste", (e) => {
   box.dispatchEvent(new Event("input"));
 });
 // A .zip, .7z or .rar link offers Download as folder, ticked as the settings default.
-const zipLine = (url) => addFolderChoice(url, latest.settings).show;
+const zipLine = (url) => addFolderChoice(url, uiState.view.settings).show;
 $("addUrl").addEventListener("input", () => {
   // The landing page and the VPN once a link they apply to is in the box.
   const v = addView($("addUrl").value);
@@ -405,12 +405,12 @@ $("addUrl").addEventListener("input", () => {
   const link = $("addUrl").value.trim();
   $("addUserRow").hidden = $("addPassRow").hidden = !(single && /^(s?ftp|ftps):\/\//i.test(link));
   $("addKeyRow").hidden = $("addKeyPassRow").hidden = !(single && /^sftp:\/\//i.test(link));
-  $("addVpn").options[0].textContent = `As in settings (${VPN_TEXT[latest.settings.vpnHttp] || "Off"})`;
+  $("addVpn").options[0].textContent = `As in settings (${VPN_TEXT[uiState.view.settings.vpnHttp] || "Off"})`;
   $("addGo").textContent = v.label;
   $("addOptions").hidden = !(single || v.page || v.vpn);
   $("addUrl").rows = Math.min(5, Math.max(2, $("addUrl").value.split(/\n/).length)); // grows with the links, to five lines
   $("addHint").textContent = plainFtpNote(single ? withLogin(link, "", $("addPass").value) : $("addUrl").value) || (v.bad ? `${plural(v.bad, "line")} that isn't a link will stay in the box.` : v.count ? "" : "Paste links here, or anywhere on the list with Ctrl+V.");
-  const c = addFolderChoice("", latest.settings);
+  const c = addFolderChoice("", uiState.view.settings);
   const show = addLines($("addUrl").value).urls.some((u) => zipLine(u.url));
   if (show === !$("addFolderRow").hidden) return; // leave a box the user ticked alone
   $("addFolderRow").hidden = !show;
@@ -437,7 +437,7 @@ $("addBox").addEventListener("submit", async (e) => {
     if (!many && $("addKey").value.trim() && /^sftp:/i.test(url)) { add.keyFile = $("addKey").value.trim(); add.keyPass = $("addKeyPass").value; }
     if (Host.userAgent !== null) add.userAgent = Host.userAgent; // else the engine uses the browser's
     if (addDir.get()) add.dir = addDir.get(); // else the download folder
-    const folder = addFolderParam(!$("addFolderRow").hidden && zipLine(url), $("addFolder").checked, latest.settings);
+    const folder = addFolderParam(!$("addFolderRow").hidden && zipLine(url), $("addFolder").checked, uiState.view.settings);
     if (folder !== undefined) add.folder = folder;
     try {
       const r = await call("add", add);
@@ -492,7 +492,7 @@ async function addFiles(files) {
 // the toolbar popup when a dialog opens, so a page's own file input can't.
 $("addFileBtn").onclick = () => act("addFromFiles", { vpn: $("addVpn").value, dir: addDir.get() });
 // Dropped on the page: files are added, links go into the Add box. A row being dragged is the queue's own.
-const dropsHere = (e) => latest.state && !e.dataTransfer.types.includes(DRAG_TYPE)
+const dropsHere = (e) => uiState.view.hasState && !e.dataTransfer.types.includes(DRAG_TYPE)
   && ["Files", "text/uri-list", "text/plain"].some((t) => e.dataTransfer.types.includes(t));
 document.addEventListener("dragover", (e) => {
   if (!dropsHere(e)) return;
@@ -530,7 +530,7 @@ function sectionHead(name) {
       folded.has(name) ? folded.delete(name) : folded.add(name);
       foldWrites++;
       call("setSettings", { foldedSections: [...folded] }).catch(() => {}).finally(() => foldWrites--);
-      renderDownloads(latest.state);
+      renderDownloads(uiState.view);
     } });
     button.className = name === "Needs you" ? "mk bad" : name === "Finished" ? "mk ok" : "mk";
     h = { button, count: el("span", { class: "count num" }),
@@ -573,14 +573,14 @@ function arrange(list, want) {
 }
 
 async function clearFinished() {
-  const done = (latest.state.downloads || []).filter((d) => finished(d) && !hiding.has(d.id));
+  const done = (uiState.view.downloads || []).filter((d) => finished(d) && !hiding.has(d.id));
   if (done.length) removeWithUndo(done.map((d) => d.id));
 }
 
 const groupCards = new Map(); // group id (a Metalink or a split archive) -> card controller
 
 // The search box narrows the list as it is typed.
-$("search").addEventListener("input", () => { if (latest.state) renderDownloads(latest.state); });
+$("search").addEventListener("input", () => { if (uiState.view.hasState) renderDownloads(uiState.view); });
 
 let announced = null; // id -> status last seen, for the screen reader's news
 
@@ -609,7 +609,7 @@ function drawDownloads(state) {
   for (const s of res.sections) {
     const head = sectionHead(s.name);
     head.count.textContent = s.count;
-    if (head.limit) head.limit.textContent = `${(latest.settings || {}).maxParallel || 1} at a time`;
+    if (head.limit) head.limit.textContent = `${(uiState.view.settings || {}).maxParallel || 1} at a time`;
     want.push(head.root);
     for (const row of s.rows) {
       // A folded section draws nothing, so it updates nothing; the opened download's Details are drawn wherever its row is.
@@ -638,8 +638,8 @@ function drawDownloads(state) {
     // A popup opened by a new download first gets a state without it: the tall welcome would show for a moment, then shrink to the card.
     // The toolbar button sets no such hint, and shows the welcome at once.
     const wait = takeHint === false ? 0 : TAKE_WAIT - performance.now();
-    if (wait > 0) welcomeTimer ||= setTimeout(() => { welcomeTimer = 0; if (latest.state) renderDownloads(latest.state); }, wait);
-    else want.push(welcome(state, (latest.settings || {}).thresholdBytes));
+    if (wait > 0) welcomeTimer ||= setTimeout(() => { welcomeTimer = 0; if (uiState.view.hasState) renderDownloads(uiState.view); }, wait);
+    else want.push(welcome(state, (uiState.view.settings || {}).thresholdBytes));
   } else if (!res.matched) {
     if (emptyNote.textContent !== emptyText) emptyNote.textContent = emptyText;
     want.push(emptyNote);
@@ -657,7 +657,7 @@ let welcomeTimer = 0;
 // Did a new download open this popup (the background leaves a stamp in storage.session)? null until known.
 let takeHint = null;
 Promise.resolve(Host.popupStamp ? Host.popupStamp() : 0).then((t) => takeHint = Date.now() - t < 3000, () => takeHint = false)
-  .then(() => { if (takeHint === false && latest.state) renderDownloads(latest.state); });
+  .then(() => { if (takeHint === false && uiState.view.hasState) renderDownloads(uiState.view); });
 
 // field is a row of squares: what an empty list waits to fill, or (off)
 // hollow, with the one that failed in red, while the engine is away.
@@ -733,7 +733,7 @@ function renderVersion(m) {
 // VPN dropped (the engine's vpnDown), and a toast once they go on.
 let vpnWasDown = false;
 function renderVPN(m) {
-  const down = !!(m.connected && m.state && m.state.vpnDown);
+  const down = !!(m.connected && m.vpnDown);
   $("vpnWarn").hidden = !down;
   if (vpnWasDown && !down && m.connected) toast("VPN connected again. Downloads continue.");
   vpnWasDown = down;
@@ -748,7 +748,7 @@ let recordedSeen = "";
 function renderUpdate(m) {
   const note = $("updateNote");
   const s = m.settings;
-  const u = m.connected && m.state && m.state.update;
+  const u = m.connected && m.update;
   let want = null;
   if (m.connected && s) {
     const act = updateNote(s.seenVersion, m.engineVersion);
@@ -764,7 +764,7 @@ function renderUpdate(m) {
           el("button", { class: "primary small", disabled: !!u.installing, onclick: () => call("installUpdate", {}).catch((e) => toast(e.message, true)) }, u.installing ? "Downloading update…" : "Update now"),
           " ", link(u.url, "see the release"), u.error ? el("div", { role: "alert" }, u.error) : null] };
     // Only the Downloads window offers the extension, and only to someone who hasn't opted out (noExtension): closing it asks again next time.
-    } else if (Host.openDownloads && m.state && m.state.addExtension && !closedNotes.has("ext")) {
+    } else if (Host.openDownloads && m.addExtension && !closedNotes.has("ext")) {
       // The buttons look the browsers up: only when the note is drawn, not at each redraw.
       want = { key: "ext", text: note.dataset.key === "ext" ? [] : ["No browser is connected to DMS². ", addExtensionButtons(call, (t) => toast(t, true)), " ",
         el("button", { class: "small", onclick: () => call("setSettings", { noExtension: true }).then(() => { closedNotes.add("ext"); note.hidden = true; }, (e) => toast(e.message, true)) }, "Don't ask again")] };
@@ -783,50 +783,23 @@ function renderUpdate(m) {
     }));
 }
 
-// A click shows at once: the requests still on their way are laid over the
-// engine's state as what they will do (predict), until a state that came
-// after the engine's answer has it. One the engine refuses is taken back.
-const pending = []; // { method, params, answered }
-let engine = null; // what the engine last said, with nothing laid over it
-
-onCall = (method, params, answer) => {
-  if (!engine || !engine.connected || !latest.state || predict(latest.state, method, params) === latest.state) return;
-  const e = { method, params, answered: false };
-  pending.push(e);
-  answer.then(() => { e.answered = true; }, () => { pending.splice(pending.indexOf(e), 1); draw(); });
-  setTimeout(() => { e.answered = true; }, 10000); // an answer that never comes isn't believed for ever
-  draw();
-};
-
-function draw() {
-  const m = engine;
-  render(pending.length && m.connected && m.state
-    ? { ...m, state: pending.reduce((s, e) => predict(s, e.method, e.params), m.state) } : m);
-}
-
-connectUI((m) => {
-  if (!engine || m.state !== engine.state) {
-    for (let i = pending.length - 1; i >= 0; i--) if (pending[i].answered) pending.splice(i, 1);
-  }
-  engine = m;
-  draw();
-});
+onCall = (method, params, answer) => uiState.trackCall(method, params, answer, render);
+connectUI((message) => render(uiState.receive(message)));
 
 function render(m) {
-  latest = m;
   renderConn(m);
   renderVersion(m);
   renderVPN(m);
   syncFolded(m.settings);
   renderUpdate(m);
-  renderAccess(m);
-  renderAsks(m, (id) => { showDetail(id); const c = cards.get(id); if (c) c.root.scrollIntoView({ block: "nearest" }); });
+  renderAccess(m.downloads);
+  renderAsks(m.connected ? m.asks : undefined, (id) => { showDetail(id); const c = cards.get(id); if (c) c.root.scrollIntoView({ block: "nearest" }); });
   // Connected, yet with an error: what is shown is out of date (see TOO_LONG in background/engine.js).
   $("staleWarn").hidden = !(m.connected && m.error);
   $("staleWarn").textContent = (m.connected && m.error) || "";
-  document.querySelector(".tools").hidden = !m.connected || !m.state;
-  if (!m.connected || !m.state) $("addBox").hidden = true;
-  if (!m.connected || !m.state) {
+  document.querySelector(".tools").hidden = !m.connected || !m.hasState;
+  if (!m.connected || !m.hasState) $("addBox").hidden = true;
+  if (!m.connected || !m.hasState) {
     $("list").replaceChildren(m.notInstalled
       ? el("div", { class: "offline" }, field(true),
         el("div", { class: "big" }, "The download engine isn't installed."),
@@ -851,7 +824,7 @@ function render(m) {
   }
   if ($("list").querySelector(".offline")) $("list").replaceChildren();
   if (m.settings) restoreAddDraft();
-  const s = m.state;
+  const s = m;
   fresh($("total"), s.active ? [fmtSpeed(s.speed), fmtETA(s.eta)] : [], () => s.active
     ? [el("b", {}, fmtSpeed(s.speed)), el("small", {}, `${fmtETA(s.eta)} left`)]
     : [el("small", {}, "Idle")]);
