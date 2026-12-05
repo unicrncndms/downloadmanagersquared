@@ -161,6 +161,8 @@ Each connection can get its own WireGuard tunnel, for downloads, torrents or bot
 
 The extension works in Firefox and its relatives (LibreWolf, Waterfox, Floorp), and in Chrome and Edge. Install it in as many as you use: each connects to the same engine. Settings, the download list and the learned sites live in DMS² itself, so every browser shares them; a site learned in Firefox is used for Chrome downloads as well, and the other way round.
 
+**Without the extension:** the engine works alone: add links from the Downloads window (**+ Add**) or by pasting them. While no browser has the extension, the Downloads window shows a note, *No browser is connected to DMS²*, with an *Add to* button for each browser installed here (it opens that browser on the extension's page). Once an extension has connected, the note stays away, except after an update to a new version, when it asks again until one connects. *Don't ask again* on the note, or the switch *Use DMS² without a browser extension* in Settings → DMS² → Help and privacy, turns it off for good; the same page has the *Add to* buttons.
+
 ## Upgrade and uninstall
 
 **Upgrade:** when a newer release is out, the list says so ("DMS² v… is available") and Settings → DMS² → Help and privacy has *Check for updates*; *Update now* checks the DMS² release signature and the downloaded zip's SHA-256, then runs the installer. Or run `dms-engine.exe` from a newer zip. The browser updates the extension from its store (addons.mozilla.org or the Chrome Web Store); in Firefox you can set **Allow automatic updates** to **Off** for it in `about:addons`.
