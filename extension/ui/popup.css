@@ -90,7 +90,8 @@ body:has(main .void) #pauseAll:disabled { display: none; } /* no downloads: noth
 main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); background: var(--bg); }
 /* Measure the space available to the cards after the scrollbar. */
 #list { container-type: inline-size; }
-#listScroll { position: relative; container-type: inline-size; }
+/* Keep the card layout width steady if a resize makes the list start or stop scrolling. */
+#listScroll { position: relative; container-type: inline-size; scrollbar-gutter: stable; }
 /* Exit copies follow the scroller and leave the live list's layout and controls immediately. */
 #listExits { position: absolute; inset: 0 0 auto; pointer-events: none; }
 #floatingExits { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
@@ -352,8 +353,6 @@ details.files-fold > summary h3, .detail details.files-fold > summary h3 { displ
 /* Details: one download, beside the list. In the popup a sheet over its lower half. */
 .detail { width: 360px; flex: none; overflow-y: auto; overflow-x: hidden; padding: var(--s3) var(--s4) var(--s4); border-left: 1px solid var(--line);
   background: var(--panel); font-size: 12px; container-type: inline-size; }
-#detail { animation: side .22s var(--ease); }
-@keyframes side { from { opacity: 0; transform: translateX(20px); } }
 .detail-head { display: flex; align-items: center; gap: var(--s2); }
 .detail-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 /* The squares as wide as the pane allows, each a whole pixel size. */
@@ -370,11 +369,10 @@ details.files-fold > summary h3, .detail details.files-fold > summary h3 { displ
 .share i { border-radius: 2px; background: currentColor; }
 @media (max-width: 759px) {
   .detail { border: 0; border-top: 1px solid var(--accent); box-shadow: 0 -10px 28px rgba(0, 0, 0, .3); }
-  #detail { position: fixed; inset: 46% 0 0 0; width: auto; z-index: 20; animation: sheet .22s var(--ease); }
+  #detail { position: fixed; inset: 46% 0 0 0; width: auto; z-index: 20; }
   /* The list can still scroll its last rows out from under the sheet. */
   .detailing main { padding-bottom: 56vh; }
 }
-@keyframes sheet { from { opacity: 0; transform: translateY(28px); } }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s1) var(--s3); margin: 0; }
 .facts .linklike { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .facts .linklike:hover { text-decoration: underline; }

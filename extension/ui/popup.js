@@ -12,20 +12,30 @@ let queue = { at: new Map(), len: 0 }; // each queued download's place in the wh
 // over its lower half (the popup): a row never grows, so the list keeps its
 // shape. The opened download's row puts its Details into body (card.js).
 const detail = { id: "", body: $("detailBody"), title: $("detailTitle") };
+const detailPanel = $("detail"), detailSheet = matchMedia("(max-width: 759px)");
+let detailEntrance;
 // quiet: from inside a draw, which goes on to show it itself.
 function showDetail(id, quiet) {
   withListMotion(() => {
     detail.id = id;
     saveSpot();
-    cancelExit($("detail"));
-    $("detail").hidden = false;
+    const opening = detailPanel.hidden;
+    cancelExit(detailPanel);
+    detailPanel.hidden = false;
     document.body.classList.add("detailing");
+    // Choose the entrance when opening so crossing the sheet breakpoint cannot replay it.
+    if (opening && !calm.matches) {
+      detailEntrance = playMotion(detailPanel, [
+        { opacity: 0, transform: detailSheet.matches ? "translateY(28px)" : "translateX(20px)" },
+        { opacity: 1, transform: "none" },
+      ], 220);
+    }
     if (!quiet && latest.state) renderDownloads(latest.state);
   });
   if (quiet) return;
   // Under the sheet the row would be covered: it goes to the top of what is left of the list.
   const row = $("list").querySelector(".card.detailed");
-  if (row && matchMedia("(max-width: 759px)").matches) row.scrollIntoView({ block: "start" });
+  if (row && detailSheet.matches) row.scrollIntoView({ block: "start" });
 }
 function closeDetail() {
   const row = $("list").querySelector(".card.detailed");
@@ -39,8 +49,8 @@ function closeDetail() {
   if (row) row.focus();
 }
 function hideDetail() {
-  const narrow = matchMedia("(max-width: 759px)").matches;
-  hideWithExit($("detail"), [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: narrow ? "0 20px" : "16px 0" }]);
+  hideWithExit(detailPanel, [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: detailSheet.matches ? "0 20px" : "16px 0" }]);
+  detailEntrance?.cancel();
 }
 $("detailClose").append(icon("close"));
 
@@ -250,24 +260,74 @@ function renderStrip(s) {
     wider ||= text.length !== speed.textContent.length;
     speed.textContent = text;
   });
-  if (changed || wider || many !== wasMany) fitStrip(); // measuring forces a layout: only when the strip changed (and on resize)
+  if (!stripResize && (changed || wider || many !== wasMany)) fitStrip();
+}
+
+const strip = $("strip");
+let stripResize, stripFades = [];
+
+function cancelStripFades() {
+  for (const fade of stripFades) fade.cancel();
+  stripFades = [];
 }
 
 // fitStrip keeps the strip on one line. The window's gets the short names
 // when the full ones don't fit, and only the colours and speeds when the
 // short ones don't either; the popup's, which has the short names already,
 // first drops "idle" and "busy", then the names (each still says its name on hover).
-function fitStrip() {
-  const strip = $("strip");
+async function fitStrip(fadeLabels = false) {
+  cancelStripFades();
+  const previous = strip.classList.contains("tighter") ? 2 : Number(strip.classList.contains("tight"));
+  const setFit = (fit) => {
+    strip.classList.toggle("tight", fit >= 1);
+    strip.classList.toggle("tighter", fit === 2);
+  };
+  const labels = fadeLabels && !calm.matches ? [...strip.querySelectorAll(".nm, .chip.idle .muted, .chip .busy")] : [];
+  const visible = () => labels.filter((label) => label.offsetWidth);
+  const before = visible();
+
   // The chips reach 4px past the strip by design (their hover box); that is not running out of room.
   // In the popup it may take two lines (its max-height), not a third.
   const over = () => strip.scrollWidth > strip.clientWidth + 5 || strip.scrollHeight > strip.clientHeight + 1;
-  strip.classList.remove("tight", "tighter");
-  if (over()) strip.classList.add("tight");
-  if (over()) strip.classList.add("tighter");
+  let fit = 0;
+  setFit(fit);
+  while (fit < 2 && over()) setFit(++fit);
+  if (fit === previous || !labels.length) return;
+
+  const after = visible();
+  const leaving = before.filter((label) => !after.includes(label));
+  const arriving = after.filter((label) => !before.includes(label));
+  if (leaving.length) {
+    // Opacity alone moves during the fade. Commit the new widths once between the two fades.
+    setFit(previous);
+    stripFades = leaving.map((label) => playMotion(label, [{ opacity: 1 }, { opacity: 0 }], 80));
+    for (const fade of stripFades) fade.effect.updateTiming({ fill: "forwards" });
+    try { await Promise.all(stripFades.map((fade) => fade.finished)); } catch { return; }
+    setFit(fit);
+    cancelStripFades();
+  }
+  stripFades = arriving.map((label) => playMotion(label, [{ opacity: 0 }, { opacity: 1 }], 100));
 }
-addEventListener("resize", fitStrip);
-document.fonts.ready.then(fitStrip); // the first measure may come before Rubik: its letters are wider
+
+let viewportWidth = window.innerWidth;
+addEventListener("resize", () => {
+  if (viewportWidth === window.innerWidth) return;
+  viewportWidth = window.innerWidth;
+  detailEntrance?.cancel();
+  cancelExit(detailPanel);
+  cancelStripFades();
+  clearTimeout(stripResize);
+  // Keep the last fit while dragging and only measure and fade once the width settles.
+  stripResize = setTimeout(() => { stripResize = 0; fitStrip(true); }, 150);
+});
+calm.addEventListener("change", () => {
+  if (!calm.matches) return;
+  detailEntrance?.cancel();
+  if (!stripResize) fitStrip();
+});
+document.fonts.ready.then(() => {
+  if (!stripResize) fitStrip(); // the first measure may come before Rubik: its letters are wider
+});
 
 // In the Downloads window the header matches the settings page's.
 if (windowHeader()) $("openSettings").hidden = true; // its tabs lead there

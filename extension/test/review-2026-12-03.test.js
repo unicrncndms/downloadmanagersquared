@@ -109,6 +109,7 @@ function popupPage() {
   const ctx = vm.createContext({
     document: doc, console, MutationObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, ResizeObserver: class { observe() {} }, Event: class { constructor(type) { this.type = type; } },
     browser: anything(), navigator: { userAgent: "test" }, matchMedia: () => ({ matches: false, addEventListener() {} }),
+    getComputedStyle: () => ({ getPropertyValue: (name) => name === "--t" ? ".18s" : "ease" }),
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame: () => 0,
     URL, URLSearchParams, Promise, Intl, localStorage: anything(), sessionStorage: anything(), addEventListener() {}, removeEventListener() {},
     Host: {
@@ -124,7 +125,7 @@ test("Review10 a landing page hidden by a magnet link does not block adding it",
   process.on("unhandledRejection", () => {});
   const p = popupPage();
   const scripts = ["lib/version.js", "lib/folder.js", "lib/list.js", "lib/uirules.js", "lib/rows.js", "lib/selection.js", "lib/accent.js", "lib/iface.js", "lib/rpc.js", "lib/permissions.js",
-    "ui/common.js", "ui/menu.js", "ui/card-details.js", "ui/card-pick.js", "ui/card-links.js", "ui/card.js", "ui/asks.js", "ui/access.js", "ui/popup.js"];
+    "ui/common.js", "ui/menu.js", "ui/list-motion.js", "ui/card-details.js", "ui/card-pick.js", "ui/card-links.js", "ui/card.js", "ui/asks.js", "ui/access.js", "ui/popup.js"];
   for (const f of scripts) vm.runInContext(read(f), p.ctx, { filename: f });
   vm.runInContext("latest = { settings: {} }", p.ctx); // what the first engine news would bring
   const type = (id, v) => { p.get(id).value = v; };
