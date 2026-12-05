@@ -27,6 +27,7 @@ type Entry interface {
 	ID() string
 	Status() download.Status
 	Running() bool // holds a slot, unless Retrying
+	Active() bool  // is in the swarm, even without a slot
 	Start()
 	Stop(as download.Status)
 	Path() string
@@ -35,6 +36,18 @@ type Entry interface {
 	VPN() paths.Mode
 	PauseForVPN()
 	WaitingForVPN() bool
+	DriveBack() bool
+
+	// DeleteFiles removes only this entry's finished output with del.
+	DeleteFiles(del func(string) error) error
+	// Files is the list for choosing torrent files, nil if unavailable.
+	Files() []download.FileSummary
+	// Log is the activity log, nil for an entry that keeps none.
+	Log() []download.Event
+	Browser() string
+	Group() string
+	InfoHash() string
+	RestartCost() (bytes int64, filename string)
 
 	// Resume lets a stopped entry run again.
 	Resume()
@@ -58,12 +71,6 @@ type Entry interface {
 // slot (seeding, or fetching metadata); more wait until one stops. Each is a
 // library torrent per line with its own peers, so hundreds at once would swamp the process.
 const MaxSlotless = 50
-
-// isActive is whether e is in the swarm, for entries that can say.
-func isActive(e Entry) bool {
-	a, ok := e.(interface{ Active() bool })
-	return ok && a.Active()
-}
 
 type Queue struct {
 	dir string
@@ -500,7 +507,7 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 		} else if e.WaitingForVPN() {
 			e.Resume() // a tunnel came up
 		}
-		if w, ok := e.(interface{ DriveBack() bool }); ok && w.DriveBack() {
+		if e.DriveBack() {
 			e.Resume() // its drive is back
 		}
 		if now[e.ID()] { // started by hand: it runs outside the count
@@ -520,7 +527,7 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 		}
 		switch {
 		case e.Running() && e.Retrying():
-		case !e.Running() && isActive(e):
+		case !e.Running() && e.Active():
 			slotless++
 		case e.Running():
 			running++
@@ -544,7 +551,7 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 			break
 		}
 		q.startIfListed(e)
-		if isActive(e) {
+		if e.Active() {
 			slotless++
 		}
 	}

@@ -652,10 +652,8 @@ func (e *Engine) Finished(d *download.Download) {
 	}
 	var group []download.Summary
 	for _, j := range e.queue.List() {
-		if o, ok := j.(*download.Download); ok {
-			if o.Group() == s.Group {
-				group = append(group, o.Summary())
-			}
+		if j.Group() == s.Group {
+			group = append(group, j.Summary())
 		}
 	}
 	title, msg, ok := groupNotice(group)
@@ -847,12 +845,14 @@ func (e *Engine) moveTorrent(t *torrent.Torrent, m paths.Mode) error {
 // chooseTorrentVPN answers a new torrent's VPN question, moving it to the
 // session of that mode before it joins the swarm.
 func (e *Engine) chooseTorrentVPN(id, vpn string) (*torrent.Torrent, error) {
-	j, err := e.queue.Get(id)
+	t, err := e.getTorrent(id)
 	if err != nil {
+		if errors.Is(err, errNotTorrent) {
+			return nil, fmt.Errorf("%q isn't waiting for a VPN choice", id)
+		}
 		return nil, err
 	}
-	t, ok := j.(*torrent.Torrent)
-	if !ok || !t.State().AskVPN || t.Active() {
+	if !t.State().AskVPN || t.Active() {
 		return nil, fmt.Errorf("%q isn't waiting for a VPN choice", id)
 	}
 	st := t.State()

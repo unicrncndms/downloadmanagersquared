@@ -26,19 +26,28 @@ type fake struct {
 	deleted  bool
 }
 
-func (f *fake) ID() string                { return f.id }
-func (f *fake) Status() download.Status   { return f.status }
-func (f *fake) Running() bool             { return f.running }
-func (f *fake) Path() string              { return "" }
-func (f *fake) Summary() download.Summary { return download.Summary{ID: f.id, Status: f.status} }
-func (f *fake) VPN() paths.Mode           { return f.mode }
-func (f *fake) Yields() bool              { return f.yields }
-func (f *fake) Rejoins() bool             { return f.rejoins && !f.running }
-func (f *fake) Retrying() bool            { return f.retrying }
-func (f *fake) Added() time.Time          { return f.added }
-func (f *fake) WaitingForVPN() bool       { return f.status == download.StatusPaused && f.waitVPN }
-func (f *fake) Resume()                   { f.Stop(download.StatusQueued) }
-func (f *fake) Discard(deleteFiles bool)  { f.Stop(download.StatusPaused); f.deleted = deleteFiles }
+func (f *fake) ID() string                           { return f.id }
+func (f *fake) Status() download.Status              { return f.status }
+func (f *fake) Running() bool                        { return f.running }
+func (f *fake) Path() string                         { return "" }
+func (f *fake) Active() bool                         { return false }
+func (f *fake) DriveBack() bool                      { return false }
+func (f *fake) DeleteFiles(func(string) error) error { return nil }
+func (f *fake) Files() []download.FileSummary        { return nil }
+func (f *fake) Log() []download.Event                { return nil }
+func (f *fake) Browser() string                      { return "" }
+func (f *fake) Group() string                        { return "" }
+func (f *fake) InfoHash() string                     { return "" }
+func (f *fake) RestartCost() (int64, string)         { return 0, "" }
+func (f *fake) Summary() download.Summary            { return download.Summary{ID: f.id, Status: f.status} }
+func (f *fake) VPN() paths.Mode                      { return f.mode }
+func (f *fake) Yields() bool                         { return f.yields }
+func (f *fake) Rejoins() bool                        { return f.rejoins && !f.running }
+func (f *fake) Retrying() bool                       { return f.retrying }
+func (f *fake) Added() time.Time                     { return f.added }
+func (f *fake) WaitingForVPN() bool                  { return f.status == download.StatusPaused && f.waitVPN }
+func (f *fake) Resume()                              { f.Stop(download.StatusQueued) }
+func (f *fake) Discard(deleteFiles bool)             { f.Stop(download.StatusPaused); f.deleted = deleteFiles }
 
 func (f *fake) Saved() (string, any) {
 	kind := "downloads"

@@ -71,8 +71,13 @@ func (d *Download) startFolderLocked() {
 
 // RestartCost is the bytes an engine restart now would download again: those
 // freed of a large Entry under way, whose decompressor lives only in memory,
-// also while parked. 0 for a part of a Set (see Set.RestartCost).
-func (d *Download) RestartCost() int64 {
+// also while parked. 0 for a part of a Set (see Set.RestartCost). It also
+// gives the archive name for the warning.
+func (d *Download) RestartCost() (int64, string) {
+	return d.restartBytes(), d.Summary().Filename
+}
+
+func (d *Download) restartBytes() int64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if fr := cmp.Or(d.fold, d.parked); fr != nil {

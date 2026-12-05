@@ -29,9 +29,7 @@ func (e *Engine) RestartCost() RestartCost {
 		}
 	}
 	for _, j := range e.queue.List() {
-		if d, ok := j.(*download.Download); ok {
-			add(d.RestartCost(), d.Summary().Filename)
-		}
+		add(j.RestartCost())
 	}
 	e.setsMu.Lock()
 	for _, s := range e.sets {

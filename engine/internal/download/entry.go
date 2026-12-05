@@ -10,6 +10,11 @@ import (
 	"downloadmanagersquared/engine/internal/paths"
 )
 
+// HTTP downloads have no swarm activity, file choices or info hash.
+func (d *Download) Active() bool         { return false }
+func (d *Download) Files() []FileSummary { return nil }
+func (d *Download) InfoHash() string     { return "" }
+
 // Resume lets a stopped download run again: back in the queue.
 func (d *Download) Resume() { d.Stop(StatusQueued) }
 

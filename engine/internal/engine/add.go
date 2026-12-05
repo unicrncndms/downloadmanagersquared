@@ -604,9 +604,10 @@ func (e *Engine) addTorrent(st torrent.State, vpn string) (string, error) {
 	// insert are one step, so two concurrent adds of one torrent cannot both miss.
 	e.torrentAdd.Lock()
 	defer e.torrentAdd.Unlock()
+	hash := t.InfoHash()
 	for _, d := range e.queue.List() {
-		if o, ok := d.(*torrent.Torrent); ok && o.InfoHash() == t.InfoHash() {
-			return o.ID(), nil
+		if d.InfoHash() == hash {
+			return d.ID(), nil
 		}
 	}
 	if afterTorrentScan != nil {

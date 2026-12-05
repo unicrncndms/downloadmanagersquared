@@ -80,8 +80,8 @@ func TestAddedTorrentIsListedAndSurvivesARestart(t *testing.T) {
 	defer e.Shutdown()
 	e.schedule()
 	j, _ := e.queue.Get(id)
-	if s := summaryOf(t, e, id); s.Status != torrent.StatusMetadata || !j.(*torrent.Torrent).Active() {
-		t.Fatalf("after restart the torrent is %q (active %v), want fetching metadata again", s.Status, j.(*torrent.Torrent).Active())
+	if s := summaryOf(t, e, id); s.Status != torrent.StatusMetadata || !j.Active() {
+		t.Fatalf("after restart the torrent is %q (active %v), want fetching metadata again", s.Status, j.Active())
 	}
 }
 
@@ -166,7 +166,7 @@ func TestSeedingTorrentKeepsSeedingAfterARestartWithoutASlot(t *testing.T) {
 	}
 	j, _ := e.queue.Get(seed)
 	waitFor(t, "the restored torrent to seed again", 10*time.Second, func() bool {
-		return j.(*torrent.Torrent).Active() && j.Status() == torrent.StatusSeeding
+		return j.Active() && j.Status() == torrent.StatusSeeding
 	})
 }
 
@@ -464,8 +464,8 @@ func TestResumedSeedingTorrentSeedsWithoutASlot(t *testing.T) {
 	e.schedule()
 	h, _ := e.queue.Get(http)
 	defer h.Stop(download.StatusPaused)
-	if !h.Running() || j.Running() || !j.(*torrent.Torrent).Active() {
-		t.Fatalf("http running %v, seeding torrent running %v active %v; want the torrent seeding beside it", h.Running(), j.Running(), j.(*torrent.Torrent).Active())
+	if !h.Running() || j.Running() || !j.Active() {
+		t.Fatalf("http running %v, seeding torrent running %v active %v; want the torrent seeding beside it", h.Running(), j.Running(), j.Active())
 	}
 }
 

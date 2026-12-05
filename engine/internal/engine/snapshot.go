@@ -94,11 +94,7 @@ func (e *Engine) updateSnapshot(dt time.Duration) {
 	browsers := []string{} // each download's browser, for Record recipe
 	for _, d := range e.queue.List() {
 		sums = append(sums, d.Summary())
-		b := ""
-		if hd, ok := d.(*download.Download); ok {
-			b = hd.Browser()
-		}
-		browsers = append(browsers, b)
+		browsers = append(browsers, d.Browser())
 	}
 	speeds := map[string]float64{}
 	var total float64

@@ -94,8 +94,8 @@ func TestReview34VPNWaitClearedWhenTorrentMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	j, _ := e.queue.Get(id)
-	j.(*torrent.Torrent).PauseForVPN()
-	if !j.(*torrent.Torrent).WaitingForVPN() {
+	j.PauseForVPN()
+	if !j.WaitingForVPN() {
 		t.Fatal("setup: torrent not waiting for the VPN")
 	}
 	if _, err := e.Call(nil, "setSettings", []byte(`{"vpnTorrent":"off"}`)); err != nil {

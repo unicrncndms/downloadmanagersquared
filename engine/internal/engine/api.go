@@ -210,7 +210,9 @@ func jobCall(f func(e *Engine, j queue.Entry, p idParams) (any, error)) handler 
 	})
 }
 
-// getTorrent is the torrent with this id.
+var errNotTorrent = errors.New("is not a torrent")
+
+// getTorrent is for operations that need a torrent's swarm or file choices.
 func (e *Engine) getTorrent(id string) (*torrent.Torrent, error) {
 	j, err := e.queue.Get(id)
 	if err != nil {
@@ -218,7 +220,7 @@ func (e *Engine) getTorrent(id string) (*torrent.Torrent, error) {
 	}
 	t, ok := j.(*torrent.Torrent)
 	if !ok {
-		return nil, fmt.Errorf("%q is not a torrent", id)
+		return nil, fmt.Errorf("%q %w", id, errNotTorrent)
 	}
 	return t, nil
 }
@@ -328,14 +330,8 @@ var methods = map[string]handler{
 		if !j.Summary().Actions.DeleteFile {
 			return nil, errors.New("only a finished download's file can be deleted")
 		}
-		var err error
-		if tor, ok := j.(*torrent.Torrent); ok {
-			err = tor.DeleteFiles(recycleFile) // its own files only: its folder can hold others'
-		} else if dl, ok := j.(*download.Download); ok {
-			err = dl.DeleteFiles(recycleFile) // a Download as folder: only what it extracted
-		} else {
-			err = recycleFile(j.Path())
-		}
+		// Its own files only: a torrent's or Download as folder's folder can hold others'.
+		err := j.DeleteFiles(recycleFile)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
@@ -387,10 +383,7 @@ var methods = map[string]handler{
 		if err != nil {
 			return nil, err
 		}
-		var files []download.FileSummary
-		if t, ok := j.(*torrent.Torrent); ok {
-			files = t.Files()
-		}
+		files := j.Files()
 		if files == nil {
 			files = []download.FileSummary{}
 		}
@@ -401,10 +394,11 @@ var methods = map[string]handler{
 		if err != nil {
 			return nil, err
 		}
-		if d, ok := j.(*download.Download); ok {
-			return d.Log(), nil
+		events := j.Log()
+		if events == nil {
+			events = []download.Event{} // torrents keep no log
 		}
-		return []download.Event{}, nil // torrents keep no log
+		return events, nil
 	}),
 	"chooseVpn": ack(func(e *Engine, p vpnParams) error {
 		_, err := e.chooseTorrentVPN(p.ID, p.VPN)

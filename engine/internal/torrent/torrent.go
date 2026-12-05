@@ -273,6 +273,14 @@ func (t *Torrent) ID() string { return t.st.ID }
 // whatever magnet or .torrent it was added from.
 func (t *Torrent) InfoHash() string { return t.hash }
 
+// Torrents have no activity log, browser, group, drive retry or extraction
+// to download again after a restart.
+func (t *Torrent) Log() []download.Event        { return nil }
+func (t *Torrent) Browser() string              { return "" }
+func (t *Torrent) Group() string                { return "" }
+func (t *Torrent) DriveBack() bool              { return false }
+func (t *Torrent) RestartCost() (int64, string) { return 0, "" }
+
 func (t *Torrent) Status() download.Status {
 	t.mu.Lock()
 	defer t.mu.Unlock()

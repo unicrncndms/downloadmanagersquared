@@ -218,8 +218,8 @@ func TestNewTorrentAsksAboutTheVPNBeforeJoiningTheSwarm(t *testing.T) {
 	}
 	j, _ := e.queue.Get(id)
 	e.schedule()
-	if s := summaryOf(t, e, id); s.Status != torrent.StatusChoosing || !s.AskVPN || j.(*torrent.Torrent).Active() {
-		t.Fatalf("new magnet is %q, asking %v, active %v; want it waiting for the VPN question, out of the swarm", s.Status, s.AskVPN, j.(*torrent.Torrent).Active())
+	if s := summaryOf(t, e, id); s.Status != torrent.StatusChoosing || !s.AskVPN || j.Active() {
+		t.Fatalf("new magnet is %q, asking %v, active %v; want it waiting for the VPN question, out of the swarm", s.Status, s.AskVPN, j.Active())
 	}
 
 	// Use VPN: it joins only through tunnels, and with none up it waits.
