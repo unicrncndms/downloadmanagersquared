@@ -764,7 +764,7 @@ function renderUpdate(m) {
           el("button", { class: "primary small", disabled: !!u.installing, onclick: () => call("installUpdate", {}).catch((e) => toast(e.message, true)) }, u.installing ? "Downloading update…" : "Update now"),
           " ", link(u.url, "see the release"), u.error ? el("div", { role: "alert" }, u.error) : null] };
     // Only the Downloads window offers the extension, and only to someone who hasn't opted out (noExtension): closing it asks again next time.
-    } else if (Host.openDownloads && m.state && m.state.addExtension) {
+    } else if (Host.openDownloads && m.state && m.state.addExtension && !closedNotes.has("ext")) {
       // The buttons look the browsers up: only when the note is drawn, not at each redraw.
       want = { key: "ext", text: note.dataset.key === "ext" ? [] : ["No browser is connected to DMS². ", addExtensionButtons(call, (t) => toast(t, true)), " ",
         el("button", { class: "small", onclick: () => call("setSettings", { noExtension: true }).then(() => { closedNotes.add("ext"); note.hidden = true; }, (e) => toast(e.message, true)) }, "Don't ask again")] };

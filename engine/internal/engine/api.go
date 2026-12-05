@@ -687,13 +687,16 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) hello {
 			pending = append(pending, r)
 		}
 	}
-	h := hello{Settings: e.settings.clone(), State: e.snapshot, Version: Version, Clash: relver.Clash(Version, p.Version)}
 	e.mu.Unlock()
 	if first { // settingsMu comes before e.mu, so not under it; done before the answer, so a quit right after still has it
 		if _, err := e.applySettings(func(s *Settings) { s.ExtensionSeen = Version }); err != nil {
 			log.Printf("could not save that an extension connected: %v", err)
 		}
 	}
+	// The settings the answer carries are taken after that save, so they are not older than what the save sent this connection.
+	e.mu.Lock()
+	h := hello{Settings: e.settings.clone(), State: e.snapshot, Version: Version, Clash: relver.Clash(Version, p.Version)}
+	e.mu.Unlock()
 	if h.Clash {
 		log.Printf("the extension is v%s but the engine is v%s: they may not work together", p.Version, Version)
 	}
