@@ -93,7 +93,7 @@ function activityPart(id) {
     activityAt = Date.now();
     let events = [];
     try { events = await call("downloadLog", { id }); } catch { return; }
-    activity = logLines(events, (ifc) => ifaceName(ifc, latest.state, latest.settings));
+    activity = logLines(events, (ifc) => ifaceName(ifc, uiState.view, uiState.view.settings));
     copy.hidden = false;
     // The time leads each line, quietly: it is the first 19 characters (lib/list.js logLines).
     const sig = JSON.stringify(activity);

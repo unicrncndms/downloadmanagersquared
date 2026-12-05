@@ -69,7 +69,7 @@ function pickStep(id) {
       dir.root,
       files.length > 1 ? el("div", { class: "muted" }, "In a folder named after the torrent") : "",
       el("div", { class: "actions" },
-        el("button", { class: "small primary", onclick: () => act("chooseFiles", { id, files: boxes.map((b) => b.checked), dir: dir.get() || latest.settings.saveDir, ...(d.askVpn ? { vpn: vpnValue() } : {}) }, "Download queued") }, "Download"),
+        el("button", { class: "small primary", onclick: () => act("chooseFiles", { id, files: boxes.map((b) => b.checked), dir: dir.get() || uiState.view.settings.saveDir, ...(d.askVpn ? { vpn: vpnValue() } : {}) }, "Download queued") }, "Download"),
         el("button", { class: "small", onclick: () => act("remove", { id, deleteFile: false }, "Cancelled") }, "Cancel"))));
   }
 

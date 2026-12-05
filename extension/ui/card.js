@@ -54,15 +54,15 @@ function makeLine(id) {
   let sig = "";
   function update(d) {
     cur = d;
-    root.classList.toggle("sel", selected.has(id));
+    root.classList.toggle("sel", uiState.isSelected(id));
     // What the line shows, cheaply: a finished download hardly ever changes, and its summary costs more than this.
     const can = d.actions || {};
     const links = d.links || {};
     const s = [d.filename, d.url, d.size, d.active, can.showInFolder, can.open, can.again, can.deleteFile,
-      ...Object.keys(links).map((i) => i + links[i].bytes + ifaceName(i, latest.state, latest.settings))].join("\n");
+      ...Object.keys(links).map((i) => i + links[i].bytes + ifaceName(i, uiState.view, uiState.view.settings))].join("\n");
     if (s === sig) return;
     sig = s;
-    const summary = finishedSummary(d, (i) => ifaceName(i, latest.state, latest.settings));
+    const summary = finishedSummary(d, (i) => ifaceName(i, uiState.view, uiState.view.settings));
     name.textContent = name.title = d.filename || d.url;
     size.textContent = d.size > 0 ? fmtBytes(d.size) : "";
     size.title = summary;
@@ -84,7 +84,7 @@ function folderChooser(getId, current, chosen, other) {
     if (!box.hidden) { setPartHidden(box, true); return; }
     box.replaceChildren(
       ...(other === null ? [] : [el("button", { class: "choice other", type: "button", onclick: () => { setPartHidden(box, true); (other || (() => act("pickFolder", { id: getId() })))(); } }, "Choose folder…")]),
-      ...folderChoices(latest.settings, current()).map((dir) =>
+      ...folderChoices(uiState.view.settings, current()).map((dir) =>
         el("button", { class: "choice", type: "button", title: dir, onclick: () => { setPartHidden(box, true); chosen(dir); } }, dir)));
     setPartHidden(box, false);
   };
@@ -100,7 +100,7 @@ function folderChooser(getId, current, chosen, other) {
 // folder picked for the popup's next opening. Without keep the popup offers
 // the recent folders alone.
 function folderControl(start, keep) {
-  const saveDir = () => (latest.settings && latest.settings.saveDir) || "";
+  const saveDir = () => (uiState.view.settings && uiState.view.settings.saveDir) || "";
   let dir = sameFolder(start, saveDir()) ? "" : start || "";
   const path = el("b", { class: "path" });
   const paint = () => { path.textContent = dir || saveDir(); };
@@ -272,7 +272,7 @@ function chunkGrid(rows) {
         }
         return;
       }
-      const by = (d.mapBy || []).map((ifc) => ifaceHue(ifc, latest.state));
+      const by = (d.mapBy || []).map((ifc) => ifaceHue(ifc, uiState.view));
       const part = partTiles(d.mapPart, map.length);
       const sig = map + (d.mapFill || "") + (d.mapPart || "") + by.join();
       if (sig === shown) return;
@@ -516,7 +516,7 @@ function makeCard(id) {
     const torrent = d.kind === "torrent";
     const done = finished(d) && d.label !== "Checksum mismatch";
     syncDetail();
-    root.classList.toggle("sel", selected.has(id));
+    root.classList.toggle("sel", uiState.isSelected(id));
     // A finished line never changes: with thousands listed, redrawing each every second adds up.
     const sig = done ? JSON.stringify(d) + details.open : "";
     if (done && sig === lineSig) return;
@@ -555,16 +555,16 @@ function makeCard(id) {
     bigGrid.update(details.open && !done ? d : null, details.open && reserveGrid);
     bigSpeed.textContent = details.open ? nm.main : "";
     bigLeft.textContent = details.open ? [s.left, d.status === "running" ? `${fmtETA(d.eta)} left` : ""].filter(Boolean).join(" · ") : "";
-    const up = seedLine(d, latest.settings);
+    const up = seedLine(d, uiState.view.settings);
     const errIfc = s.error ? errorSource(d) : "";
     const leftText = resting && ["Waiting for VPN", "Waiting for drive"].includes(d.label) ? "" : s.error ? s.error : resting && d.note === "kept until its set is extracted" ? d.note : choosing && nFiles ? `${plural(nFiles, "file")} · ${fmtBytes(d.filesSize || 0)}` : seeding ? up : "";
-    const leftSig = [leftText, errIfc && ifaceName(errIfc, latest.state, latest.settings), errIfc && ifaceHue(errIfc, latest.state)].join("|");
+    const leftSig = [leftText, errIfc && ifaceName(errIfc, uiState.view, uiState.view.settings), errIfc && ifaceHue(errIfc, uiState.view)].join("|");
     if (left.dataset.sig !== leftSig) {
       left.dataset.sig = leftSig;
       if (errIfc) { // the error leads with its connection's dot and name
         const dot = el("i", { class: "dot" });
-        dot.style.color = ifaceHue(errIfc, latest.state);
-        left.replaceChildren(dot, ifaceName(errIfc, latest.state, latest.settings) + ": " + leftText);
+        dot.style.color = ifaceHue(errIfc, uiState.view);
+        left.replaceChildren(dot, ifaceName(errIfc, uiState.view, uiState.view.settings) + ": " + leftText);
       } else left.textContent = leftText;
     }
     left.classList.toggle("bad", !!s.error);
@@ -572,28 +572,28 @@ function makeCard(id) {
     // Queued on one line: its number and its section say that it waits.
     sub.textContent = s.error || slim ? "" : [!seeding && torrent ? up : "", s.sub].filter(Boolean).join(" · ");
     sub.hidden = !sub.textContent;
-    const used = s.error || resting ? [] : viaLinks(d, ((latest.state && latest.state.interfaces) || []).map((x) => x.id));
+    const used = s.error || resting ? [] : viaLinks(d, (uiState.view.interfaces || []).map((x) => x.id));
     via.hidden = mini.hidden = !used.length;
     const count = (ifc) => (torrent ? plural(d.links[ifc].conns, "peer") : plural(d.links[ifc].conns, "request"));
-    const nameOf = (ifc) => ifaceName(ifc, latest.state, latest.settings);
+    const nameOf = (ifc) => ifaceName(ifc, uiState.view, uiState.view.settings);
     // A connection held back (the server busy, backing off) says "busy" in words; why on hover and in Details.
     const held = (ifc) => (d.links[ifc].tone === "warn" ? d.links[ifc].label : "");
     // Each held one with its own reason ("Wi-Fi: Server busy", "Ethernet: Retrying soon"), its first part only.
     const heldText = used.filter((ifc) => held(ifc)).map((ifc) => nameOf(ifc) + ": " + held(ifc).split(" · ")[0]).join(", ");
     busy.textContent = heldText;
     busy.hidden = !heldText;
-    const viaSig = used.map((ifc) => [nameOf(ifc), count(ifc), held(ifc), ifaceHue(ifc, latest.state)]);
+    const viaSig = used.map((ifc) => [nameOf(ifc), count(ifc), held(ifc), ifaceHue(ifc, uiState.view)]);
     const says = (ifc) => [`${nameOf(ifc)}: ${count(ifc)}`, held(ifc)].filter(Boolean).join(" · ");
     const entry = (ifc, text) => {
       const dot = el("i", { class: "dot" });
-      dot.style.color = ifaceHue(ifc, latest.state);
+      dot.style.color = ifaceHue(ifc, uiState.view);
       return el("span", { class: held(ifc) ? "held" : "", title: says(ifc) }, dot, text, held(ifc) ? el("b", {}, " · busy") : null);
     };
     fresh(via, viaSig, () => used.map((ifc) => entry(ifc, `${nameOf(ifc)} ${count(ifc)}`)));
     // By the name: each connection's tile with how many it has open; its name on hover and to a screen reader.
     fresh(mini, viaSig, () => used.map((ifc) => {
       const tile = el("span", { class: "ctile", role: "img", "aria-label": says(ifc), title: says(ifc) }, el("span", {}, String(d.links[ifc].conns)));
-      tile.style.color = ifaceHue(ifc, latest.state);
+      tile.style.color = ifaceHue(ifc, uiState.view);
       if (held(ifc)) tile.classList.add("busy"); // a ring instead of a fill
       return el("span", {}, tile);
     }));
@@ -614,9 +614,9 @@ function makeCard(id) {
     menuNow.hidden = menuNext.hidden = menuLast.hidden = !queued();
     // At an end of the queue an arrow keeps its place, unseen, so pause and ⋯ line up from row to row.
     moveUp.hidden = moveDown.hidden = !queued();
-    const at = queue.at.get(id); // the page's count of the queue (popup.js), not a scan of every download
+    const at = uiState.queue.at.get(id); // the page's count of the queue (ui-state.js), not a scan of every download
     moveUp.style.visibility = queued() && at === 0 ? "hidden" : "";
-    moveDown.style.visibility = queued() && at === queue.len - 1 ? "hidden" : "";
+    moveDown.style.visibility = queued() && at === uiState.queue.len - 1 ? "hidden" : "";
     limitRow.hidden = torrent;
     legend.dataset.tip = `The number on a connection's tile is how many ${torrent ? "peers" : "requests"} it has open. A ring around it means the server is holding it back.`;
     limitLabel.textContent = `Speed limit (${speedUnitLabel()})`;
@@ -631,7 +631,7 @@ function makeCard(id) {
 
     // Download as folder: its switch and the step while it waits for a
     // folder on the card, the rest in its section in Details.
-    const fv = folderView(d, latest.settings);
+    const fv = folderView(d, uiState.view.settings);
     const settled = folderSettled(fv);
     fold.update(fv);
     if (settled || (resting && !(fv && fv.ask))) setPartHidden(fold.row, true);
@@ -662,7 +662,7 @@ function makeCard(id) {
 
     // The interfaces: those with a problem on the card, all in Details.
     const ids = Object.keys(d.links || {}).sort((a, b) =>
-      ifaceName(a, latest.state, latest.settings).localeCompare(ifaceName(b, latest.state, latest.settings)));
+      ifaceName(a, uiState.view, uiState.view.settings).localeCompare(ifaceName(b, uiState.view, uiState.view.settings)));
     // Held back shows on the connection's colour; failed gets a row with why, and Retry.
     const problems = new Set(problemLinks(d));
     const shown = ids.filter((ifc) => problems.has(ifc) && d.links[ifc].tone !== "warn");
@@ -678,10 +678,10 @@ function makeCard(id) {
     if (!details.open) return; // the rest is only drawn while Details is open
     renderLinks(id, d, allConns, allRows, ids);
     const fast = ids.filter((ifc) => d.links[ifc].speed > 0);
-    fresh(share, fast.map((ifc) => [ifc, Math.round(d.links[ifc].speed / 1e5), ifaceHue(ifc, latest.state)]), () => fast.map((ifc) => {
+    fresh(share, fast.map((ifc) => [ifc, Math.round(d.links[ifc].speed / 1e5), ifaceHue(ifc, uiState.view)]), () => fast.map((ifc) => {
       const part = el("i");
       part.style.flexGrow = d.links[ifc].speed;
-      part.style.color = ifaceHue(ifc, latest.state);
+      part.style.color = ifaceHue(ifc, uiState.view);
       return part;
     }));
     share.hidden = fast.length < 2; // one connection has all of it: nothing to compare
@@ -715,8 +715,8 @@ function makeCard(id) {
       [el("dt", {}, k), k === "Save folder" ? linkCell(v, "folder", can.showInFolder && (() => act("showInFolder", { id })), false)
         : k.endsWith("link") ? linkCell(v, "link", null)
         : el("dd", { class: k === "Info hash" ? "mono" : "" }, v)]));
-    const nameOfIfc = (ifc) => ifaceName(ifc, latest.state, latest.settings);
-    summaryLine.textContent = done ? [finishedSummary(d, nameOfIfc), finishedVerdict(d, latest.state && latest.state.interfaces, nameOfIfc)].filter(Boolean).join(" · ") : "";
+    const nameOfIfc = (ifc) => ifaceName(ifc, uiState.view, uiState.view.settings);
+    summaryLine.textContent = done ? [finishedSummary(d, nameOfIfc), finishedVerdict(d, uiState.view.interfaces, nameOfIfc)].filter(Boolean).join(" · ") : "";
     summaryLine.hidden = !summaryLine.textContent;
     const canRename = !!(d.actions || {}).rename;
     nameRow.hidden = !canRename && !d.renameNote;
@@ -727,7 +727,7 @@ function makeCard(id) {
     nameNote.hidden = !d.renameNote;
     fileSection.hidden = !fileFacts.children.length && summaryLine.hidden && dirMove.hidden && nameRow.hidden;
 
-    const mirrors = mirrorRows(d, (ifc) => ifaceName(ifc, latest.state, latest.settings));
+    const mirrors = mirrorRows(d, (ifc) => ifaceName(ifc, uiState.view, uiState.view.settings));
     mirrorSection.hidden = !mirrors.length;
     fresh(mirrorList, mirrors, () => mirrors.flatMap((m) => [
       el("span", { class: "mono one-line", title: m.url }, m.host),
@@ -826,11 +826,11 @@ function makeGroupCard(gid) {
     const ds = g.items.map((i) => i.d);
     title.textContent = name.title = g.summary.name;
     toggle.setAttribute("aria-expanded", String(open));
-    root.classList.toggle("sel", ds.every((d) => selected.has(d.id)));
+    root.classList.toggle("sel", ds.every((d) => uiState.isSelected(d.id)));
     const parts = g.summary.parts;
     count.textContent = `${g.items.length} ${parts ? "parts" : "files"}`;
     root.classList.toggle("parts", parts);
-    const fv = parts ? setFolderView(ds, latest.settings) : null;
+    const fv = parts ? setFolderView(ds, uiState.view.settings) : null;
     foldId = fv ? fv.id : "";
     passId = fv && fv.password ? fv.password.id : "";
     const xv = parts ? extractView(ds, g.summary.extractEta) : null;
@@ -897,8 +897,8 @@ function makeLight(id, promote) {
   let d = null, queuePlace = 0, sig = "";
   function paint() {
     const can = d.actions || {};
-    const at = queue.at.get(id);
-    const s = [d.filename, d.url, d.size, d.label, d.tone, queuePlace, can.pause, can.resume, at, queue.len].join("\n");
+    const at = uiState.queue.at.get(id);
+    const s = [d.filename, d.url, d.size, d.label, d.tone, queuePlace, can.pause, can.resume, at, uiState.queue.len].join("\n");
     if (s === sig) return;
     sig = s;
     paintTile(num, tileOf(d), queuePlace, d.label);
@@ -907,7 +907,7 @@ function makeLight(id, promote) {
     pause.hidden = !can.pause;
     resume.hidden = !can.resume;
     up.style.visibility = at === 0 ? "hidden" : "";
-    down.style.visibility = at === queue.len - 1 ? "hidden" : "";
+    down.style.visibility = at === uiState.queue.len - 1 ? "hidden" : "";
   }
   return {
     root,
@@ -973,7 +973,7 @@ function cardFor(id) {
 
 // Whether any VPN tunnel is set up, so a torrent can be sent through one.
 function hasVpn() {
-  return ((latest.state && latest.state.interfaces) || []).some((i) => i.tunnel);
+  return (uiState.view.interfaces || []).some((i) => i.tunnel);
 }
 
 const DRAG_TYPE = "application/x-dms-download";
@@ -981,12 +981,12 @@ const DRAG_TYPE = "application/x-dms-download";
 // moveDownload moves queued download id onto target: another queued download's
 // id, or "first" or "last".
 function moveDownload(id, target) {
-  const before = moveBefore(latest.state.downloads || [], id, target);
+  const before = moveBefore(uiState.view.downloads || [], id, target);
   if (before !== null) act("move", { id, before });
 }
 
 function removeDownload(id, ask) {
-  const d = (latest.state.downloads || []).find((x) => x.id === id);
+  const d = (uiState.view.downloads || []).find((x) => x.id === id);
   if (!d) return;
   if (!d.partialFile) return removeWithUndo([id]);
   setPartHidden(ask, false);

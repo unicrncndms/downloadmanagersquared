@@ -114,7 +114,7 @@ function popupPage() {
     URL, URLSearchParams, Promise, Intl, localStorage: anything(), sessionStorage: anything(), addEventListener() {}, removeEventListener() {},
     Host: {
       call: (method, params) => { calls.push({ method, params }); return Promise.resolve(method === "add" ? { id: "d1" } : {}); },
-      subscribe: () => () => {}, version: "0", userAgent: null, pageAccess: anything(), openSettings() {}, openUrl() {},
+      subscribe: (update) => { ctx.feed = update; return () => {}; }, version: "0", userAgent: null, pageAccess: anything(), openSettings() {}, openUrl() {},
     },
   });
   ctx.window = ctx;
@@ -125,9 +125,9 @@ test("Review10 a landing page hidden by a magnet link does not block adding it",
   process.on("unhandledRejection", () => {});
   const p = popupPage();
   const scripts = ["lib/version.js", "lib/folder.js", "lib/list.js", "lib/uirules.js", "lib/rows.js", "lib/selection.js", "lib/accent.js", "lib/iface.js", "lib/rpc.js", "lib/permissions.js",
-    "ui/common.js", "ui/menu.js", "ui/list-motion.js", "ui/card-details.js", "ui/card-pick.js", "ui/card-links.js", "ui/card.js", "ui/asks.js", "ui/access.js", "ui/popup.js"];
+    "ui/common.js", "ui/menu.js", "ui/list-motion.js", "ui/card-details.js", "ui/card-pick.js", "ui/card-links.js", "ui/card.js", "ui/asks.js", "ui/access.js", "lib/ui-state.js", "ui/popup.js"];
   for (const f of scripts) vm.runInContext(read(f), p.ctx, { filename: f });
-  vm.runInContext("latest = { settings: {} }", p.ctx); // what the first engine news would bring
+  p.ctx.feed({ settings: {} }); // what the first engine news would bring
   const type = (id, v) => { p.get(id).value = v; };
   type("addUrl", "https://a.test/f.bin");
   p.get("addUrl")._fire("input", { type: "input" });
