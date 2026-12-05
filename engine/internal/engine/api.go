@@ -506,20 +506,8 @@ var methods = map[string]handler{
 		return e.settings.clone(), nil
 	}),
 	"setSettings": with(func(e *Engine, p settingsPatch) (any, error) {
-		if p.SaveDir != nil {
-			if err := e.allowDestination(*p.SaveDir); err != nil {
-				return nil, err
-			}
-			if err := checkSaveDir(*p.SaveDir); err != nil {
-				return nil, err
-			}
-		}
-		if p.FolderRules != nil {
-			for _, rule := range *p.FolderRules {
-				if err := e.allowDestination(rule.Dir); err != nil {
-					return nil, err
-				}
-			}
+		if err := p.validate(e); err != nil {
+			return nil, err
 		}
 		return e.setSettings(p)
 	}),

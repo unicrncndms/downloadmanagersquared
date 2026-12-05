@@ -1,11 +1,80 @@
 package engine
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"downloadmanagersquared/engine/internal/paths"
 )
+
+func testSettingsPatch(t *testing.T, data string) settingsPatch {
+	t.Helper()
+	p, err := decode[settingsPatch](json.RawMessage(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestSettingsPatchCoversWritableFields(t *testing.T) {
+	engineOnly := map[string]bool{
+		"Interfaces": true, "PIARegion": true, "NetworkShares": true,
+		"FolderDirs": true, "ExtensionSeen": true,
+	}
+	for field := range reflect.TypeFor[Settings]().Fields() {
+		patch, writable := settingsFields.patch.FieldByName(field.Name)
+		if writable == engineOnly[field.Name] {
+			t.Errorf("%s writable = %t", field.Name, writable)
+		}
+		if writable && patch.Type != reflect.PointerTo(field.Type) {
+			t.Errorf("%s has patch type %s, want *%s", field.Name, patch.Type, field.Type)
+		}
+		delete(engineOnly, field.Name)
+	}
+	if len(engineOnly) != 0 {
+		t.Fatalf("engine-only list includes unknown fields: %v", engineOnly)
+	}
+}
+
+func TestSettingsPatchPreservesOptionalJSONMembers(t *testing.T) {
+	s := Settings{NotifyDone: true, ShowCapturePopup: true, VPNHTTP: paths.VPNOnly, ExtensionSeen: "older"}
+	p := testSettingsPatch(t, `{
+		"notifyDone": false, "showCapturePopup": false, "SHOWCAPTUREPOPUP": null,
+		"vpnHttp": "unknown", "extensionSeen": 42, "networkShares": true
+	}`)
+	p.merge(&s)
+	if s.NotifyDone || !s.ShowCapturePopup || s.VPNHTTP != paths.VPNOnly || s.ExtensionSeen != "older" || s.NetworkShares != nil {
+		t.Fatalf("unexpected settings after merge: %+v", s)
+	}
+	if _, err := decode[settingsPatch](json.RawMessage(`{"notifyDone":1}`)); err == nil {
+		t.Fatal("patch with a wrong member type was accepted")
+	}
+}
+
+func TestLoadOlderSettingsJSON(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	const old = `{
+		"thresholdBytes": 25000000, "keepAwake": false, "torrentPort": 23456,
+		"vpnTorrent": "vpn", "neverCapture": ["www.example.org"],
+		"interfaces": {"if0": {"name": "Ethernet", "connections": 6}},
+		"mainInterface": "if0", "removedSetting": 42
+	}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, broken := loadSettings(path)
+	if broken || s.ThresholdBytes != 25000000 || s.KeepAwake || s.TorrentPort != 23456 ||
+		s.VPNTorrent != paths.VPNOnly || !reflect.DeepEqual(s.NeverCapture, []string{"example.org"}) {
+		t.Fatalf("older settings lost values, broken = %t: %+v", broken, s)
+	}
+	if s.MainInterface != "if0" || s.Interfaces["if0"] == nil || s.Interfaces["if0"].Connections != 6 ||
+		!s.ShowCapturePopup || !s.PartsParallel || s.DefaultConnections != 4 {
+		t.Fatalf("older settings lost an interface or a default: %+v", s)
+	}
+}
 
 func TestCleanHosts(t *testing.T) {
 	t.Parallel()

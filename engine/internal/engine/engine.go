@@ -1053,7 +1053,7 @@ func (e *Engine) PickSaveFolder() {
 			log.Printf("download folder picker: %v", err)
 		}
 		if dir != "" {
-			e.setSettings(settingsPatch{SaveDir: &dir})
+			e.applySettings(func(s *Settings) { s.SaveDir = dir })
 		}
 	}()
 }

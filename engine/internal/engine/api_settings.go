@@ -3,13 +3,10 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	"downloadmanagersquared/engine/internal/logprivacy"
-	"downloadmanagersquared/engine/internal/paths"
-	"downloadmanagersquared/engine/internal/queue"
 )
 
 // setSettings changes the settings the patch names and applies what follows
@@ -17,134 +14,18 @@ import (
 func (e *Engine) setSettings(p settingsPatch) (Settings, error) {
 	e.settingsMu.Lock() // propagation and the VPN modes follow commit order
 	defer e.settingsMu.Unlock()
-	s, err := e.commitSettings(func(s *Settings) {
-		if p.ForgetNetworkShare != "" {
-			root := shareRoot(p.ForgetNetworkShare)
-			s.NetworkShares = slices.DeleteFunc(s.NetworkShares, func(share string) bool { return share == root })
-		}
-		if p.MainInterface != nil {
-			s.MainInterface = *p.MainInterface
-		}
-		if p.ThresholdBytes != nil {
-			s.ThresholdBytes = *p.ThresholdBytes
-		}
-		if p.ShowCapturePopup != nil {
-			s.ShowCapturePopup = *p.ShowCapturePopup
-		}
-		if p.SaveDir != nil {
-			s.SaveDir = *p.SaveDir
-		}
-		if p.MaxParallel != nil {
-			s.MaxParallel = *p.MaxParallel
-		}
-		if p.UploadLimit != nil {
-			s.UploadLimit = *p.UploadLimit
-		}
-		if p.DownloadLimit != nil {
-			s.DownloadLimit = *p.DownloadLimit
-		}
-		if p.ETAWindowSec != nil {
-			s.ETAWindowSec = *p.ETAWindowSec
-		}
-		if p.DefaultConnections != nil {
-			s.DefaultConnections = *p.DefaultConnections
-		}
-		if p.SeedRatio != nil {
-			s.SeedRatio = *p.SeedRatio
-		}
-		if p.PeersPerLine != nil {
-			s.PeersPerLine = *p.PeersPerLine
-		}
-		if p.SlotlessTorrents != nil {
-			s.SlotlessTorrents = *p.SlotlessTorrents
-		}
-		if p.VPNHTTP != nil {
-			s.VPNHTTP = paths.ParseMode(*p.VPNHTTP, s.VPNHTTP)
-		}
-		if p.VPNTorrent != nil {
-			s.VPNTorrent = paths.ParseMode(*p.VPNTorrent, s.VPNTorrent)
-		}
-		if p.VPNProvider != nil {
-			s.VPNProvider = *p.VPNProvider
-		}
-		if p.FolderDefault != nil {
-			s.FolderDefault = *p.FolderDefault
-		}
-		if p.PartsParallel != nil {
-			s.PartsParallel = *p.PartsParallel
-		}
-		if p.ArchiveKeeping != nil {
-			s.ArchiveKeeping = *p.ArchiveKeeping // normalize puts back one that isn't a choice
-		}
-		if p.IPv6 != nil {
-			s.IPv6 = *p.IPv6
-		}
-		if p.NotifyDone != nil {
-			s.NotifyDone = *p.NotifyDone
-		}
-		if p.KeepAwake != nil {
-			s.KeepAwake = *p.KeepAwake
-		}
-		if p.SpeedUnit != nil {
-			s.SpeedUnit = *p.SpeedUnit // normalize puts back one that isn't a choice
-		}
-		if p.TorrentPort != nil {
-			s.TorrentPort = *p.TorrentPort // normalize picks another when out of range
-		}
-		if p.NeverCapture != nil {
-			s.NeverCapture = *p.NeverCapture
-		}
-		if p.OnExists != nil {
-			s.OnExists = *p.OnExists // normalize puts back one that isn't a choice
-		}
-		if p.FolderRules != nil {
-			s.FolderRules = *p.FolderRules // normalize drops the ones that are no rule
-		}
-		if p.AlwaysCapture != nil {
-			s.AlwaysCapture = *p.AlwaysCapture
-		}
-		if p.Theme != nil {
-			s.Theme = *p.Theme
-		}
-		if p.QueueWindow != nil {
-			s.QueueWindow = *p.QueueWindow // normalize clears a day that is no window
-		}
-		if p.Accent != nil {
-			s.Accent = *p.Accent
-		}
-		if p.ThemeAccent != nil {
-			s.ThemeAccent = *p.ThemeAccent
-		}
-		if p.Tint != nil {
-			s.Tint = *p.Tint
-		}
-		if p.LogPrivacy != nil {
-			s.LogPrivacy = *p.LogPrivacy
-		}
-		if p.DismissedUpdate != nil {
-			s.DismissedUpdate = *p.DismissedUpdate
-		}
-		if p.SeenVersion != nil {
-			s.SeenVersion = *p.SeenVersion
-		}
-		if p.FoldedSections != nil {
-			s.FoldedSections = *p.FoldedSections
-		}
-		if p.NoExtension != nil {
-			s.NoExtension = *p.NoExtension
-		}
-	})
+	s, err := e.commitSettings(p.merge)
 	if err != nil {
 		return Settings{}, err
 	}
-	if p.IPv6 != nil {
+	if p.has("IPv6") {
 		e.refreshInterfaces() // IPv6-only interfaces come or go, the others get new bindings
 	}
 	// The VPN modes apply to every download of that type, not only new ones.
-	if p.VPNHTTP != nil {
+	if p.has("VPNHTTP") {
 		e.setVPNAll(false, s.VPNHTTP)
 	}
-	if p.VPNTorrent != nil {
+	if p.has("VPNTorrent") {
 		e.setVPNAll(true, s.VPNTorrent)
 	}
 	return s, nil
@@ -212,47 +93,6 @@ func (e *Engine) setInterface(p ifacePatch) (Settings, error) {
 			is.Hidden = *p.Hidden
 		}
 	})
-}
-
-type settingsPatch struct {
-	MainInterface      *string       `json:"mainInterface"`
-	ThresholdBytes     *int64        `json:"thresholdBytes"`
-	ShowCapturePopup   *bool         `json:"showCapturePopup"`
-	SaveDir            *string       `json:"saveDir"`
-	MaxParallel        *int          `json:"maxParallel"`
-	UploadLimit        *int64        `json:"uploadLimit"`
-	DownloadLimit      *int64        `json:"downloadLimit"`
-	ETAWindowSec       *int          `json:"etaWindowSec"`
-	DefaultConnections *int          `json:"defaultConnections"`
-	SeedRatio          *float64      `json:"seedRatio"`
-	PeersPerLine       *int          `json:"peersPerLine"`
-	SlotlessTorrents   *int          `json:"slotlessTorrents"`
-	VPNHTTP            *string       `json:"vpnHttp"`
-	VPNTorrent         *string       `json:"vpnTorrent"`
-	VPNProvider        *string       `json:"vpnProvider"`
-	FolderDefault      *bool         `json:"folderDefault"`
-	PartsParallel      *bool         `json:"partsParallel"`
-	ArchiveKeeping     *string       `json:"archiveKeeping"`
-	IPv6               *bool         `json:"ipv6"`
-	NotifyDone         *bool         `json:"notifyDone"`
-	KeepAwake          *bool         `json:"keepAwake"`
-	SpeedUnit          *string       `json:"speedUnit"`
-	TorrentPort        *int          `json:"torrentPort"`
-	NeverCapture       *[]string     `json:"neverCapture"`
-	OnExists           *string       `json:"onExists"`
-	FolderRules        *[]FolderRule `json:"folderRules"`
-	ForgetNetworkShare string        `json:"forgetNetworkShare"`
-	AlwaysCapture      *[]string     `json:"alwaysCapture"`
-	Theme              *string       `json:"theme"`
-	QueueWindow        *queue.Week   `json:"queueWindow"`
-	Accent             *string       `json:"accent"`
-	ThemeAccent        *string       `json:"themeAccent"`
-	Tint               *int          `json:"tint"`
-	LogPrivacy         *string       `json:"logPrivacy"`
-	DismissedUpdate    *string       `json:"dismissedUpdate"`
-	SeenVersion        *string       `json:"seenVersion"`
-	FoldedSections     *[]string     `json:"foldedSections"`
-	NoExtension        *bool         `json:"noExtension"`
 }
 
 type ifacePatch struct {
