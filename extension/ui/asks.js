@@ -3,9 +3,9 @@
 // The questions the engine holds a download back for (state.asks: a file of that name is
 // already there, or the link is already in the list): shown above the list, a button per answer.
 
-function renderAsks(m, onShow) {
+function renderAsks(pending, onShow) {
   const box = $("asks");
-  const asks = (m.connected && m.state && m.state.asks) || [];
+  const asks = pending || [];
   box.hidden = !asks.length;
   const sig = JSON.stringify(asks);
   if (box.dataset.sig === sig) return;

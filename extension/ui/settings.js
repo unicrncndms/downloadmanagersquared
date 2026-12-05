@@ -10,8 +10,7 @@ const dec = (v) => Number(String(v).replace(",", "."));
 
 let ifaceSig = "";
 let recipesSig = "";
-let latestSettings = null;
-let latestState = {};
+const uiState = createUIState();
 
 windowHeader();
 
@@ -85,7 +84,7 @@ function tunnelRow(i, tun, usedBy) {
     tile = el("span", { class: "tile", role: "button", tabindex: "0", "aria-label": `Colour: ${tun.name}. Pick another`,
       onclick: () => { colours.hidden = !colours.hidden; },
       onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tile.click(); } } });
-    tile.style.color = ifaceHue(tun.id, latestState);
+    tile.style.color = ifaceHue(tun.id, uiState.settingsView);
   }
   return el("div", { class: "tunnel-row", "data-iface": i.id },
     tile || el("span", { class: "tile none" }),
@@ -184,7 +183,7 @@ function ifaceRow(i, tun, settings) {
   const tile = el("span", { class: "tile num", "data-speed": i.id, role: "button", tabindex: "0", "aria-label": `Colour: ${i.name}. Pick another`,
     onclick: () => { colours.hidden = !colours.hidden; },
     onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tile.click(); } } });
-  tile.style.color = ifaceHue(i.id, latestState);
+  tile.style.color = ifaceHue(i.id, uiState.settingsView);
   // Use is a switch with its word beside it, as every on/off setting.
   const use = check(i.enabled, "enabled", "Use");
   use.classList.add("sw");
@@ -369,7 +368,7 @@ const tintLabel = (v) => (v > 0 ? `${v}%` : "Off");
 $("sTint").addEventListener("input", () => {
   const v = Number($("sTint").value);
   $("sTintOut").textContent = tintLabel(v);
-  applyTheme({ ...latestSettings, tint: v });
+  applyTheme({ ...uiState.settingsView.settings, tint: v });
 });
 $("sTint").addEventListener("change", () => act("setSettings", { tint: Number($("sTint").value) }, "Saved"));
 // The engine shows Windows' folder picker and saves the choice; the field follows the settings it sends.
@@ -519,7 +518,7 @@ function renderPIA(p, settings) {
       piaRegionList = regions.sort((a, b) => a.name.localeCompare(b.name));
       $("piaRegion").replaceChildren(...regionOptions("Lowest latency"));
       $("piaRegion").value = settings.piaRegion || "";
-      renderIfaces(latestState, settings); // the tunnels' pickers, without waiting for the next state
+      renderIfaces(uiState.settingsView, settings); // the tunnels' pickers, without waiting for the next state
     }).catch(() => { piaRegionsLoaded = false; });
   }
 }
@@ -537,14 +536,12 @@ $("piaClear").onclick = () => act("clearPia", {}, "Signed out of PIA");
 
 // Learned sites are the engine's, one list for every browser: a site learned in
 // one is used for downloads from the others too. Each says where it was learned.
-function renderRecipes(recipes) {
+function renderRecipes() {
   const box = $("recipes");
-  latestRecipes = recipes;
-  const shown = Object.fromEntries(Object.entries(recipes || {}).filter(([h]) => !forgetting.has(h)));
-  const sig = JSON.stringify(shown);
+  const recipes = uiState.visibleRecipes();
+  const sig = JSON.stringify(recipes);
   if (sig === recipesSig) return;
   recipesSig = sig;
-  recipes = shown;
   const hosts = Object.keys(recipes).sort();
   if (!hosts.length) {
     box.replaceChildren(el("div", { class: "muted" }, "None yet. The first time a site needs it, DMS² asks you to click through once."));
@@ -562,13 +559,8 @@ function renderRecipes(recipes) {
 
 // Forgetting is at once, so a page closed right after has still forgotten; Undo gives
 // the engine the recipe back. The row stays hidden until the engine's list says so.
-const forgetting = new Set();
-let latestRecipes = null;
 function forgetSite(h) {
-  const recipe = latestRecipes && latestRecipes[h];
-  forgetting.add(h);
-  renderRecipes(latestRecipes);
-  Host.forgetRecipe(h).catch((e) => toast(e.message, true)).finally(() => { forgetting.delete(h); renderRecipes(latestRecipes); });
+  const recipe = uiState.forgetRecipe(h, (host) => Host.forgetRecipe(host), renderRecipes, (e) => toast(e.message, true));
   const t = $("toast");
   toast(`Forgot ${h}`);
   const end = () => t.classList.remove("show");
@@ -708,7 +700,7 @@ $("restoreYes").onclick = async () => {
 function renderAbout(m) {
   const engine = m.engineVersion || "unknown";
   $("aboutVersion").textContent = Host.openDownloads ? `DMS² ${engine}` : `Engine ${engine} · Extension ${Host.version}`;
-  const u = m.state && m.state.update;
+  const u = m.update;
   $("updateNow").hidden = !u;
   if (!u) return;
   $("updateNow").disabled = !!u.installing;
@@ -774,16 +766,14 @@ for (const id of ["sVpnHttp", "sVpnTorrent"]) $(id).addEventListener("change", (
   vpnWarning.settings({ vpnHttp: $("sVpnHttp").value, vpnTorrent: $("sVpnTorrent").value });
 });
 
-connectUI((m) => {
+connectUI(uiState, (m) => {
   renderConn(m);
   renderAbout(m);
-  if (!m.state || !m.settings) return;
-  latestState = m.state;
-  renderIfaces(m.state, m.settings);
-  renderPIA(m.state.pia || { state: "off" }, m.settings);
-  renderRecipes(m.recipes);
-  if (JSON.stringify(m.settings) !== JSON.stringify(latestSettings)) {
-    latestSettings = m.settings;
+  if (!m.hasState || !m.settings) return;
+  renderIfaces(m, m.settings);
+  renderPIA(m.pia || { state: "off" }, m.settings);
+  renderRecipes();
+  if (m.settingsChanged) {
     fillSettings(m.settings);
     vpnWarning.settings(m.settings);
     renderAccents(m.settings);
