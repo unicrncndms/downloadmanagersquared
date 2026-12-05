@@ -15,7 +15,7 @@
 
 <p align="center"><img src="docs/img/hero.gif" width="672" alt="Three links added to DMS²: each file fills with squares in four colours, one per connection, and the speeds add up to about 30 MB/s"></p>
 
-Plug a phone hotspot or a second line in next to your home connection. DMS² splits every download across them: a 300 Mbit/s line plus a 100 Mbit/s hotspot downloads at close to 400 Mbit/s.
+Plug a phone hotspot or a second line in next to your home connection. DMS² can split a download across them: a 300 Mbit/s line plus a 100 Mbit/s hotspot downloads at close to 400 Mbit/s.
 
 For Windows 10/11 with Firefox, LibreWolf, Waterfox, Floorp, Chrome or Edge. Free and open source (MIT). No account, no server, no telemetry.
 
@@ -30,7 +30,7 @@ Other download managers open many requests over one connection. DMS² fetches th
 Most managers fail here, because a link fetched over one connection doesn't work over another. DMS² opens the site once per connection, repeats the clicks you made the first time, and takes each connection's own link.
 
 **3. It extracts archives while they download, and needs far less disk space.**
-With *Download as folder*, a `.zip`, `.7z` or `.rar` is unpacked as its bytes arrive, and each extracted part of the archive is deleted at once. You get the folder, never the archive. A 100 GB archive that extracts to 140 GB needs about 140 GB of free space instead of 240 GB. Split archives (`.part1.rar`, `.7z.001`, `.z01` …) extract as one, part after part.
+With *Download as folder*, a `.zip`, `.7z` or `.rar` is unpacked as its bytes arrive, and DMS² can free archive space as it extracts. By default it keeps the archive until extraction finishes if the drive has room. A 100 GB archive that extracts to 140 GB can need about 140 GB of free space instead of 240 GB. Split archives (`.part1.rar`, `.7z.001`, `.z01` …) extract as one, part after part.
 
 <p align="center"><img src="docs/img/store/hd/04-folder.png" width="800" alt="Download as folder: under the download's squares, a green bar shows the zip being extracted while it downloads, 412 of 1,280 files done"></p>
 
@@ -75,7 +75,7 @@ Then download a file of 100 MB or more as usual, or use *Download with DMS²* on
 
 ## Everything else it does
 
-- **Takes over your browser's downloads.** Download as usual: files over 100 MB, magnet links, `.torrent` and Metalink (`.meta4`) files go to DMS² by themselves.
+- **Takes over your browser's downloads.** Download as usual: eligible files of 100 MB or more, `.torrent` and Metalink (`.meta4`) files go to DMS² by themselves. Choose the Firefox extension as your magnet handler, or turn on *Magnet and ftp links in pages* in Chrome or Edge to catch link clicks.
 - **Torrents** over all connections too.
 - **SFTP, FTP and FTPS.** Paste an `sftp://`, `ftp://` or `ftps://` link: each connection logs in on its own and fetches its part. Logins are kept encrypted; an SFTP server's key is trusted only after you confirm it. See the [guide](docs/guide.md#ftp-and-ftps).
 - **Mirrors.** A Metalink, or a server that names mirrors with a checksum, lets each connection fetch from its own mirror, so one slow mirror doesn't hold back the rest. A mirror serving another file is dropped.
@@ -96,9 +96,9 @@ Then download a file of 100 MB or more as usual, or use *Download with DMS²* on
 
 ## Privacy and security
 
-DMS² has no server and collects nothing; see [PRIVACY.md](PRIVACY.md), which also lists what each extension permission is used for. Its log stays on your PC and by default leaves out links' paths, file names and your IP address, so you can attach it to an issue. It only accepts requests from your own Windows user, and its proxies only reach the internet, never your local network. It doesn't protect you from programs running as you, or from the PC's administrators. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+DMS² has no server and collects nothing; see [PRIVACY.md](PRIVACY.md), which also lists what each extension permission is used for. Its log stays on your PC and by default leaves out links' paths, file and folder names in paths, and public IP addresses. Review the log before sharing it. It only accepts requests from your own Windows user, and its proxies only reach the internet, never your local network. It doesn't protect you from programs running as you, or from the PC's administrators. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-The programs aren't code-signed, but each release's zip, `dms-engine.exe` and `dms-host.exe` carry a GitHub attestation of the workflow run and commit that built them. To check a download, run `gh attestation verify <file> --repo unicrncndms/downloadmanagersquared`.
+*Update now* requires a release signed with the DMS² release key. The programs aren't Windows code-signed. Each release's zip, `dms-engine.exe` and `dms-host.exe` carry a GitHub attestation of the workflow run and commit that built them. To check a download, run `gh attestation verify <file> --repo unicrncndms/downloadmanagersquared`.
 
 ## Contributing
 

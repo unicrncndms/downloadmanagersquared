@@ -6,12 +6,12 @@ What is checked: the commands that build and the pipe snippet were run; Delve, t
 
 ## The logs
 
-The data folder is `%APPDATA%\downloadmanagersquared\` (*Settings → About → Open data folder*). In it:
+The data folder is `%APPDATA%\downloadmanagersquared\` (*Settings → DMS² → Help and privacy → Open data folder*). In it:
 
 - **`engine.log`:** what the engine does, one line per event, with a microsecond time. At 5 MiB it becomes `engine.log.old` (replacing the last one) and a new file starts (`engine/cmd/dms-engine/logfile.go`). A line identical to one written less than a minute ago is written once; `(repeated N times)` follows with the next line after that minute.
 - **`crash.log`:** the trace of a Go panic that ends the engine. The engine is a GUI exe with no console, so its stderr goes nowhere: `crash.log` takes it, with a `=== engine started <time>` line for each start. A panic inside a request is caught: it is in `engine.log` as `ipc: <method> panicked`, and the caller gets `internal error`.
 
-A start that fails before the log exists shows a message box. Its Go error goes to `engine.log` as `could not start: ...` (`fail` in `engine/cmd/dms-engine/main.go`).
+A failed start shows a message box. If the data folder is available, its Go error goes to `engine.log` as `could not start: ...` (`fail` in `engine/cmd/dms-engine/main.go`).
 
 The lines you will meet, by their start:
 
@@ -30,7 +30,7 @@ The lines you will meet, by their start:
 | `window page: ...` | An error in the Downloads window's page. Its DevTools are off, so errors and what it drew come here (`extension/ui/host.js`) |
 | `tick, slowest of the last 10 s: ...` | Only with `DMS_PROFILE=1`, see below |
 
-**Log privacy.** By default the log leaves out links' paths, file names and your public IP, so it can be sent in. For your own debugging, set *Settings → About → Log privacy* to *Off*: lines are then written as they are. *Increased* leaves out the sites too. A change affects the lines written after it, not the ones already there (`engine/internal/logprivacy`, [ADR 0014](adr/0014-log-privacy.md)). Switch it back when you are done, and do not paste an *Off* log into an issue without reading it.
+**Log privacy.** By default the log leaves out links' paths, file and folder names in paths, and public IP addresses. Bare file names can still appear. For your own debugging, set *Settings → DMS² → Help and privacy → Log privacy* to *Off*: lines are then written as they are. *Increased* leaves out the sites too. A change affects the lines written after it, not the ones already there (`engine/internal/logprivacy`, [ADR 0014](adr/0014-log-privacy.md)). Switch it back when you are done, and do not paste an *Off* log into an issue without reading it.
 
 **Profiling.** Start `dms-engine.exe` with the environment variable `DMS_PROFILE=1` and it writes `cpu.pprof`, `heap.pprof` and `mutex.pprof` to the data folder and logs the slowest phases of the one-second tick every 10 s. CONTRIBUTING has the rest.
 
@@ -50,7 +50,7 @@ go build -gcflags "all=-N -l" -o dms-engine.exe ./cmd/dms-engine
 go build -o dms-host.exe ./cmd/dms-host
 ```
 
-A build without a version says `dev`. It never checks for updates, and the version check between the extension and the engine is skipped for it (`relver.Clash`).
+A direct Go build without a version says `dev`. The build script defaults to the latest tag reachable from the checkout. It never checks for updates, and the version check between the extension and the engine is skipped for it (`relver.Clash`).
 
 ### Without touching your install: `dms-window-dev`
 
@@ -67,14 +67,14 @@ To swap by hand, for a build you want to keep running from the install folder:
 3. Copy your `dms-engine.exe` (and `dms-host.exe`, if you changed the host) into the folder.
 4. Stop the old engine with the tray's *Quit*. Then start the new `dms-engine.exe` from the install folder.
 
-Rename before you stop it. If a browser is open, its extension reconnects within seconds (every 2 s at first, `extension/background/engine.js`) and `dms-host.exe` starts `dms-engine.exe` from its own folder: with the old exe still in place that is the old engine again. *Quit* from the tray tells the browsers not to reconnect (the `quit` event, [rpc.md](rpc.md)); a kill from the task manager does not.
+Rename before you stop it. If a browser is open, its extension reconnects within seconds (every 2 s at first, `extension/background/engine.js`) and `dms-host.exe` starts `dms-engine.exe` from its own folder: with the old exe still in place that is the old engine again. After *Quit* from the tray, current native hosts wait for the engine to start without starting it themselves (the `quit` event, [rpc.md](rpc.md)). Ending the process in Task Manager does not trigger that behaviour.
 
 To go back, put the old exe back. To get the install as released, run the release's `dms-engine.exe`: it upgrades it.
 
 ### The extension
 
 - **Firefox (and its relatives):** `about:debugging` → *This Firefox* → *Load Temporary Add-on*, and pick `dist\browser-extension-firefox.xpi`. It is removed when Firefox closes. Its id is the one the engine's native-messaging manifest allows (`downloadmanagersquared@dms` in `extension/manifest.json` and `install.ExtensionID`). The release Firefox only takes signed extensions permanently.
-- **Chrome and Edge:** `chrome://extensions` or `edge://extensions` → *Developer mode* → *Load unpacked*, and pick `dist\chromium`. That folder keeps the manifest's `key`, so the extension has the id the engine allows (`install.ChromiumExtensionID`). The store build in `dist\chromium-store` has no key and gets another id: it cannot talk to the engine.
+- **Chrome and Edge:** `chrome://extensions` or `edge://extensions` → *Developer mode* → *Load unpacked*, and pick `dist\chromium`. That folder keeps the manifest's `key`, so the extension has the id the engine allows (`install.ChromiumExtensionID`). Use `dist\chromium` for local loading. The keyless `dist\chromium-store` build is packaged for submission to the Chrome Web Store, where it is distributed under the registered extension ID.
 
 After a change to `extension/`, build again, and reload the extension on that page.
 
@@ -86,7 +86,7 @@ The popup and settings pages run in an ordinary tab, with a fake engine, so you 
 python extension/dev/serve.py 8765
 ```
 
-Then `http://127.0.0.1:8765/ui/popup.html?fixture=downloads`, or `settings.html`. `serve.py` injects `dev/fake-browser.js` and `dev/fixtures.js` before the page's scripts. `?fixture=` picks the state the page is fed; the names are the keys of `FIXTURES` in `extension/dev/fixtures.js`: `store`, `big-queue`, `big-finished`, `big-mixed`, `choosing`, `asks`, `downloads` (the default), `folder`, `uplink`, `ipv6`, `ipv6hint`, `wifihint`, `queue`, `split`, `metalink`, `preset`, `password`, `empty`, `offline`, `quit`, `stress`, `sftp`, `window`, `settings`, `state`. Add a fixture there for a state you need to reproduce; the three `big-` ones are for timing the list.
+Then `http://127.0.0.1:8765/ui/popup.html?fixture=downloads`, or `settings.html`. `serve.py` injects `dev/fake-browser.js` and `dev/fixtures.js` before the page's scripts. `?fixture=` picks the state the page is fed; the names are in `extension/dev/fixtures.js`. `downloads` is the default. Use `collapsedPopup` for compact cards in the toolbar popup or `collapsed` for the Downloads window. Add a fixture there for a state you need to reproduce; the three `big-` ones are for timing the list.
 
 A second script, `python extension/dev/landing.py 8780`, is a landing page for testing the resolver: it gives each IP its own download link, with a countdown, popups and a login as options (see its first lines). Open it by the PC's LAN address, not `127.0.0.1`, because DMS² binds a socket to a connection and such a socket cannot reach loopback.
 
@@ -152,4 +152,4 @@ For a bug that depends on what is installed, or on a first install, use a Window
 
 To build in the VM: Go (`winget install GoLang.Go`), Node.js for the extension's tests, Python for the harness and Git.
 
-When you report what you found, attach `engine.log` (with *Log privacy* at its default) and, for a crash, `crash.log`. [The guide](guide.md) says how.
+For a download problem, *Copy diagnostics* applies the current *Log privacy* level to the report, including recent matching `engine.log` lines. It excludes `crash.log`. Review `engine.log` before sharing it directly. A fresh `crash.log` may contain URLs, paths or other details from the crash until the next engine start applies the current privacy level. Review it before attaching it, especially before restarting or with *Log privacy* set to *Off*.

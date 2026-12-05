@@ -2,7 +2,7 @@
 
 DMS² runs its own WireGuard tunnels, one per connection (see [ADR 0001](adr/0001-userspace-wireguard-tunnels.md)). It doesn't use your VPN app. Instead, it needs a WireGuard config for each connection, and there are two ways to get one:
 
-- **Import a `.conf`**: works with any provider that lets you download WireGuard configs. You need no account login in DMS², and DMS² never talks to the provider's servers except through the tunnel itself.
+- **Import a `.conf`**: works with any provider that lets you download WireGuard configs. You need no account login in DMS², and DMS² uses the endpoint in the config to establish the tunnel.
 - **Sign in to Private Internet Access**: the one provider built in, because PIA doesn't hand out `.conf` files (see [below](#why-pia-is-the-odd-one-out)).
 
 If your provider offers `.conf` files, use them. It's the simpler and more private route.
@@ -10,7 +10,7 @@ If your provider offers `.conf` files, use them. It's the simpler and more priva
 ## What a `.conf` needs
 
 - Plain WireGuard. Obfuscated variants such as AmneziaWG don't work, and neither do OpenVPN, IKEv2 or a provider's own protocol (Lightway, NordLynx through the app, …).
-- An IPv4 `Address` and an IPv4 `DNS =` server. DMS² is IPv4-only, and it needs the DNS server to resolve names through the tunnel.
+- An IPv4 `Address` and an IPv4 `DNS =` server. DMS² uses IPv4 inside the tunnel and needs the DNS server to resolve names through the tunnel.
 - **One config per connection.** Each must have its own key: at most providers that means a separate "device" in your account. Two tunnels with one key take each other's traffic, and DMS² refuses to import the same key twice.
 - For sites that give each IP address its own download link, pick a **different server** for each connection, or they may end up sharing an exit address.
 
@@ -53,8 +53,8 @@ That's why PIA needs your login and every other provider doesn't. DMS² stores t
 ## Port forwarding, by provider type
 
 - **PIA**: automatic, in regions that support it.
-- **NAT-PMP inside the tunnel** (Proton VPN): automatic. When an imported tunnel comes up, DMS² asks its gateway, through the tunnel only, whether it forwards ports. No login is needed. If the gateway answers, the tunnel gets a port, renewed about every 30 seconds, and shows "reachable". If not, it shows "outgoing only" after a few seconds and isn't asked again until it reconnects. Proton only forwards on P2P servers, with NAT-PMP turned on when you made the config, and not together with its "Moderate NAT" option. This is built from Proton's published guide and hasn't been tested against Proton's servers yet. If you use Proton, please [open an issue](https://github.com/unicrncndms/downloadmanagersquared/issues) saying whether your tunnel shows "reachable".
-- **A fixed port from your provider's panel** (AirVPN, and likely OVPN and TorGuard): you type it in. In settings, under **Network connections**, the **Port** box next to a connection's imported `.conf` takes the port your provider forwards to that tunnel. Torrents on that tunnel then listen on it, and the tunnel shows "port forwarded". DMS² can't check that the provider really forwards it, so it never shows such a port as "reachable". Clear the box to go back to NAT-PMP or outgoing only. Removing the tunnel clears it too; importing a new `.conf` keeps it.
+- **NAT-PMP inside the tunnel** (Proton VPN): automatic. When an imported tunnel comes up, DMS² asks its gateway, through the tunnel only, whether it forwards ports. No login is needed. If the gateway answers, the tunnel gets a port, renewed halfway through the granted lease (about 30 seconds for a one-minute lease), and shows "reachable". If not, it shows "outgoing only" after a few seconds and isn't asked again until it reconnects. Proton only forwards on P2P servers, with NAT-PMP turned on when you made the config, and not together with its "Moderate NAT" option. This is built from Proton's published guide and hasn't been tested against Proton's servers yet. If you use Proton, please [open an issue](https://github.com/unicrncndms/downloadmanagersquared/issues) saying whether your tunnel shows "reachable".
+- **A fixed port from your provider's panel** (AirVPN, and likely OVPN and TorGuard): you type it in. In settings, under **VPN → Tunnels**, the **Forwarded port** box next to a connection's imported `.conf` takes the port your provider forwards to that tunnel. Torrents on that tunnel then listen on it, and the tunnel shows "port forwarded". DMS² can't check that the provider really forwards it, so it never shows such a port as "reachable". Clear the box to go back to NAT-PMP or outgoing only. Removing the tunnel clears it too; importing a new `.conf` keeps it.
   - DMS² listens on the same port it tells peers, so the port on your PC must be the one the internet sees. In AirVPN's panel, leave the **Local** field empty.
   - With several connections, reserve one port per connection and, at AirVPN, link each port to the device (key) of that connection's `.conf`. Each connection's tunnel then gets its own.
   - A typed-in port wins: DMS² doesn't also ask the tunnel's gateway for one by NAT-PMP.
