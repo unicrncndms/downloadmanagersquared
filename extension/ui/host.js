@@ -87,6 +87,8 @@ function extensionHost(browser, navigator) {
     startEngine: () => browser.runtime.sendMessage({ type: "startEngine" }),
     pickFolderKeeping: (start, draft) => browser.runtime.sendMessage({ type: "pickFolderKeeping", start, draft }),
     takeDraft: () => browser.runtime.sendMessage({ type: "takeDraft" }),
+    // When the background last opened the popup for a new download (0: not known), see openDownloadsPopup in background/main.js.
+    popupStamp: () => Promise.resolve(browser.storage.session && browser.storage.session.get("popupFor")).then((v) => (v && v.popupFor) || 0),
     version: browser.runtime.getManifest().version,
     userAgent: navigator.userAgent,
   };

@@ -636,7 +636,8 @@ function drawDownloads(state) {
   const emptyText = `No downloads match “${query.trim()}”.`;
   if (!all.length) {
     // A popup opened by a new download first gets a state without it: the tall welcome would show for a moment, then shrink to the card.
-    const wait = WELCOME_AFTER - performance.now();
+    // The toolbar button sets no such hint, and shows the welcome at once.
+    const wait = takeHint === false ? 0 : TAKE_WAIT - performance.now();
     if (wait > 0) welcomeTimer ||= setTimeout(() => { welcomeTimer = 0; if (latest.state) renderDownloads(latest.state); }, wait);
     else want.push(welcome(state, (latest.settings || {}).thresholdBytes));
   } else if (!res.matched) {
@@ -651,8 +652,12 @@ function drawDownloads(state) {
   }
 }
 const emptyNote = el("div", { class: "empty", role: "status" });
-const WELCOME_AFTER = 400; // ms after the page opens that an empty list stays blank
+const TAKE_WAIT = 1500; // ms after the page opens that an empty list stays blank when a download opened it
 let welcomeTimer = 0;
+// Did a new download open this popup (the background leaves a stamp in storage.session)? null until known.
+let takeHint = null;
+Promise.resolve(Host.popupStamp ? Host.popupStamp() : 0).then((t) => takeHint = Date.now() - t < 3000, () => takeHint = false)
+  .then(() => { if (takeHint === false && latest.state) renderDownloads(latest.state); });
 
 // field is a row of squares: what an empty list waits to fill, or (off)
 // hollow, with the one that failed in red, while the engine is away.

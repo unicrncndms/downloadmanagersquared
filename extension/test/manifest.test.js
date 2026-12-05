@@ -80,7 +80,8 @@ const ALLOWED = {
   "ui/host.js": [
     "permissions", "permissions.getAll", "permissions.onAdded.addListener", "permissions.onAdded.removeListener", "permissions.onRemoved.addListener",
     "permissions.onRemoved.removeListener", "permissions.remove", "permissions.request", "runtime", "runtime.connect", "runtime.getManifest",
-    "runtime.requestUpdateCheck", "runtime.sendMessage", "scripting", "scripting.unregisterContentScripts", "storage.local.get", "storage.local.set", "tabs.create",
+    "runtime.requestUpdateCheck", "runtime.sendMessage", "scripting", "scripting.unregisterContentScripts", "storage.local.get", "storage.local.set", "storage.session",
+    "storage.session.get", "tabs.create",
   ],
   "content/magnet.js": ["runtime.sendMessage"],
   "resolver-content.js": ["runtime.onMessage.addListener", "runtime.sendMessage"],
