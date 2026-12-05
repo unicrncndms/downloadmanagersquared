@@ -34,12 +34,6 @@ const ftpTimeout = 30 * time.Second
 // ftpImplicitPort is the port where ftps:// means TLS from the first byte; on any other port it means AUTH TLS. A var for tests.
 var ftpImplicitPort = "990"
 
-// IsFTP: the link is an ftp:// or ftps:// one.
-func IsFTP(u string) bool {
-	u = strings.ToLower(u)
-	return strings.HasPrefix(u, "ftp://") || strings.HasPrefix(u, "ftps://")
-}
-
 // SplitLogin takes the login out of an FTP link: the link without it, and
 // "user:password" (as URL userinfo, escaped) to be kept encrypted. The link is
 // what is saved and shown, so the password stays out of both.
@@ -53,13 +47,6 @@ func SplitLogin(raw string) (clean string, login Secret, err error) {
 		u.User = nil
 	}
 	return u.String(), login, nil
-}
-
-// SetLogin sends login, as SplitLogin gives it, as Basic auth; nothing when it is empty.
-func SetLogin(req *http.Request, login Secret) {
-	if login != "" {
-		req.SetBasicAuth(ftpLogin(string(login)))
-	}
 }
 
 // ftpLogin is the user and password to send: anonymous unless the link had a login.
@@ -382,12 +369,24 @@ func ftpFetchError(err error) error {
 	return &fetchError{kind: kindHTTP, msg: rep.Error()}
 }
 
-// probeFTP asks for the file's size and version, and whether REST works. A
+type ftpFetcher struct {
+	d    *Download
+	dial dialFunc
+	link Link
+	conn *ftpConn // kept from chunk to chunk; closed when the worker ends
+}
+
+func (f *ftpFetcher) policy() fetchPolicy { return fetchPolicy{} }
+
+// probe asks for the file's size and version, and whether REST works. A
 // login limit or a refusal is an answer (status, msg); only a network error is an error.
-func probeFTP(ctx context.Context, dial dialFunc, l Link, login string) (probeResult, error) {
+func (f *ftpFetcher) probe(ctx context.Context) (probeResult, error) {
+	f.d.mu.Lock()
+	login := string(f.d.st.Login)
+	f.d.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	u, err := url.Parse(l.URL)
+	u, err := url.Parse(f.link.URL)
 	if err != nil {
 		return probeResult{}, errors.New("not a usable FTP link")
 	}
@@ -408,7 +407,7 @@ func probeFTP(ctx context.Context, dial dialFunc, l Link, login string) (probeRe
 		}
 		return probeResult{status: 550, msg: fe.msg}, nil // not a rejected link: no landing page to ask for
 	}
-	c, err := ftpDial(ctx, dial, u, login)
+	c, err := ftpDial(ctx, f.dial, u, login)
 	if err != nil {
 		return answer(err)
 	}
@@ -425,13 +424,13 @@ func probeFTP(ctx context.Context, dial dialFunc, l Link, login string) (probeRe
 	return r, nil
 }
 
-// openFTP is a chunk of an FTP file. The worker keeps its control connection
+// open is a chunk of an FTP file. The worker keeps its control connection
 // from chunk to chunk: only the first chunk logs in. Each chunk still checks the
 // file is the one being downloaded, opens a data connection, then REST and RETR.
 // A kept connection that has gone stale is replaced once, silently. ctx is the
 // worker's (the control connection lives as long), rctx the chunk's.
-func (w *worker) openFTP(ctx, rctx context.Context, start, end int64, ranged bool, size int64, ver Version, login string) (io.ReadCloser, error) {
-	u, err := url.Parse(w.link.URL)
+func (f *ftpFetcher) open(ctx, rctx context.Context, chunk chunkRequest) (io.ReadCloser, error) {
+	u, err := url.Parse(f.link.URL)
 	if err != nil {
 		return nil, &fetchError{kind: kindRange, msg: "not a usable FTP link"}
 	}
@@ -439,8 +438,8 @@ func (w *worker) openFTP(ctx, rctx context.Context, start, end int64, ranged boo
 	if err != nil {
 		return nil, &fetchError{kind: kindRange, msg: err.Error()}
 	}
-	for reused := w.ftp != nil; ; reused = false {
-		b, err := w.tryFTP(ctx, rctx, u, name, start, end, ranged, size, ver, login)
+	for reused := f.conn != nil; ; reused = false {
+		b, err := f.try(ctx, rctx, u, name, chunk)
 		var fe *fetchError
 		if err != nil && reused && !(errors.As(err, &fe) && fe.kind == kindChanged) {
 			continue
@@ -449,17 +448,18 @@ func (w *worker) openFTP(ctx, rctx context.Context, start, end int64, ranged boo
 	}
 }
 
-func (w *worker) tryFTP(ctx, rctx context.Context, u *url.URL, name string, start, end int64, ranged bool, size int64, ver Version, login string) (io.ReadCloser, error) {
-	c := w.ftp
+func (f *ftpFetcher) try(ctx, rctx context.Context, u *url.URL, name string, chunk chunkRequest) (io.ReadCloser, error) {
+	start, end, ranged, size, ver := chunk.start, chunk.end, chunk.ranged, chunk.size, chunk.version
+	c := f.conn
 	if c == nil {
 		var err error
-		if c, err = ftpDial(ctx, w.dial, u, login); err != nil {
+		if c, err = ftpDial(ctx, f.dial, u, chunk.login); err != nil {
 			return nil, ftpFetchError(err)
 		}
-		w.ftp = c
+		f.conn = c
 	}
 	fail := func(err error) (io.ReadCloser, error) {
-		w.dropFTP()
+		f.close()
 		return nil, err
 	}
 	if ranged {
@@ -478,7 +478,7 @@ func (w *worker) tryFTP(ctx, rctx context.Context, u *url.URL, name string, star
 	if err != nil {
 		return fail(ftpFetchError(err))
 	}
-	b := &ftpBody{r: data, data: data, w: w}
+	b := &ftpBody{r: data, data: data, fetcher: f}
 	if ranged && end != unknownEnd {
 		b.r = io.LimitReader(data, end-start)
 	}
@@ -486,18 +486,18 @@ func (w *worker) tryFTP(ctx, rctx context.Context, u *url.URL, name string, star
 	return b, nil
 }
 
-func (w *worker) dropFTP() {
-	if w.ftp != nil {
-		w.ftp.quit()
-		w.ftp = nil
+func (f *ftpFetcher) close() {
+	if f.conn != nil {
+		f.conn.quit()
+		f.conn = nil
 	}
 }
 
 type ftpBody struct {
-	r    io.Reader
-	data net.Conn
-	w    *worker
-	stop func() bool
+	r       io.Reader
+	data    net.Conn
+	fetcher *ftpFetcher
+	stop    func() bool
 }
 
 func (b *ftpBody) Read(p []byte) (int, error) { return b.r.Read(p) }
@@ -508,8 +508,8 @@ func (b *ftpBody) Read(p []byte) (int, error) { return b.r.Read(p) }
 func (b *ftpBody) Close() error {
 	b.stop()
 	b.data.Close()
-	if r, err := b.w.ftp.replyWithin(5 * time.Second); err != nil || r.code/100 == 1 {
-		b.w.dropFTP()
+	if r, err := b.fetcher.conn.replyWithin(5 * time.Second); err != nil || r.code/100 == 1 {
+		b.fetcher.close()
 	}
 	return nil
 }

@@ -168,7 +168,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 
 ### E-HTTP: HTTP/HTTPS response (probe and range workers)
 - Attackers: 1, 3, 9
-- Entry: engine/internal/download/probe.go (`probeLink`, GET `Range: bytes=0-0`), download/worker.go `fetch`, `openHTTP`; client built at netif/binding.go `NewHTTPClient`.
+- Entry: engine/internal/download/http_fetcher.go (`httpFetcher.probe`, GET `Range: bytes=0-0`; `httpFetcher.open`), download/worker.go `fetch`; client built at netif/binding.go `NewHTTPClient`.
 - Checks that must hold: System-root TLS verification with Go defaults, HTTP/1.1 only, no compression. ResponseHeaderTimeout 45 s, TLS handshake 20 s, probe timeout 40 s. The transport has no explicit `MaxResponseHeaderBytes`; the Go default is 10 MiB per response. A stall timeout cancels a silent body. HTML answers are never written as the file (`isPageAnswer`). A range answer must be 206 with a Content-Range start equal to the requested start. `changedError` rejects another version, another total or a 416. Writes are limited to the claimed segment (`plan.take`). Retry-After is parsed and capped at 10 min. The advertised size triggers a free-space check before allocating. Size and whole-file hashes (Digest, Repr-Digest, X-Goog-Hash) verify the finished file and are never trusted for the transfer. ETag and Last-Modified only detect change.
 - Covered now: download/range_test.go:TestServerIgnoringRangeOnOneConnectionNeverCorrupts, TestFileReplacedMidDownloadIsNotStitched, TestFileReplacedMidDownloadIsCaughtByLastModified, TestFileShrinkingMidDownloadIsNotStitched, TestRangeNotSatisfiableIsNeverTakenAsData, TestFileReplacedWhilePausedIsNotResumed, TestConnectionServingAnotherVersionIsExcluded, TestSameVersion, TestEmptyRangeAnswersAreSweptFromTheWholeFile; download/download_test.go:TestDiskAlmostFullPauses; download/space_test.go:TestCheckSpaceNamesTheReserve; download/mirror_test.go:TestVersionReadsDigestAndReprDigest; download/link_test.go:TestServerPushBackCostsNoTry; download/backoff_test.go.
 - Tests: must cover
@@ -190,7 +190,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 
 ### E-CAPTIVE-MITM: captive portals, hostile hotspots and plain-HTTP tampering on the line
 - Attackers: 1, 3, 4
-- Entry: No code of its own. The paths are E-HTTP (probe.go `probeLink`, `isPageAnswer`; worker.go), E-REDIRECT-MIRROR, E-FTP (cleartext unless FTPS), E-DNS, E-PORTMAP, E-PIA and E-UPDATE (TLS only), run against a hotspot, router or portal on each line type.
+- Entry: No code of its own. The paths are E-HTTP (http_fetcher.go `httpFetcher.probe`, `isPageAnswer`; worker.go), E-REDIRECT-MIRROR, E-FTP (cleartext unless FTPS), E-DNS, E-PORTMAP, E-PIA and E-UPDATE (TLS only), run against a hotspot, router or portal on each line type.
 - Checks that must hold: TLS verification with the system roots. An HTML answer is not written as the file unless the server sends `Content-Disposition: attachment`. Ranges must be 206 with the right start. Whole-file hashes verify when the server or the user gives one. A link the user gave as HTTPS is never fetched over HTTP.
 - Covered now: download/range_test.go (version and range switches); probe tests for `isPageAnswer`.
 - Tests: must cover
@@ -202,7 +202,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 
 ### E-COOKIE: cookies, referer, UA, login sent and stored
 - Attackers: 1, 12
-- Entry: engine/internal/download/probe.go (`newRequest`: Cookie, Referer, User-Agent, Accept-Encoding identity), download/secret.go (`Secret` type, DPAPI), download/link.go `resolved`, engine/ownresolver.go `pageCookies`.
+- Entry: engine/internal/download/http_fetcher.go (`newRequest`: Cookie, Referer, User-Agent, Accept-Encoding identity), download/secret.go (`Secret` type, DPAPI), download/link.go `resolved`, engine/ownresolver.go `pageCookies`.
 - Checks that must hold: The cookie is a `Secret` sealed with DPAPI in the saved state (ADR 0005) and dropped from a completed download. Only the source URL and its resolved link carry it. Go strips Cookie on a cross-host redirect. Set-Cookie from servers is ignored (no cookie jar). The log keeps URLs and cookies out (E-LOGS). Cookie and referer text are set as header values, and Go rejects CR/LF in them.
 - Covered now: download/secret_test.go:TestASavedStateHoldsNoReadableCookie; engine/files_test.go:TestPlainCookiesFromAnOlderVersionAreEncryptedRightAway, TestACompletedDownloadKeepsNoCookie, TestSetAsideDownloadFilesKeepNoCookies; download/mirror_test.go:TestLinkDuplicateWithADigestAddsMirrors (mirror has no cookie); download/activity_test.go (log has no cookie).
 - Tests: must cover
@@ -213,7 +213,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 
 ### E-FTP: FTP and FTPS server (control replies, PASV, file data)
 - Attackers: 1, 3
-- Entry: engine/internal/download/ftp.go `ftpDial`, `replyWithin`, `cmd`, `stat`, `passive`, `retr`, `probeFTP`, `openFTP`.
+- Entry: engine/internal/download/ftp.go `ftpDial`, `replyWithin`, `cmd`, `stat`, `passive`, `retr`, `ftpFetcher.probe`, `ftpFetcher.open`.
 - Checks that must hold: login split out of the link and kept as a Secret (ftp.go `SplitLogin`); a CR or LF in a command (a path can carry `%0d%0a` once decoded) is refused (ftp.go, message ); control reply read with a 4096-byte line buffer, at most 200 lines, 30 s deadline; the data connection always goes to the control connection's own address, never the address in a PASV reply, port 1-65535 checked; ftps verifies the certificate with the system roots (RootCAs ftpRoots nil = system), TLS 1.2+, one shared config so data connections resume the session; an untrusted certificate fails the link at once (ftpFetchError ftp.go); a path ending in `/` or empty is refused (ftp.go `ftpName`); size and mtime change are caught like HTTP versions (download/ftp tests). Plain ftp:// sends user and password in clear; no downgrade protection from ftps to ftp (the link's scheme decides). File name comes from the URL path through SanitizeFilename (E-NAME).
 - Covered now: download/ftp_test.go:TestFTPSplitOverTwoInterfacesIgnoresPasvAddress, TestFTPLoginFromTheLinkStaysOutOfIt, TestFTPSUntrustedCertificateFailsTheLink, TestFTPSReusesTheControlSession, TestFTPChangedFileIsCaught, TestFTPChangedFileIsCaughtInALaterChunk, TestFTPLoginLimitCostsConnectionsNotTheLink, TestFTPDroppedControlConnectionRecovers, TestFTPResumesWithRest, TestFTPWithoutRestUsesOneConnection, TestFTPKeepsItsLoginAcrossChunks.
 - Tests: must cover
@@ -221,7 +221,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 
 ### E-SFTP: SFTP server, host keys, saved logins, key files
 - Attackers: 1, 3
-- Entry: engine/internal/download/sftp.go `SplitSFTP`, `sftpTarget`, (`sftpAuth`, reads the key file ), `sftpDial`, `probeSFTP`, `trySFTP`, `TrustHostKey`; download/sftpstore.go `OpenSFTPStore`, `saveLocked`, `TrustHostKey`.
+- Entry: engine/internal/download/sftp.go `SplitSFTP`, `sftpTarget`, (`sftpAuth`, reads the key file ), `SFTPStore.dial`, `sftpFetcher.probe`, `sftpFetcher.try`, `TrustHostKey`; download/sftpstore.go `OpenSFTPStore`, `saveLocked`, `TrustHostKey`.
 - Checks that must hold: host key callback: unknown key fails with a question, a different key than the trusted one fails and never asks; trust only through the user's `trustHostKey` call for the key the download itself recorded; the user name is required in the link; passwords and key passphrases are Secrets, saved sealed in the store (sftpstore.go writes 0600 via tmp+rename; the store holds logins sealed by Secret/DPAPI, host keys in clear base64); the list of logins shows no secret; a path ending `/` or empty is refused. A private key file named by the extension is read from any local path and its path is stored in the login Secret.
 - Covered now: download/sftp_test.go:TestSFTPUnknownHostKeyAsksBeforeAnyLogin, TestSFTPChangedHostKeyFailsAndNeverAsks, TestSFTPStoreSealsLoginsAndRemovesThem, TestSFTPStoreListsAndForgetsHostKeys, TestSFTPKeyLogin, TestSFTPPasswordSplitOverTwoInterfaces, TestSFTPSessionLimitCostsConnectionsNotTheLink, TestSFTPKeepsItsSessionAcrossChunks, TestSFTPPassphraseKeyIsParsedOncePerDownload, TestSFTPChangedFileIsCaughtInALaterChunk.
 - Tests: must cover
@@ -306,7 +306,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 
 ### E-FUZZ-TARGETS: fuzz targets for own and library parsers
 - Attackers: 1, 2, 3, 5, 9, 10
-- Entry: Own parsers that take hostile bytes: `archive.readZip`, `readCentral`, `findEnd64`; `archive.Parts` and the set end-record scan; the `read7z` and `readRar` wrappers; `metalink.Parse`; `torrent.ParseFile`; the peer-wire filter; FTP reply, `stat`, passive-port and LIST/MLSD parsing; `parseContentRange`, Content-Disposition and Link handling in download/probe.go; `tunnel.ParseConf`; `parseStunResponse`; NAT-PMP replies and SOAP/SSDP XML; `update.parse` and the release JSON; `ipc.ReadLine` and the host `readFrame`; `logprivacy.Scrub`; `winutil.Links`; `commandExe`; CDP line decoding; `SanitizeFilename`, `cleanFileName`, rename; `SplitLogin`; and in the extension `lib/list.js`, `lib/folder.js`, `lib/capture-rules.js`, `lib/recipe.js`, `lib/chunks.js` (a `node --test` property test with random input is the equivalent).
+- Entry: Own parsers that take hostile bytes: `archive.readZip`, `readCentral`, `findEnd64`; `archive.Parts` and the set end-record scan; the `read7z` and `readRar` wrappers; `metalink.Parse`; `torrent.ParseFile`; the peer-wire filter; FTP reply, `stat`, passive-port and LIST/MLSD parsing; `parseContentRange`, Content-Disposition and Link handling in download/http_fetcher.go; `tunnel.ParseConf`; `parseStunResponse`; NAT-PMP replies and SOAP/SSDP XML; `update.parse` and the release JSON; `ipc.ReadLine` and the host `readFrame`; `logprivacy.Scrub`; `winutil.Links`; `commandExe`; CDP line decoding; `SanitizeFilename`, `cleanFileName`, rename; `SplitLogin`; and in the extension `lib/list.js`, `lib/folder.js`, `lib/capture-rules.js`, `lib/recipe.js`, `lib/chunks.js` (a `node --test` property test with random input is the equivalent).
 - Checks that must hold: Every parser above runs under a fuzz target with the invariant: no panic, returns within 1 s, allocation under a cap. The deflate64 decoder has `FuzzInflate`, and archive tests hold hand-written bomb and truncation cases.
 - Covered now: fuzz targets cover native-message and IPC framing, CDP input, Metalink, WireGuard configuration, DNS and STUN, ZIP and Deflate64, 7z and RAR (including library readers), torrent files, range and checksum parsing, and engine settings. The workflow below discovers and runs these targets.
 - Remaining coverage: compare the entry list above against the fuzz targets and regression tests. Add targets or document dependency coverage for parser entry points still missing, and check runtime and allocation bounds where applicable.
@@ -382,7 +382,7 @@ What the engine writes, under which name, and what it reads back from the data f
 
 ### E-NAME: file names and paths written to disk (HTTP, FTP, SFTP, Metalink, rename, folder, set)
 - Attackers: 1
-- Entry: download/probe.go (`remoteName`: mime.ParseMediaType of Content-Disposition, else last URL path element PathUnescape'd), `SanitizeFilename`, archive/archive.go `CleanPart`, download/rename.go `Rename`, download/names.go `uniqueName`, `finalName`.
+- Entry: download/http_fetcher.go (`remoteName`: mime.ParseMediaType of Content-Disposition, else last URL path element PathUnescape'd), `SanitizeFilename`, archive/archive.go `CleanPart`, download/rename.go `Rename`, download/names.go `uniqueName`, `finalName`.
 - Checks that must hold: `/`, `\` and Cc control runes become `_`; trims leading/trailing space and dot; CleanPart replaces `<>:"|?*` and codes below 32 with `_`, trims trailing dots/spaces, prefixes `_` to reserved device names (CON, PRN, AUX, NUL, COM1-9 incl. superscripts, LPT1-9) by the part before the first dot; a name over 200 bytes is cut, extension kept; `:` replaced so no alternate data streams; empty name falls back to `download`.
 - Covered now: download/sanitize_test.go:TestSanitizeFilename; download/rename_test.go:TestCleanFileName, TestRenameRefusedWhereTheNameIsNotOurs, TestRenameAPausedDownload; download/names_test.go:TestFinalNameReplacesOnlyTheFileChosen, TestNumberedKeepsTarExtensionsTogether; archive/archive_test.go:TestNamesWindowsCantUseAreChanged.
 - Tests: must cover
@@ -1102,7 +1102,7 @@ What is stored, what is sent, what is passed between parts, and what logs and di
 
 ### P-XFER-COOKIE: cookies the extension hands to the engine
 - Attackers: 12
-- Entry: `extension/background/util.js` (SentCookies, Firefox only: `cookie !== undefined && canBlock` at) (copyCookies; a private store is never copied:) (cookieHeader), `extension/background/capture.js` (pageInfo skips store "1" and "firefox-private"), `engine/internal/download/probe.go` (header set on the request), `engine/internal/engine/ownresolver.go`.
+- Entry: `extension/background/util.js` (SentCookies, Firefox only: `cookie !== undefined && canBlock` at) (copyCookies; a private store is never copied:) (cookieHeader), `extension/background/capture.js` (pageInfo skips store "1" and "firefox-private"), `engine/internal/download/http_fetcher.go` (header set on the request), `engine/internal/engine/ownresolver.go`.
 - Checks that must hold: local, DPAPI at rest (P-REST-COOKIE); the resolver's container is removed with its cookies after use. A copy of the user's whole session for that site is sent from every line, including VPN exit addresses (PRIVACY.md says so).
 - Covered now: extension/test/background.test.js:"a resolve's container starts with the user's cookies for the landing page, from the store the download came from", "a download with no known store uses the normal window's cookies, and a private window's never leave it"; extension/test/capture-rules.test.js:"the cookie fallback keeps only the download site's first-party cookies"; engine/internal/engine/ownresolver_test.go:TestPageCookiesOnlyForTheDownloadsSite.
 - Tests: must cover
@@ -1110,7 +1110,7 @@ What is stored, what is sent, what is passed between parts, and what logs and di
 
 ### P-XFER-REFERER: the Referer the engine sends
 - Attackers: 4, 12
-- Entry: `extension/background/capture.js` `referer = pages[pages.length - 1] || pageUrl`, `extension/background/util.js` (the real Referer header is only used to build the page chain), `engine/internal/download/probe.go`.
+- Entry: `extension/background/capture.js` `referer = pages[pages.length - 1] || pageUrl`, `extension/background/util.js` (the real Referer header is only used to build the page chain), `engine/internal/download/http_fetcher.go`.
 - Checks that must hold: The Referer the engine sends is the last page in the tab's history, or the page URL, and goes only to the source link. The real Referer header is used only to build the page chain.
 - Covered now: extension/test/background-cost.test.js:"one request-header listener per document load keeps both the Cookie and the Referer"; extension/test/capture-rules.test.js:"pages for a download: the tab's history, hints, then referers back".
 - Tests: must cover

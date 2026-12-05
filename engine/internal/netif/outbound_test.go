@@ -22,7 +22,7 @@ import (
 //	portmap/portmap.go    the router's NAT-PMP and UPnP, through the interface's own sockets
 //	update/update.go      the update check and download, through the main path
 //	update/signature.go   the release signature, through the same client as the download
-//	download/probe.go     the download probe, through the download's own client
+//	download/http_fetcher.go  HTTP probes and reads, through the download's own clients
 //	engine/add.go         the landing page fetch, through the chosen path's client
 //	torrent/session.go    peers and trackers, through each line's own dialer
 //	socks/socks.go        the local SOCKS proxy: listens on loopback, dials the chosen path
@@ -31,24 +31,24 @@ import (
 //	cdp/launch.go         starts the engine's own Chromium (its traffic is Chromium's)
 //	install/, winutil/    start local programs (installer, browser, explorer); no network of their own
 var outboundFiles = map[string][]string{
-	"install/install.go":     {"exec"},
-	"winutil/browser.go":     {"exec"},
-	"winutil/process.go":     {"exec"},
-	"winutil/winutil.go":     {"exec"},
-	"cdp/launch.go":          {"exec"},
-	"download/probe.go":      {"request"},
-	"engine/add.go":          {"request"},
-	"engine/settings.go":     {"listen"},
-	"netif/binding.go":       {"client", "dialer", "listen", "resolver", "transport"},
-	"netif/stun.go":          {"resolve"},
-	"pia/pia.go":             {"client", "request", "transport"},
-	"portmap/portmap.go":     {"request"},
-	"socks/socks.go":         {"listen"},
-	"torrent/session.go":     {"resolve"},
-	"tunnel/tunnel.go":       {"listen"},
-	"update/update.go":       {"request"},
-	"update/signature.go":    {"request"},
-	"vpn/vpntest/vpntest.go": {"listen"},
+	"install/install.go":       {"exec"},
+	"winutil/browser.go":       {"exec"},
+	"winutil/process.go":       {"exec"},
+	"winutil/winutil.go":       {"exec"},
+	"cdp/launch.go":            {"exec"},
+	"download/http_fetcher.go": {"request"},
+	"engine/add.go":            {"request"},
+	"engine/settings.go":       {"listen"},
+	"netif/binding.go":         {"client", "dialer", "listen", "resolver", "transport"},
+	"netif/stun.go":            {"resolve"},
+	"pia/pia.go":               {"client", "request", "transport"},
+	"portmap/portmap.go":       {"request"},
+	"socks/socks.go":           {"listen"},
+	"torrent/session.go":       {"resolve"},
+	"tunnel/tunnel.go":         {"listen"},
+	"update/update.go":         {"request"},
+	"update/signature.go":      {"request"},
+	"vpn/vpntest/vpntest.go":   {"listen"},
 }
 
 var outboundPatterns = map[string]*regexp.Regexp{

@@ -401,7 +401,7 @@ func TestAttachedHTMLIsNotALandingPage(t *testing.T) {
 	}))
 	defer srv.Close()
 	for path, wantPage := range map[string]bool{"/report": false, "/page": true} {
-		res, err := probeLink(context.Background(), srv.Client(), Link{URL: srv.URL + path}, "")
+		res, err := testHTTPProbe(context.Background(), srv.Client(), Link{URL: srv.URL + path}, "")
 		if err != nil || res.isPage != wantPage {
 			t.Errorf("%s: isPage %v (err %v), want %v", path, res.isPage, err, wantPage)
 		}

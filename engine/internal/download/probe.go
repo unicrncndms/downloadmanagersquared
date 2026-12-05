@@ -5,16 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log"
-	"mime"
-	"net"
-	"net/http"
-	"net/http/httptrace"
-	"net/url"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -54,144 +47,6 @@ func linkRejected(status int) bool {
 		return true
 	}
 	return false
-}
-
-func newRequest(ctx context.Context, l Link, ua string) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(netif.WithGuard(ctx, l.Guard), http.MethodGet, l.URL, nil)
-	if err != nil {
-		return nil, err
-	}
-	SetLogin(req, l.Login)
-	if l.Cookie != "" {
-		req.Header.Set("Cookie", string(l.Cookie))
-	}
-	if l.Referer != "" {
-		req.Header.Set("Referer", l.Referer)
-	}
-	if ua != "" {
-		req.Header.Set("User-Agent", ua)
-	}
-	req.Header.Set("Accept-Encoding", "identity")
-	return req, nil
-}
-
-// probeLink asks for the first byte only: enough to learn size, range support and name.
-func probeLink(ctx context.Context, client *http.Client, l Link, ua string) (probeResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
-	defer cancel()
-	req, err := newRequest(ctx, l, ua)
-	if err != nil {
-		return probeResult{}, err
-	}
-	req.Header.Set("Range", "bytes=0-0")
-	var family string // of the last connection, the one the answer came over
-	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) {
-		family = "IPv6"
-		if a, ok := i.Conn.RemoteAddr().(*net.TCPAddr); !ok || a.IP.To4() != nil {
-			family = "IPv4"
-		}
-	}}))
-	resp, err := client.Do(req)
-	if err != nil {
-		return probeResult{}, err
-	}
-	defer func() {
-		// Read to the end here, the connection is back in the pool before the
-		// first worker asks; Close alone drains in the background, too late.
-		// Never for a whole-file 200 body: that is the download.
-		if resp.StatusCode == http.StatusPartialContent || (resp.ContentLength >= 0 && resp.ContentLength <= 4096) {
-			io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		}
-		resp.Body.Close()
-	}()
-
-	r := probeResult{status: resp.StatusCode, size: -1, family: family}
-	r.isPage = isPageAnswer(resp.Header)
-	switch resp.StatusCode {
-	case http.StatusPartialContent:
-		if _, total, ok := parseContentRange(resp.Header.Get("Content-Range")); ok && total >= 0 {
-			r.size, r.rangeOK = total, true
-		}
-	case http.StatusOK:
-		r.size = resp.ContentLength
-	}
-	if r.status == http.StatusOK || r.status == http.StatusPartialContent {
-		r.version = versionOf(resp.Header)
-		r.dups = duplicates(resp.Header.Values("Link"), resp.Request.URL)
-	}
-	r.name = remoteName(resp)
-	if r.busy() {
-		r.wait = retryAfter(resp.Header.Get("Retry-After"), time.Now())
-	}
-	return r, nil
-}
-
-// pageAnswer ends each link error for "got a web page", loginAnswer each one
-// for an HTTP 401 or 403: the summary's NeedsLogin looks for them.
-const (
-	pageAnswer  = "a web page, not the file"
-	loginAnswer = "the site may want a login"
-)
-
-// asksLogin: a link error that says the site may want a login.
-func asksLogin(msg string) bool {
-	return strings.Contains(msg, pageAnswer) || strings.Contains(msg, loginAnswer)
-}
-
-// withLogin adds loginAnswer to msg for a 401 or 403.
-func withLogin(msg string, status int) string {
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		return msg + "; " + loginAnswer
-	}
-	return msg
-}
-
-// isPageAnswer: the answer is a web page, not the file. An attached .html is the file.
-func isPageAnswer(h http.Header) bool {
-	ct, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
-	disp, _, _ := mime.ParseMediaType(h.Get("Content-Disposition"))
-	return (ct == "text/html" || ct == "application/xhtml+xml") && disp != "attachment"
-}
-
-// parseContentRange reads "bytes START-END/TOTAL"; total is -1 for "*".
-func parseContentRange(s string) (start, total int64, ok bool) {
-	s, found := strings.CutPrefix(strings.TrimSpace(s), "bytes ")
-	if !found {
-		return 0, 0, false
-	}
-	rng, tot, found := strings.Cut(s, "/")
-	if !found {
-		return 0, 0, false
-	}
-	first, _, found := strings.Cut(rng, "-")
-	if !found {
-		return 0, 0, false
-	}
-	start, err := strconv.ParseInt(first, 10, 64)
-	if err != nil {
-		return 0, 0, false
-	}
-	if tot == "*" {
-		return start, -1, true
-	}
-	total, err = strconv.ParseInt(tot, 10, 64)
-	return start, total, err == nil && total >= 0
-}
-
-func remoteName(resp *http.Response) string {
-	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
-		return SanitizeFilename(params["filename"])
-	}
-	if resp.Request != nil && resp.Request.URL != nil {
-		base := path.Base(resp.Request.URL.Path)
-		if u, err := url.PathUnescape(base); err == nil {
-			base = u
-		}
-		if base != "/" && base != "." {
-			return SanitizeFilename(base)
-		}
-	}
-	return ""
 }
 
 // SanitizeFilename makes a name safe to create on Windows, by the same rules
@@ -239,32 +94,8 @@ type fetchError struct {
 
 func (e *fetchError) Error() string { return e.msg }
 
-func statusError(resp *http.Response) *fetchError {
-	if linkRejected(resp.StatusCode) {
-		return &fetchError{kind: kindExpired, msg: withLogin("link rejected: "+resp.Status, resp.StatusCode)}
-	}
-	if serverBusy(resp.StatusCode) {
-		return &fetchError{kind: kindBusy, msg: "server busy: " + resp.Status, retryAfter: retryAfter(resp.Header.Get("Retry-After"), time.Now())}
-	}
-	if resp.StatusCode >= 400 {
-		return &fetchError{kind: kindHTTP, msg: fmt.Sprintf("HTTP %s", resp.Status)}
-	}
-	return nil
-}
-
 func (d *Download) probe(ctx context.Context, ifc Iface, l Link) {
-	var res probeResult
-	var err error
-	if IsFTP(l.URL) {
-		d.mu.Lock()
-		login := string(d.st.Login)
-		d.mu.Unlock()
-		res, err = probeFTP(ctx, ifc.Dial, l, login)
-	} else if IsSFTP(l.URL) {
-		res, err = d.env.SFTPStore().probe(ctx, ifc.Dial, l)
-	} else {
-		res, err = probeLink(ctx, ifc.Client, l, d.st.UserAgent)
-	}
+	res, err := fetcherFor(d, ifc, l).probe(ctx)
 	usable := map[string]Iface{}
 	all := d.env.Paths(d.VPN())
 	for _, u := range all {
