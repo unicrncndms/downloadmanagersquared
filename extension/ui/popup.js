@@ -636,8 +636,12 @@ function drawDownloads(state) {
   for (const id of groupCards.keys()) if (!haveGroups.has(id)) groupCards.delete(id);
   renderSelBar();
   const emptyText = `No downloads match “${query.trim()}”.`;
-  if (!all.length) want.push(welcome(state, (latest.settings || {}).thresholdBytes));
-  else if (!res.matched) {
+  if (!all.length) {
+    // A popup opened by a new download first gets a state without it: the tall welcome would show for a moment, then shrink to the card.
+    const wait = WELCOME_AFTER - performance.now();
+    if (wait > 0) welcomeTimer ||= setTimeout(() => { welcomeTimer = 0; if (latest.state) renderDownloads(latest.state); }, wait);
+    else want.push(welcome(state, (latest.settings || {}).thresholdBytes));
+  } else if (!res.matched) {
     if (emptyNote.textContent !== emptyText) emptyNote.textContent = emptyText;
     want.push(emptyNote);
   }
@@ -649,6 +653,8 @@ function drawDownloads(state) {
   }
 }
 const emptyNote = el("div", { class: "empty", role: "status" });
+const WELCOME_AFTER = 400; // ms after the page opens that an empty list stays blank
+let welcomeTimer = 0;
 
 // field is a row of squares: what an empty list waits to fill, or (off)
 // hollow, with the one that failed in red, while the engine is away.
