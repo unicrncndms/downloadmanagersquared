@@ -334,6 +334,20 @@ FIXTURES.windowPia = { ...FIXTURES.window,
     { id: "de_b", name: "DE Berlin", country: "DE", ms: 24, portForward: true }, { id: "us_east", name: "US East", country: "US", ms: 96, portForward: false }, { id: "jp", name: "Japan", country: "JP", portForward: true }] };
 FIXTURES.windowSftp = { ...FIXTURES.sftp, recipes: null, host: { version: "0.3.0", userAgent: null, openDownloads: true } };
 
+// Resting cards together for checking the popup and Downloads window.
+FIXTURES.collapsed = { ...FIXTURES.window, state: { ...STATE, downloads: [
+  zipDownload("cp", "paused.zip", null, { status: "paused", label: "Paused", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cv", "vpn.zip", null, { status: "paused", label: "Waiting for VPN", waitVpn: true, speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cd", "drive.zip", null, { status: "paused", label: "Waiting for drive", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cf", "failed.zip", null, { status: "failed", label: "Failed", error: "Connection failed", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("ce", "extract.zip", { on: true, into: "E:\\Data", extractFailed: true }, { status: "failed", label: "Extraction failed", error: "Archive is damaged", note: "downloaded, not extracted", speed: 0, actions: { resume: true, remove: true } }),
+  zipDownload("cm", "mismatch.zip", null, { status: "completed", label: "Checksum mismatch", error: "SHA-256 does not match", speed: 0, actions: { again: true, deleteFile: true, remove: true } }),
+  zipDownload("cl", "location.zip", { on: true, files: 0, of: 0 }, { done: 4.2e10, label: "Finished: waiting for extract location", speed: 0, note: "choose a folder to extract into" }),
+  { ...DOWNLOADS[4], id: "cs" },
+  zipDownload("ca", "archive.7z.002", { on: true, into: "E:\\Data", set: { finished: false } }, { status: "completed", label: "Completed", done: 4.2e10, speed: 0, note: "kept until its set is extracted", actions: { remove: true } }),
+] } };
+FIXTURES.collapsedPopup = { ...FIXTURES.collapsed, host: { version: "0.3.0", userAgent: null } };
+
 // What the real engine adds to every download and to each group of them (Present
 // and Groups in engine/internal/download): the section, whether the label is plain, and the group summaries.
 // The fake state is written by hand, so this fills them in from its statuses.
