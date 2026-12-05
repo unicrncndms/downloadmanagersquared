@@ -152,7 +152,7 @@ function ifaceRow(i, tun, settings) {
     i.vpn ? badge("System VPN", "warn") : null,
     i.isMain ? badge("Main") : null,
     i.isDefault ? badge("Windows default") : null,
-    i.incoming ? badge("Torrents: " + (i.incoming === "reachable" ? "Reachable" : "Outgoing only"), i.incoming === "reachable" ? "ok" : "dim", INCOMING_TITLE[i.incoming]) : null,
+    i.incoming ? badge("Torrents: " + (i.incoming === "reachable" ? "Reachable" : i.incoming === "forwarded" ? "Port set" : "Outgoing only"), i.incoming === "reachable" ? "ok" : "dim", INCOMING_TITLE[i.incoming]) : null,
   ].filter(Boolean);
   // First what it is and does now; its settings fold under it.
   const [word, tone] = connState(i, tun);
