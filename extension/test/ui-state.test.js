@@ -54,3 +54,94 @@ test("an expired request retires on a new state without a late failure removing 
   await assert.rejects(first.promise, /Late failure/);
   assert.deepEqual(statuses(ui.view), ["running", "paused"]);
 });
+
+const queued = (id) => ({ id, filename: id + ".zip", status: "queued", section: "queued" });
+
+test("selection follows drawn rows and survives a search until a download is gone", () => {
+  const ui = createUIState({ remove() {} });
+  ui.receive(engineUpdate(queued("a"), queued("b"), queued("c")));
+  ui.rows("", "");
+  ui.select(["a"], {});
+  assert.equal(ui.soleSelectedId, "a");
+  ui.confirmRemoval(true);
+  ui.select(["c"], { shiftKey: true });
+  assert.equal(ui.confirmingRemoval, false);
+  assert.deepEqual(ui.selectedDownloads().map((d) => d.id), ["a", "b", "c"]);
+
+  ui.clearSelection();
+  ui.rows("b.zip", "");
+  ui.selectShown();
+  assert.equal(ui.soleSelectedId, "b");
+  assert.equal(ui.queue.len, 3);
+  ui.rows("a.zip", "");
+  assert.equal(ui.isSelected("b"), true);
+  ui.receive(engineUpdate(queued("a"), queued("c")));
+  assert.equal(ui.rows("", "b").openedGone, true);
+  assert.equal(ui.selectionSize, 0);
+});
+
+test("folds stay local through overlapping saves and refresh on the next eligible update", async () => {
+  const ui = createUIState({ remove() {} });
+  const message = engineUpdate(running("a"), queued("b"));
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const writes = [];
+  ui.receive(message);
+  const fold = (name, answer) => ui.toggleFold(name, (params) => {
+    writes.push(params.foldedSections);
+    return answer;
+  });
+  const firstSave = fold("Queue", first.promise);
+  const secondSave = fold("Downloading", second.promise);
+  first.resolve();
+  await firstSave;
+  ui.receive(message);
+  assert.deepEqual(writes, [["Queue"], ["Queue", "Downloading"]]);
+  assert.equal(ui.rows("", "").sections.every((section) => section.folded), true);
+  ui.selectShown();
+  assert.equal(ui.selectionSize, 0);
+  second.reject(new Error("Settings could not be saved"));
+  await secondSave;
+  assert.equal(ui.rows("", "").sections.every((section) => section.folded), true);
+  ui.receive({ ...message, settings: { foldedSections: ["Queue"] } });
+  assert.deepEqual(ui.rows("", "").sections.map(({ folded }) => folded), [false, true]);
+});
+
+test("Undo keeps removal out of the list and the queue until it is undone or sent", async () => {
+  const sent = [];
+  const remove = Promise.withResolvers();
+  const ui = createUIState({
+    remove(ids) { sent.push(ids); return remove.promise; },
+    timers: { setTimeout() {}, clearTimeout() {} },
+  });
+  ui.receive(engineUpdate(queued("a"), queued("b")));
+  ui.startRemoval(["a"], 8000);
+  assert.equal(ui.isRemoving("a"), true);
+  assert.deepEqual(ui.rows("", "").downloads.map((d) => d.id), ["b"]);
+  assert.equal(ui.queue.len, 1);
+  ui.undoRemoval();
+  assert.equal(ui.rows("", "").downloads.length, 2);
+  assert.deepEqual(sent, []);
+  ui.startRemoval(["b"], 8000);
+  const flushed = ui.flushRemoval();
+  assert.deepEqual(sent, [["b"]]);
+  assert.equal(ui.isRemoving("b"), true);
+  remove.resolve();
+  await flushed;
+  assert.equal(ui.isRemoving("b"), false);
+});
+
+test("the folder picker draft takes only Add fields and restores once after settings", async () => {
+  const ui = createUIState();
+  const draft = ui.captureAddDraft({ url: "ftp://example.test/a.zip", folder: true, pass: "secret", keyPass: "secret" });
+  assert.deepEqual(draft, { url: "ftp://example.test/a.zip", page: "", vpn: "", name: "", sum: "", folder: true, dir: undefined });
+  const restored = [];
+  const restore = (d) => restored.push(d);
+  const take = () => Promise.resolve({ url: draft.url, folder: draft.folder, dir: "D:\\Downloads" });
+  assert.equal(ui.takeAddDraft(take, restore), undefined);
+  ui.receive({ connected: true, state: {} });
+  assert.equal(ui.takeAddDraft(take, restore), undefined);
+  ui.receive(engineUpdate());
+  await ui.takeAddDraft(take, restore);
+  assert.equal(ui.takeAddDraft(take, restore), undefined);
+  assert.deepEqual(restored, [{ ...draft, dir: "D:\\Downloads" }]);
+});

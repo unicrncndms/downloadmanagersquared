@@ -54,7 +54,7 @@ function makeLine(id) {
   let sig = "";
   function update(d) {
     cur = d;
-    root.classList.toggle("sel", selected.has(id));
+    root.classList.toggle("sel", uiState.isSelected(id));
     // What the line shows, cheaply: a finished download hardly ever changes, and its summary costs more than this.
     const can = d.actions || {};
     const links = d.links || {};
@@ -516,7 +516,7 @@ function makeCard(id) {
     const torrent = d.kind === "torrent";
     const done = finished(d) && d.label !== "Checksum mismatch";
     syncDetail();
-    root.classList.toggle("sel", selected.has(id));
+    root.classList.toggle("sel", uiState.isSelected(id));
     // A finished line never changes: with thousands listed, redrawing each every second adds up.
     const sig = done ? JSON.stringify(d) + details.open : "";
     if (done && sig === lineSig) return;
@@ -614,9 +614,9 @@ function makeCard(id) {
     menuNow.hidden = menuNext.hidden = menuLast.hidden = !queued();
     // At an end of the queue an arrow keeps its place, unseen, so pause and ⋯ line up from row to row.
     moveUp.hidden = moveDown.hidden = !queued();
-    const at = queue.at.get(id); // the page's count of the queue (popup.js), not a scan of every download
+    const at = uiState.queue.at.get(id); // the page's count of the queue (ui-state.js), not a scan of every download
     moveUp.style.visibility = queued() && at === 0 ? "hidden" : "";
-    moveDown.style.visibility = queued() && at === queue.len - 1 ? "hidden" : "";
+    moveDown.style.visibility = queued() && at === uiState.queue.len - 1 ? "hidden" : "";
     limitRow.hidden = torrent;
     legend.dataset.tip = `The number on a connection's tile is how many ${torrent ? "peers" : "requests"} it has open. A ring around it means the server is holding it back.`;
     limitLabel.textContent = `Speed limit (${speedUnitLabel()})`;
@@ -826,7 +826,7 @@ function makeGroupCard(gid) {
     const ds = g.items.map((i) => i.d);
     title.textContent = name.title = g.summary.name;
     toggle.setAttribute("aria-expanded", String(open));
-    root.classList.toggle("sel", ds.every((d) => selected.has(d.id)));
+    root.classList.toggle("sel", ds.every((d) => uiState.isSelected(d.id)));
     const parts = g.summary.parts;
     count.textContent = `${g.items.length} ${parts ? "parts" : "files"}`;
     root.classList.toggle("parts", parts);
@@ -897,8 +897,8 @@ function makeLight(id, promote) {
   let d = null, queuePlace = 0, sig = "";
   function paint() {
     const can = d.actions || {};
-    const at = queue.at.get(id);
-    const s = [d.filename, d.url, d.size, d.label, d.tone, queuePlace, can.pause, can.resume, at, queue.len].join("\n");
+    const at = uiState.queue.at.get(id);
+    const s = [d.filename, d.url, d.size, d.label, d.tone, queuePlace, can.pause, can.resume, at, uiState.queue.len].join("\n");
     if (s === sig) return;
     sig = s;
     paintTile(num, tileOf(d), queuePlace, d.label);
@@ -907,7 +907,7 @@ function makeLight(id, promote) {
     pause.hidden = !can.pause;
     resume.hidden = !can.resume;
     up.style.visibility = at === 0 ? "hidden" : "";
-    down.style.visibility = at === queue.len - 1 ? "hidden" : "";
+    down.style.visibility = at === uiState.queue.len - 1 ? "hidden" : "";
   }
   return {
     root,
