@@ -69,8 +69,9 @@ func (e *Engine) loadDownloads() {
 		}
 	}
 	for _, st := range states {
-		if st.HasPlainCookies() {
-			e.queue.MarkDirty(st.ID) // saved encrypted at the next tick, not left readable
+		if st.HasPlainCookies() || st.Folder != nil && st.Folder.ArchiveDiscardReady {
+			// Rewrite legacy cookies and settle any restored archive completion checkpoint.
+			e.queue.MarkDirty(st.ID)
 		}
 	}
 }

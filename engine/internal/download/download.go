@@ -243,7 +243,8 @@ func New(env Env, st State) *Download {
 	}
 	st.Limit = max(st.Limit, 0)
 	d := &Download{env: env, st: st, limit: rate.NewShaper()}
-	if st.Status != StatusCompleted && d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
+	d.restoreDiscardedArchive()
+	if d.st.Status != StatusCompleted && d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
 		// Old states could already contain bytes from different mirrors.
 		// Refetch a regular file from the source; an extraction may already
 		// have used the old bytes and is stopped by tick instead.
@@ -573,12 +574,8 @@ func (d *Download) run(ctx context.Context) {
 			d.st.Folder.ExtractFailed = true
 		}
 	default:
-		d.st.Status, d.st.Finished, d.st.Remaining, finished = StatusCompleted, time.Now(), nil, true
-		// Nothing left to resume: the site's cookies and the login needn't stay on disk.
-		d.st.Cookie, d.st.Login = "", ""
-		for _, l := range d.st.Links {
-			l.Cookie, l.Login = "", ""
-		}
+		d.recordCompletedLocked()
+		finished = true
 	}
 	d.speed = 0
 	d.eta.Clear()
@@ -589,6 +586,18 @@ func (d *Download) run(ctx context.Context) {
 	d.changed()
 	if finished {
 		d.env.Finished(d)
+	}
+}
+
+func (d *Download) recordCompletedLocked() {
+	d.st.Status, d.st.Finished, d.st.Remaining, d.st.Error = StatusCompleted, time.Now(), nil, ""
+	if d.st.Folder != nil {
+		d.st.Folder.ArchiveDiscardReady = false
+	}
+	// Nothing left to resume: the site's cookies and the login needn't stay on disk.
+	d.st.Cookie, d.st.Login = "", ""
+	for _, l := range d.st.Links {
+		l.Cookie, l.Login = "", ""
 	}
 }
 

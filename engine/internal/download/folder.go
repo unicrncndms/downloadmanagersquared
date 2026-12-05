@@ -48,6 +48,9 @@ type Folder struct {
 	Keep    string `json:"keep,omitempty"`
 	Keeping string `json:"keeping,omitempty"`
 
+	// Saved after every Entry is checked, before removing the archive.
+	ArchiveDiscardReady bool `json:"archiveDiscardReady,omitempty"`
+
 	Moving    string `json:"moving,omitempty"`    // the folder it is moving to, until it has
 	MoveError string `json:"moveError,omitempty"` // why the last move didn't happen
 	MoveOut   string `json:"moveOut,omitempty"`   // where a move between drives copies the folder to, for a retry after a crash
@@ -548,7 +551,7 @@ func thousands(n int) string {
 // archive, for complete: the archive is read as it comes, so there is no file
 // to check and name, unless it is kept afterwards (keep). handled: complete
 // has nothing more to do. f is the .part's handle, closed here.
-func (d *Download) completeFolder(f *os.File, part, name string, folder, keep, fromServer bool, set *Set) (handled bool) {
+func (d *Download) completeFolder(f *os.File, part, name string, folder, keep, fromServer bool, set *Set) (handled bool, err error) {
 	if _, _, ok := Splittable(name); (ok || set != nil) && folder {
 		// A part of a split archive: its Set reads the .part, frees it and
 		// deletes it once extracted.
@@ -558,24 +561,49 @@ func (d *Download) completeFolder(f *os.File, part, name string, folder, keep, f
 		if set != nil && set.finished.Load() {
 			d.settlePart(part, keep)
 		}
-		return true
+		return true, nil
 	}
 	if folder && !keep {
 		// Every Entry is extracted and checked: the archive itself isn't kept.
 		if f != nil {
 			f.Close()
 		}
+		d.mu.Lock()
+		d.st.Folder.ArchiveDiscardReady = true
+		if fromServer {
+			d.st.Folder.Note = serverMD5
+		}
+		d.mu.Unlock()
+		if err := d.env.Save(d); err != nil {
+			return true, fmt.Errorf("saving extraction completion: %w", err)
+		}
 		if err := os.Remove(part); err != nil {
 			log.Printf("download %s: removing the partial file: %v", d.st.ID, err)
 		}
-		if fromServer {
-			d.mu.Lock()
-			d.st.Folder.Note = serverMD5
-			d.mu.Unlock()
-		}
-		return true
+		return true, nil
 	}
-	return false
+	return false, nil
+}
+
+// restoreDiscardedArchive finishes an extraction interrupted after its archive
+// was deleted. If the archive is still there, use the normal resume path.
+func (d *Download) restoreDiscardedArchive() {
+	f := d.st.Folder
+	if f == nil || !f.ArchiveDiscardReady {
+		return
+	}
+	f = f.clone()
+	d.st.Folder = f
+	f.ArchiveDiscardReady = false
+	if d.st.Status == StatusCompleted || !f.On || !d.st.Allocated || f.Out == "" {
+		return
+	}
+	if _, err := os.Stat(d.partPath()); !errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if info, err := os.Stat(f.Out); err == nil && info.IsDir() {
+		d.recordCompletedLocked()
+	}
 }
 
 // settlePart ends a finished Set's part: its .part is named after all when the

@@ -2,6 +2,8 @@ package download
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -13,6 +15,75 @@ import (
 
 	"downloadmanagersquared/engine/internal/archive"
 )
+
+type archiveCheckpointEnv struct {
+	*testEnv
+	checkpoint []byte
+	saveErr    error
+}
+
+func (e *archiveCheckpointEnv) Save(d *Download) error {
+	_, value := d.Saved()
+	st := value.(State)
+	if !st.Folder.ArchiveDiscardReady {
+		return nil
+	}
+	if _, err := os.Stat(d.partPath()); err != nil {
+		return fmt.Errorf("archive already gone at checkpoint: %w", err)
+	}
+	if e.saveErr != nil {
+		return e.saveErr
+	}
+	var err error
+	e.checkpoint, err = json.Marshal(st)
+	return err
+}
+
+func TestKeepUntilExtractedCheckpointsBeforeDeletingArchive(t *testing.T) {
+	for _, failSave := range []bool{false, true} {
+		name := "restart after deletion"
+		if failSave {
+			name = "save failure retains archive"
+		}
+		t.Run(name, func(t *testing.T) {
+			files := manyFiles("", 3, 64<<10)
+			srv := newZipServer(buildZip(t, files))
+			defer srv.Close()
+			into := t.TempDir()
+			env := &archiveCheckpointEnv{testEnv: &testEnv{ifaces: []Iface{iface("eth", 1, 0)}, main: "eth", finished: make(chan struct{})}}
+			if failSave {
+				env.saveErr = errors.New("checkpoint unavailable")
+			}
+			d := New(env, State{ID: "checkpoint", URL: srv.URL + "/dl", Dir: into, Size: -1,
+				Folder: &Folder{On: true, Into: into, Keep: KeepUntil}})
+			d.Start()
+			select {
+			case <-env.finished:
+			case <-time.After(15 * time.Second):
+				t.Fatalf("download did not finish: %+v", d.Summary())
+			}
+			checkTree(t, filepath.Join(into, "big"), files, "")
+			_, partErr := os.Stat(d.partPath())
+			if failSave {
+				if d.Status() != StatusFailed || partErr != nil {
+					t.Fatalf("status %s, retained archive: %v", d.Status(), partErr)
+				}
+				return
+			}
+			if d.Status() != StatusCompleted || !os.IsNotExist(partErr) {
+				t.Fatalf("status %s, deleted archive: %v", d.Status(), partErr)
+			}
+			var st State
+			if err := json.Unmarshal(env.checkpoint, &st); err != nil {
+				t.Fatal(err)
+			}
+			st.Status = StatusQueued // as when the engine restores a running download
+			if got := New(env, st).State(); got.Status != StatusCompleted || len(got.Remaining) != 0 {
+				t.Fatalf("restored status %s, remaining %v", got.Status, got.Remaining)
+			}
+		})
+	}
+}
 
 // roomFor has freeSpace say every drive has n bytes free, for this test.
 func roomFor(t *testing.T, n int64) {
