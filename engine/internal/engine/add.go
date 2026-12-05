@@ -261,11 +261,11 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 			return "", err
 		}
 		r.KeyFile, r.KeyPass = "", ""
-		if login == "" && download.SFTP.Login(host, user) == "" {
+		if login == "" && e.sftp.Login(host, user) == "" {
 			return "", errors.New("no saved login for " + user + "@" + host + ": add the link with a password (sftp://user:password@host/path) or a key file")
 		}
 		if login != "" {
-			if err := download.SFTP.SaveLogin(host, user, login); err != nil {
+			if err := e.sftp.SaveLogin(host, user, login); err != nil {
 				return "", errors.New("could not save the login: " + err.Error())
 			}
 			login = ""

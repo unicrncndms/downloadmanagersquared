@@ -117,6 +117,7 @@ func (d *Download) hashesLocked() (sha, md string, fromServer bool) {
 }
 
 func (d *Download) complete(ctx context.Context) error {
+	d.xmu.Lock()
 	d.mu.Lock()
 	f := d.file
 	d.file = nil
@@ -131,8 +132,10 @@ func (d *Download) complete(ctx context.Context) error {
 	keep := folder && d.st.Folder.keepNow(d.keepDefault()) == KeepAfter
 	d.mu.Unlock()
 
-	if d.completeFolder(f, part, name, folder, keep, fromServer, set) {
-		return nil
+	handled, err := d.completeFolder(f, part, name, folder, keep, fromServer, set)
+	d.xmu.Unlock()
+	if handled {
+		return err
 	}
 	if f != nil {
 		if sparse {

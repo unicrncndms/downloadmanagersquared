@@ -210,12 +210,12 @@ func (c *sftpConn) close() {
 	c.ssh.Close()
 }
 
-// sftpDial connects, checks the host key before any login is sent, logs in and opens the SFTP subsystem.
-func sftpDial(ctx context.Context, dial dialFunc, hostport, user string, keys *keyCache) (*sftpConn, error) {
-	if dial == nil || SFTP == nil {
+// dial checks the host key before any login is sent and opens the SFTP subsystem.
+func (store *SFTPStore) dial(ctx context.Context, dial dialFunc, hostport, user string, keys *keyCache) (*sftpConn, error) {
+	if dial == nil || store == nil {
 		return nil, errors.New("no way out for SFTP on this connection")
 	}
-	auth, err := sftpAuth(string(SFTP.Login(hostport, user)), keys)
+	auth, err := sftpAuth(string(store.Login(hostport, user)), keys)
 	if err != nil {
 		return nil, &fetchError{kind: kindRange, msg: err.Error()}
 	}
@@ -226,7 +226,7 @@ func sftpDial(ctx context.Context, dial dialFunc, hostport, user string, keys *k
 	stop := context.AfterFunc(ctx, func() { raw.Close() })
 	cfg := &ssh.ClientConfig{User: user, Auth: auth, Timeout: ftpTimeout, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		ask := HostKeyAsk{Host: hostport, Fingerprint: fingerprint(k), Key: base64.StdEncoding.EncodeToString(k.Marshal())}
-		trusted := SFTP.HostKey(hostport)
+		trusted := store.HostKey(hostport)
 		switch {
 		case len(trusted) == 0:
 			return &hostKeyError{ask: ask}
@@ -288,7 +288,7 @@ func sftpVersion(fi os.FileInfo) Version {
 
 // probeSFTP asks for the file's size and version. Everything but a network
 // error is an answer; an unknown host key comes back as hostKey.
-func probeSFTP(ctx context.Context, dial dialFunc, l Link) (probeResult, error) {
+func (store *SFTPStore) probe(ctx context.Context, dial dialFunc, l Link) (probeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	hostport, user, name, err := sftpTarget(l.URL)
@@ -312,7 +312,7 @@ func probeSFTP(ctx context.Context, dial dialFunc, l Link) (probeResult, error) 
 		}
 		return probeResult{status: 550, msg: fe.msg}, nil
 	}
-	c, err := sftpDial(ctx, dial, hostport, user, nil)
+	c, err := store.dial(ctx, dial, hostport, user, nil)
 	if err != nil {
 		return answer(err)
 	}
@@ -351,7 +351,7 @@ func (w *worker) trySFTP(rctx context.Context, hostport, user, name string, star
 	var stop func() bool
 	if c == nil {
 		var err error
-		if c, err = sftpDial(rctx, w.dial, hostport, user, &w.d.keys); err != nil {
+		if c, err = w.d.env.SFTPStore().dial(rctx, w.dial, hostport, user, &w.d.keys); err != nil {
 			return nil, sftpFetchError(err)
 		}
 		stop = c.stop
@@ -452,7 +452,11 @@ func (d *Download) TrustHostKey() error {
 	d.mu.Lock()
 	ask := d.st.HostAsk
 	d.mu.Unlock()
-	if ask == nil || SFTP == nil {
+	if ask == nil {
+		return errors.New("no host key is waiting for trust")
+	}
+	store := d.env.SFTPStore()
+	if store == nil {
 		return errors.New("no host key is waiting for trust")
 	}
 	key, err := base64.StdEncoding.DecodeString(ask.Key)
@@ -463,7 +467,7 @@ func (d *Download) TrustHostKey() error {
 	if pk, err := ssh.ParsePublicKey(key); err != nil || fingerprint(pk) != ask.Fingerprint {
 		return errors.New("the host key waiting for trust does not match its fingerprint")
 	}
-	if err := SFTP.TrustHostKey(ask.Host, key); err != nil {
+	if err := store.TrustHostKey(ask.Host, key); err != nil {
 		return err
 	}
 	d.mu.Lock()

@@ -261,7 +261,7 @@ func (d *Download) probe(ctx context.Context, ifc Iface, l Link) {
 		d.mu.Unlock()
 		res, err = probeFTP(ctx, ifc.Dial, l, login)
 	} else if IsSFTP(l.URL) {
-		res, err = probeSFTP(ctx, ifc.Dial, l)
+		res, err = d.env.SFTPStore().probe(ctx, ifc.Dial, l)
 	} else {
 		res, err = probeLink(ctx, ifc.Client, l, d.st.UserAgent)
 	}

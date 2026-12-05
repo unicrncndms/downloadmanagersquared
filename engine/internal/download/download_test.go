@@ -81,6 +81,7 @@ func (e *testEnv) Paths(m paths.Mode) []Iface {
 func (e *testEnv) ETAWindow() time.Duration { return 10 * time.Second }
 func (e *testEnv) Changed(*Download)        {}
 func (e *testEnv) ArchiveKeeping() string   { return cmp.Or(e.keeping, KeepFree) }
+func (e *testEnv) SFTPStore() *SFTPStore    { return SFTP }
 func (e *testEnv) Save(*Download) error     { return nil }
 func (e *testEnv) Finished(*Download)       { close(e.finished) }
 func (e *testEnv) RequestResolve(id, iface, page, browser string) {
