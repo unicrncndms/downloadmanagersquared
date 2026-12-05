@@ -13,12 +13,14 @@ header { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); bac
 .head #openSettings { width: var(--tile); height: var(--tile); }
 .head #openSettings svg { width: 16px; height: 16px; }
 /* In the popup the connections sit between the name and the total, so the header is two lines: this one and the tools. */
-body:not(.windowed) .head .strip { order: 1; flex: 1 1 0; flex-wrap: wrap; max-height: 48px; min-width: 0; overflow: clip; overflow-clip-margin: 4px; margin-left: var(--s2); }
+body:not(.windowed) .head .strip { order: 1; flex: 1 1 0; flex-wrap: nowrap; min-width: 0; overflow: clip; overflow-clip-margin: 4px; margin-left: var(--s2); }
 body:not(.windowed) .head .total { order: 2; }
 body:not(.windowed) .head #openSettings { order: 3; }
-/* Too many for that line (popup.js fitStrip): first "idle" and "busy" go, their square says it; then the names, kept on hover. */
-body:not(.windowed) .strip.tight .chip.idle .muted, body:not(.windowed) .strip.tight .chip .busy { display: none; }
-body:not(.windowed) .strip.many.tighter .nm.short, body:not(.windowed) .strip.tighter .nm { display: none; }
+/* Too many for that line (popup.js fitStrip): first the names go, kept on hover; the speeds go last. */
+body:not(.windowed) .strip.tight .chip .nm, body:not(.windowed) .strip.tight .chip .nm.short, body:not(.windowed) .strip.colours-only .chip .nm.short { display: none; }
+body:not(.windowed) .strip.tight .chip .strip-speed.with-unit { width: 4.5ch; }
+body:not(.windowed) .strip.tight .chip .unit { display: none; }
+body:not(.windowed) .strip.tighter .chip .strip-speed { display: none; }
 /* In the window: one line, the connections before the total; as tall as the settings page's header (see --win-* in ui.css). */
 .windowed .head { gap: var(--s4); flex-wrap: nowrap; white-space: nowrap; }
 .engine-window .head { height: var(--win-row1); }
@@ -49,6 +51,11 @@ body:not(.windowed) #conn.ok { width: 7px; overflow: hidden; white-space: nowrap
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
 .strip .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--s1); margin: 0 calc(-1 * var(--s1)); border-color: transparent;
   background: transparent; font-size: 12px; white-space: nowrap; }
+/* Reserve the same space for idle, busy and changing speeds. */
+.strip .chip { flex: none; }
+.strip .strip-speed { flex: none; width: 4.5ch; font-variant-numeric: tabular-nums; }
+.strip .strip-speed.with-unit { width: 12ch; }
+.strip.colours-only .chip .nm, .strip.colours-only .chip .strip-speed { display: none; }
 .strip .chip + .chip { margin-left: var(--s1); }
 .strip .chip:hover { border-color: var(--line); }
 .strip .chip .dot { transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease), opacity var(--t) var(--ease); }

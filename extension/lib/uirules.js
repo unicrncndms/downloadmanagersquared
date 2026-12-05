@@ -28,6 +28,9 @@ function shortNames(names) {
   return second.map((s, i) => (dup(second, i) ? String(names[i]) : s));
 }
 
+// Beyond four connections, labels crowd out the colours.
+function stripColoursOnly(count) { return count > 4; }
+
 // stripSpeed is a speed in the chosen unit with no unit shown, short enough
 // for the strip: 4.4, 87, and from 1000 on 1.2G. The first chip names the unit.
 function stripSpeed(bps) {
@@ -84,4 +87,4 @@ function rowFill(pct, n) {
   return Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, at - i)));
 }
 
-if (typeof module !== "undefined") module.exports = { rowFill, frontFill, partTiles, shortName, shortNames, stripSpeed, unitField, sameFolder, canMoveFolder };
+if (typeof module !== "undefined") module.exports = { rowFill, frontFill, partTiles, shortName, shortNames, stripSpeed, stripColoursOnly, unitField, sameFolder, canMoveFolder };

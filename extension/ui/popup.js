@@ -235,6 +235,7 @@ function renderStrip(s) {
   const busy = new Set((s.downloads || []).flatMap((d) => Object.keys(d.links || {}).filter((id) => d.links[id].busy)));
   const many = ifs.length > 2, wasMany = $("strip").classList.contains("many");
   $("strip").classList.toggle("many", many);
+  $("strip").classList.toggle("colours-only", stripColoursOnly(ifs.length));
   const shorts = shortNames(ifs.map((i) => i.name));
   const changed = fresh($("strip"), ifs.map((i) => [i.id, i.name, idle(i), busy.has(i.id), speedUnitLabel()]), () => ifs.map((i, n) => {
     const sq = el("i", { class: "dot" });
@@ -245,22 +246,20 @@ function renderStrip(s) {
     return el("button", { class: "chip" + (isBusy ? " busy" : isIdle ? " idle" : ""), title: `${i.name}: ${said}`, "aria-label": `${i.name}, ${said}. Open Connections`,
       onclick: () => { Host.openSettings("#connections"); if (!document.body.classList.contains("windowed")) window.close(); } },
       sq, el("span", { class: "nm" }, i.name), el("span", { class: "nm short" }, i.windowsName && i.windowsName !== i.name ? i.name : shorts[n]),
-      el("span", { class: "muted num" }, isIdle ? "idle" : stripSpeed(i.speed || 0) + (n === 0 ? " " + speedUnitLabel() : "")),
-      isBusy ? el("span", { class: "busy" }, "busy") : null);
+      el("span", { class: "muted num strip-speed" + (n === 0 ? " with-unit" : "") + (isBusy ? " busy" : "") },
+        el("span", { class: "sp" }, isBusy ? "busy" : isIdle ? "idle" : stripSpeed(i.speed || 0)),
+        n === 0 && !isBusy && !isIdle ? el("span", { class: "unit" }, " " + speedUnitLabel()) : null));
   }));
   // The speeds change every second: written into the chips as they are, so hover and focus stay.
-  let wider = false; // a digit more may no longer fit the header's line
   if (!changed) ifs.forEach((i, n) => {
     const chip = $("strip").children[n], isBusy = busy.has(i.id);
     if (idle(i) && !isBusy) return;
     const said = fmtSpeed(i.speed || 0) + (isBusy ? ", server busy" : "");
     chip.title = `${i.name}: ${said}`;
     chip.setAttribute("aria-label", `${i.name}, ${said}. Open Connections`);
-    const speed = chip.querySelector(".muted"), text = stripSpeed(i.speed || 0) + (n === 0 ? " " + speedUnitLabel() : "");
-    wider ||= text.length !== speed.textContent.length;
-    speed.textContent = text;
+    if (!isBusy) chip.querySelector(".strip-speed .sp").textContent = stripSpeed(i.speed || 0);
   });
-  if (!stripResize && (changed || wider || many !== wasMany)) fitStrip();
+  if (!stripResize && (changed || many !== wasMany)) fitStrip();
 }
 
 const strip = $("strip");
@@ -282,12 +281,11 @@ async function fitStrip(fadeLabels = false) {
     strip.classList.toggle("tight", fit >= 1);
     strip.classList.toggle("tighter", fit === 2);
   };
-  const labels = fadeLabels && !calm.matches ? [...strip.querySelectorAll(".nm, .chip.idle .muted, .chip .busy")] : [];
+  const labels = fadeLabels && !calm.matches ? [...strip.querySelectorAll(".nm, .chip .strip-speed")] : [];
   const visible = () => labels.filter((label) => label.offsetWidth);
   const before = visible();
 
   // The chips reach 4px past the strip by design (their hover box); that is not running out of room.
-  // In the popup it may take two lines (its max-height), not a third.
   const over = () => strip.scrollWidth > strip.clientWidth + 5 || strip.scrollHeight > strip.clientHeight + 1;
   let fit = 0;
   setFit(fit);

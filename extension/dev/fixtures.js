@@ -332,6 +332,15 @@ FIXTURES.windowPia = { ...FIXTURES.window,
         connections: 4, socksPort: 50005, speed: 0, upload: true, uploadLimit: 0, downloadLimit: 0 }] },
   piaRegions: [{ id: "nl", name: "Netherlands", country: "NL", ms: 21, portForward: true }, { id: "de", name: "DE Frankfurt", country: "DE", ms: 18, portForward: true },
     { id: "de_b", name: "DE Berlin", country: "DE", ms: 24, portForward: true }, { id: "us_east", name: "US East", country: "US", ms: 96, portForward: false }, { id: "jp", name: "Japan", country: "JP", portForward: true }] };
+// Counts and speeds for checking that the connection strip stays on one line.
+const STRIP_IFACES = [
+  ...IFACES.map((i) => ({ ...i, enabled: true })),
+  { ...IFACES[3], id: "wifi~vpn", color: 4, name: "VPN via Wi-Fi", of: "wifi" },
+];
+for (const count of [2, 3, 4, 5]) for (const [label, speed] of [["idle", 0], ["slow", .9e6], ["medium", 11.5e6], ["fast", 112.4e6]]) {
+  FIXTURES[`strip${count}-${label}`] = { ...FIXTURES.downloads, state: { ...STATE,
+    interfaces: STRIP_IFACES.slice(0, count).map((i) => ({ ...i, speed })) } };
+}
 FIXTURES.windowSftp = { ...FIXTURES.sftp, recipes: null, host: { version: "0.3.0", userAgent: null, openDownloads: true } };
 
 // Resting cards together for checking the popup and Downloads window.
