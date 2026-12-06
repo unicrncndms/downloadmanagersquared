@@ -18,8 +18,6 @@ body:not(.windowed) .head .total { order: 2; }
 body:not(.windowed) .head #openSettings { order: 3; }
 /* Too many for that line (popup.js fitStrip): first the names go, kept on hover; the speeds go last. */
 body:not(.windowed) .strip.tight .chip .nm, body:not(.windowed) .strip.tight .chip .nm.short, body:not(.windowed) .strip.colours-only .chip .nm.short { display: none; }
-body:not(.windowed) .strip.tight .chip .strip-speed.with-unit { width: 4.5ch; }
-body:not(.windowed) .strip.tight .chip .unit { display: none; }
 body:not(.windowed) .strip.tighter .chip .strip-speed { display: none; }
 /* In the window: one line, the connections before the total; as tall as the settings page's header (see --win-* in ui.css). */
 .windowed .head { gap: var(--s4); flex-wrap: nowrap; white-space: nowrap; }
@@ -54,7 +52,6 @@ body:not(.windowed) #conn.ok { width: 7px; overflow: hidden; white-space: nowrap
 /* Reserve the same space for idle, busy and changing speeds. */
 .strip .chip { flex: none; }
 .strip .strip-speed { flex: none; width: 4.5ch; font-variant-numeric: tabular-nums; }
-.strip .strip-speed.with-unit { width: 12ch; }
 .strip.colours-only .chip .nm, .strip.colours-only .chip .strip-speed { display: none; }
 .strip .chip + .chip { margin-left: var(--s1); }
 .strip .chip:hover { border-color: var(--line); }

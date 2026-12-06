@@ -236,9 +236,8 @@ function renderStrip(s) {
     return el("button", { class: "chip" + (isBusy ? " busy" : isIdle ? " idle" : ""), title: `${i.name}: ${said}`, "aria-label": `${i.name}, ${said}. Open Connections`,
       onclick: () => { Host.openSettings("#connections"); if (!document.body.classList.contains("windowed")) window.close(); } },
       sq, el("span", { class: "nm" }, i.name), el("span", { class: "nm short" }, i.windowsName && i.windowsName !== i.name ? i.name : shorts[n]),
-      el("span", { class: "muted num strip-speed" + (n === 0 ? " with-unit" : "") + (isBusy ? " busy" : "") },
-        el("span", { class: "sp" }, isBusy ? "busy" : isIdle ? "idle" : stripSpeed(i.speed || 0)),
-        n === 0 && !isBusy && !isIdle ? el("span", { class: "unit" }, " " + speedUnitLabel()) : null));
+      el("span", { class: "muted num strip-speed" + (isBusy ? " busy" : "") },
+        el("span", { class: "sp" }, isBusy ? "busy" : isIdle ? "idle" : stripSpeed(i.speed || 0))));
   }));
   // The speeds change every second: written into the chips as they are, so hover and focus stay.
   if (!changed) ifs.forEach((i, n) => {
