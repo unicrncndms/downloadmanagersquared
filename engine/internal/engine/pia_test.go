@@ -90,3 +90,39 @@ func vpnTorrentInSwarm(t *testing.T, e *Engine) {
 	t.Cleanup(func() { tor.Stop(download.StatusPaused) })
 	waitFor(t, "the VPN-only session to go live", 5*time.Second, e.session(paths.VPNOnly).Live)
 }
+
+func TestNumberedTunnelPathsReachDownloadsAndTheirOwnResolvers(t *testing.T) {
+	e := piaEngine(t, vpntest.NewPIA(t, false, 2))
+	setPIA(t, e, "p0123456", "right")
+	e.mu.Lock()
+	ifaces := e.vpnIfacesLocked()
+	e.mu.Unlock()
+	ifaces[0].PIATunnels = 2
+	firstID, extraID := paths.Tunnel("lo"), paths.TunnelSlot("lo", 2)
+	waitFor(t, "both VPN paths to come up", 10*time.Second, func() bool {
+		e.vpn.Tick(time.Now(), ifaces)
+		e.vpn.Wait()
+		return len(e.Paths(paths.VPNOnly)) == 2
+	})
+
+	ps := e.Paths(paths.Alongside)
+	if len(ps) != 3 || ps[0].ID != "lo" || ps[1].ID != firstID || ps[2].ID != extraID ||
+		ps[1].Client == ps[2].Client || ps[2].Dial == nil || len(e.Paths(paths.Off)) != 1 {
+		t.Fatalf("download paths: %+v", ps)
+	}
+	tor := e.torrentIfacesFor(paths.VPNOnly)
+	if len(tor) != 1 || tor[0].ID != firstID {
+		t.Fatalf("torrent paths: %+v", tor)
+	}
+	e.mu.Lock()
+	first := e.resolveReqLocked("id", firstID, "https://example.com/", "")
+	extra := e.resolveReqLocked("id", extraID, "https://example.com/", "")
+	e.mu.Unlock()
+	if extra.Iface != extraID || extra.IfaceName != "VPN via Loopback (2)" || extra.SocksPort == 0 || extra.SocksPort == first.SocksPort {
+		t.Fatalf("resolve routes: first %+v, extra %+v", first, extra)
+	}
+	v := ifaceView(t, e, extraID)
+	if !v.Present || v.Of != "lo" || v.TunnelSlot != 2 || v.SocksPort != extra.SocksPort {
+		t.Fatalf("extra tunnel view: %+v", v)
+	}
+}

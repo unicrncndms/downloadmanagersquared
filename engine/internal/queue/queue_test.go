@@ -144,6 +144,23 @@ func TestVPNOnlyWaitsForATunnelThenQueuesAgain(t *testing.T) {
 	}
 }
 
+func TestVPNOnlyExtrasDoNotStartTorrents(t *testing.T) {
+	http, torrent := queued(false), queued(true)
+	http.mode, torrent.mode = paths.VPNOnly, paths.VPNOnly
+	q := newQueue(t, http, torrent)
+	snap := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true,
+		UpTunnels: []string{paths.TunnelSlot("lo", 2)}}}}
+	q.Schedule(2, snap)
+	if !http.running || torrent.running || !torrent.WaitingForVPN() {
+		t.Fatalf("extra alone: HTTP running %v, torrent running %v, torrent waiting %v", http.running, torrent.running, torrent.WaitingForVPN())
+	}
+	snap.Ifaces[0].UpTunnels = append(snap.Ifaces[0].UpTunnels, paths.Tunnel("lo"))
+	q.Schedule(2, snap)
+	if !torrent.running {
+		t.Fatal("the first tunnel should release the torrent's VPN wait")
+	}
+}
+
 func TestAUserPausedDownloadStaysPaused(t *testing.T) {
 	d := queued(false)
 	q := newQueue(t, d)

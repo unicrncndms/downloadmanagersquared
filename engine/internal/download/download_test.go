@@ -980,3 +980,113 @@ func TestActiveTimeCountsOnlyTheRun(t *testing.T) {
 		t.Fatalf("active %v s, want the run only (under 2.5 s, not the 3 s queued)", a)
 	}
 }
+
+func TestRetiringExtraTunnelKeepsSplitDownloadAndSavedLinks(t *testing.T) {
+	t.Parallel()
+	main, extra := paths.Tunnel("eth"), paths.TunnelSlot("eth", 2)
+	data := randomData(16 << 20)
+	srv := fileServer(t, data, nil)
+	defer srv.Close()
+	env := &testEnv{ifaces: []Iface{iface(main, 1, 4*time.Millisecond), iface(extra, 1, 10*time.Millisecond)},
+		main: main, finished: make(chan struct{})}
+	dir, url := t.TempDir(), srv.URL+"/file/any"
+	d := New(env, State{ID: "extra-split", URL: url, Dir: dir, Filename: "big.bin", VPN: paths.VPNOnly,
+		Size: int64(len(data)), RangeOK: true, Probed: true, Links: map[string]*Link{
+			main: {URL: url, Status: LinkReady}, extra: {URL: url, Status: LinkReady},
+		}})
+	d.Start()
+	defer d.Stop(StatusPaused)
+	waitUntil(t, "bytes committed on the extra path", func() bool { return d.Summary().Links[extra].Bytes > 0 })
+	env.mu.Lock()
+	env.ifaces = env.ifaces[:1]
+	env.mu.Unlock()
+	waitFinished(t, env, d, 20*time.Second)
+	checkFile(t, filepath.Join(dir, "big.bin"), data)
+	_, saved := d.Saved()
+	raw, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back State
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Links[main] == nil || back.Links[main].Bytes == 0 || back.Links[extra] == nil || back.Links[extra].Bytes == 0 ||
+		back.Links[main].Bytes+back.Links[extra].Bytes != int64(len(data)) {
+		t.Fatalf("saved links lost progress: %+v", back.Links)
+	}
+}
+
+func TestStalledExtraProbeDoesNotDelayMainLandingPage(t *testing.T) {
+	t.Parallel()
+	main, extra := paths.Tunnel("eth"), paths.TunnelSlot("eth", 2)
+	probing, cancelled := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/extra":
+			close(probing)
+			<-r.Context().Done()
+			close(cancelled)
+		case "/page":
+			select {
+			case <-probing:
+			case <-r.Context().Done():
+				return
+			}
+			w.Header().Set("Content-Type", "text/html")
+			io.WriteString(w, "<html>landing page</html>")
+		}
+	}))
+	defer srv.Close()
+	resolved := make(chan string, 2)
+	env := &testEnv{ifaces: []Iface{iface(main, 1, 0), iface(extra, 1, 0)}, main: main,
+		resolve: func(_, id, _ string) { resolved <- id }}
+	d := New(env, State{ID: "extra-probe", URL: srv.URL + "/page", Dir: t.TempDir(), Size: -1,
+		Links: map[string]*Link{extra: {URL: srv.URL + "/extra", Status: LinkPending}}})
+	d.Start()
+	defer d.Stop(StatusPaused)
+	select {
+	case got := <-resolved:
+		if got != main {
+			t.Fatalf("resolved %q, want %q", got, main)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the extra probe blocked the main landing-page request")
+	}
+	env.mu.Lock()
+	env.ifaces = env.ifaces[:1]
+	env.mu.Unlock()
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("retiring the extra path did not cancel its probe")
+	}
+	if got := d.State().Links[extra]; got.URL != srv.URL+"/extra" || got.Status != LinkPending {
+		t.Fatalf("retiring a probe changed the saved link: %+v", got)
+	}
+}
+
+func TestRetiredExtraCannotSetFileOrReplaceFirstTunnelsPrompt(t *testing.T) {
+	t.Parallel()
+	main, extra := paths.Tunnel("eth"), paths.TunnelSlot("eth", 2)
+	const url = "https://example.com/file"
+	d := New(&testEnv{}, State{ID: "extra-held", URL: url, Dir: t.TempDir(), Size: -1,
+		Links: map[string]*Link{main: {URL: url, Status: LinkFailed}, extra: {URL: url, Status: LinkPending}}})
+	l := d.st.Links[extra]
+	l.probing()
+	l.probeGen = 1
+	l.hold(time.Now(), probeResult{status: 200, size: 100, name: "stale.bin"})
+	usable := map[string]Iface{main: {ID: main}, extra: {ID: extra, Gen: 2}}
+	d.retireExtraProbesLocked(usable)
+	d.settleHeldLocked(usable, main)
+	if d.st.Probed || l.Status != LinkPending {
+		t.Fatalf("an answer from the previous stack set the file: %+v", l)
+	}
+	firstAsk := &HostKeyAsk{Host: "first.example.com"}
+	d.st.HostAsk = firstAsk
+	d.st.Mirrors = []Mirror{{URL: url}}
+	d.applyProbeLocked(extra, l, probeResult{fail: "unknown key", hostKey: &HostKeyAsk{Host: "extra.example.com"}}, nil)
+	if d.st.HostAsk != firstAsk || d.st.Mirrors[0].Dropped != "" {
+		t.Fatal("a failed extra replaced the first tunnel's prompt or dropped a shared mirror")
+	}
+}

@@ -16,6 +16,7 @@ import (
 type worker struct {
 	d       *Download
 	iface   string
+	gen     int
 	fetcher linkFetcher
 	link    Link
 	ir      *ifaceRun
@@ -39,7 +40,7 @@ func (d *Download) claimLocked(ifaceID string) *segment {
 
 func (d *Download) spawnLocked(ctx context.Context, ifc Iface, l Link, seg *segment) {
 	wctx, cancel := context.WithCancel(ctx)
-	w := &worker{d: d, iface: ifc.ID, fetcher: fetcherFor(d, ifc, l), link: l, ir: d.ifRun(ifc.ID), cancel: cancel}
+	w := &worker{d: d, iface: ifc.ID, gen: ifc.Gen, fetcher: fetcherFor(d, ifc, l), link: l, ir: d.ifRun(ifc.ID), cancel: cancel}
 	seg.owner = w
 	d.workers[w] = struct{}{}
 	w.ir.active++

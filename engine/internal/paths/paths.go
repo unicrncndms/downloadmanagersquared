@@ -34,14 +34,19 @@ type Snapshot struct {
 
 // FirstTunnelsOnly keeps the paths that can carry torrent traffic.
 func (s Snapshot) FirstTunnelsOnly() Snapshot {
-	s.Ifaces = slices.Clone(s.Ifaces)
-	for i := range s.Ifaces {
-		iface := &s.Ifaces[i]
+	cloned := false
+	for i, iface := range s.Ifaces {
 		first := Tunnel(iface.ID)
-		up := slices.Contains(iface.UpTunnels, first)
-		iface.UpTunnels = nil
-		if up {
-			iface.UpTunnels = []string{first}
+		if len(iface.UpTunnels) == 0 || (len(iface.UpTunnels) == 1 && iface.UpTunnels[0] == first) {
+			continue
+		}
+		if !cloned {
+			s.Ifaces = slices.Clone(s.Ifaces)
+			cloned = true
+		}
+		s.Ifaces[i].UpTunnels = nil
+		if slices.Contains(iface.UpTunnels, first) {
+			s.Ifaces[i].UpTunnels = []string{first}
 		}
 	}
 	return s

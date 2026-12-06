@@ -75,9 +75,10 @@ type Tunnels struct {
 	imported *imported
 	pia      *piaProvider
 
-	mu      sync.Mutex
-	tunnels map[string]*entry // by path ID
-	ifaces  map[string]Iface  // as of the last Tick
+	mu       sync.Mutex
+	tunnels  map[string]*entry // by path ID
+	ifaces   map[string]Iface  // as of the last Tick
+	extraGen int               // unique across removal and recreation of extra paths
 }
 
 // provider is where a tunnel's config comes from. Its methods are called with
@@ -375,7 +376,12 @@ func (t *Tunnels) startTunnel(ctx context.Context, te *entry, b *netif.Binding) 
 	} else if err == nil {
 		te.cfg = cfg
 		te.t, te.started, te.err = tn, time.Now(), ""
-		te.gen++
+		if te.slot == 1 {
+			te.gen++
+		} else {
+			t.extraGen++
+			te.gen = t.extraGen
+		}
 		te.client = netif.NewHTTPClient(netif.GuardedDial(tn.LookupIP, tn.DialContext))
 		if newFw != nil {
 			te.fw = newFw(tn)

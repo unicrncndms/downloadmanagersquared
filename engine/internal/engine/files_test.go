@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"downloadmanagersquared/engine/internal/paths"
 	"encoding/hex"
 	"encoding/json"
 	"net"
@@ -188,7 +189,7 @@ func TestUnreadablePIALoginAndTunnelAreSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Shutdown()
-	if _, ok := e.tunnelStatus("wifi"); ok || e.vpn.PIA().Configured {
+	if _, ok := e.vpn.StatusFor(paths.Tunnel("wifi"), time.Now()); ok || e.vpn.PIA().Configured {
 		t.Fatal("loaded an unreadable login or tunnel")
 	}
 	for _, f := range []string{filepath.Join(dir, "pia.dat.broken"), conf + ".broken"} {

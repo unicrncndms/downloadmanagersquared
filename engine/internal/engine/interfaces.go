@@ -454,7 +454,7 @@ func (e *Engine) Paths(m paths.Mode) []download.Iface {
 func (e *Engine) pathsLocked(m paths.Mode) []download.Iface {
 	var out []download.Iface
 	for _, p := range paths.Build(m, e.pathSnapshotLocked(), pathSource{e}) {
-		out = append(out, download.Iface{ID: p.ID, Client: p.Client, ByFamily: p.ByFamily, Conns: p.Conns, Dial: p.Dial})
+		out = append(out, download.Iface{ID: p.ID, Gen: p.Gen, Client: p.Client, ByFamily: p.ByFamily, Conns: p.Conns, Dial: p.Dial})
 	}
 	return out
 }
@@ -478,12 +478,16 @@ func (e *Engine) updateClient() *http.Client {
 // pathSnapshotLocked is the interfaces and their tunnels as the path policy sees them.
 func (e *Engine) pathSnapshotLocked() paths.Snapshot {
 	s := paths.Snapshot{Main: e.settings.MainInterface}
+	up := make(map[string][]string)
+	for _, pathID := range e.vpn.UpPaths() {
+		id, _ := paths.IfaceOf(pathID)
+		up[id] = append(up[id], pathID)
+	}
 	for id, ent := range e.ifaces {
-		iface := paths.Iface{ID: id, Present: ent.present, Enabled: e.enabledLocked(ent), Default: ent.info.IsDefault}
-		if e.tunnelUpLocked(id) {
-			iface.UpTunnels = []string{paths.Tunnel(id)}
-		}
-		s.Ifaces = append(s.Ifaces, iface)
+		s.Ifaces = append(s.Ifaces, paths.Iface{
+			ID: id, Present: ent.present, Enabled: e.enabledLocked(ent), Default: ent.info.IsDefault,
+			UpTunnels: up[id],
+		})
 	}
 	return s
 }

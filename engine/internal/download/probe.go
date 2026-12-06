@@ -14,6 +14,7 @@ import (
 
 	"downloadmanagersquared/engine/internal/archive"
 	"downloadmanagersquared/engine/internal/netif"
+	"downloadmanagersquared/engine/internal/paths"
 )
 
 type probeResult struct {
@@ -94,7 +95,12 @@ type fetchError struct {
 
 func (e *fetchError) Error() string { return e.msg }
 
-func (d *Download) probe(ctx context.Context, ifc Iface, l Link) {
+type probeFlight struct {
+	gen    int
+	cancel context.CancelFunc
+}
+
+func (d *Download) probe(ctx context.Context, ifc Iface, l Link, flight *probeFlight) {
 	res, err := fetcherFor(d, ifc, l).probe(ctx)
 	usable := map[string]Iface{}
 	all := d.env.Paths(d.VPN())
@@ -103,17 +109,23 @@ func (d *Download) probe(ctx context.Context, ifc Iface, l Link) {
 	}
 	mainID := mainOf(all)
 	d.mu.Lock()
+	if d.probing[ifc.ID] != flight {
+		d.mu.Unlock()
+		return // the extra path retired while this request was in flight
+	}
 	delete(d.probing, ifc.ID)
 	cur := d.st.Links[ifc.ID]
 	if cur == nil || cur.URL != l.URL || cur.Status != LinkProbing {
 		d.mu.Unlock()
 		return
 	}
-	if ctx.Err() != nil {
+	active, present := usable[ifc.ID]
+	if ctx.Err() != nil || (paths.TunnelSlotOf(ifc.ID) > 1 && (!present || active.Gen != flight.gen)) {
 		cur.requeue()
 		d.mu.Unlock()
 		return
 	}
+	cur.probeGen = flight.gen
 	if err == nil && ifc.ByFamily != nil {
 		cur.Family = res.family // a new probe chooses again
 	}
@@ -140,7 +152,7 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 	}
 	log.Printf("download %s probe via %s: HTTP %d, size %d, ranges %v, page %v", d.st.ID, ifaceID, r.status, r.size, r.rangeOK, r.isPage)
 	if r.fail != "" {
-		if r.hostKey != nil {
+		if r.hostKey != nil && (d.st.HostAsk == nil || paths.TunnelSlotOf(ifaceID) <= 1) {
 			d.st.HostAsk = r.hostKey
 		}
 		l.fail(r.fail)
@@ -229,14 +241,25 @@ func (d *Download) decidePageHitsLocked(usable map[string]Iface, mainID string) 
 			hits = append(hits, id)
 		}
 	}
-	if len(hits) == 0 || len(d.probing) > 0 {
+	if len(hits) == 0 {
 		return
+	}
+	for id := range d.probing {
+		if !optionalProbePath(id, mainID) {
+			return
+		}
 	}
 	if !d.st.Probed && d.st.PageURL == "" {
 		mainHit := d.st.Links[mainID] != nil && d.st.Links[mainID].pageHit
 		var unprobed []string
 		for id := range usable {
 			l := d.st.Links[id]
+			if optionalProbePath(id, mainID) {
+				if l != nil && l.Status == LinkPending {
+					unprobed = append(unprobed, id)
+				}
+				continue
+			}
 			if mainHit && id != mainID && l != nil && l.Status == LinkPending {
 				// shortcut: a pending link counts as never probed; a retrying one woken meanwhile is misjudged, fixed by its own resolve
 				unprobed = append(unprobed, id)
@@ -280,11 +303,51 @@ func (d *Download) settleHeldLocked(usable map[string]Iface, mainID string) {
 			ids = append(ids, id)
 		}
 	}
-	slices.SortFunc(ids, func(a, b string) int { return d.st.Links[a].heldAt.Compare(d.st.Links[b].heldAt) })
+	slices.SortFunc(ids, func(a, b string) int {
+		aOptional, bOptional := optionalProbePath(a, mainID), optionalProbePath(b, mainID)
+		if aOptional != bOptional {
+			if aOptional {
+				return 1
+			}
+			return -1
+		}
+		return d.st.Links[a].heldAt.Compare(d.st.Links[b].heldAt)
+	})
 	for _, id := range ids {
 		l := d.st.Links[id]
 		d.applyProbeLocked(id, l, *l.takeHeld(), nil)
 	}
+}
+
+// optionalProbePath is an extra that cannot delay the main path's decision.
+func optionalProbePath(id, mainID string) bool {
+	return id != mainID && paths.TunnelSlotOf(id) > 1
+}
+
+// retireExtraProbesLocked drops answers and cancels requests from an extra
+// stack that disappeared, leaving its saved link and downloaded ranges intact.
+func (d *Download) retireExtraProbesLocked(usable map[string]Iface) bool {
+	changed := false
+	for id, l := range d.st.Links {
+		if l.Status != LinkProbing || paths.TunnelSlotOf(id) <= 1 {
+			continue
+		}
+		gen := l.probeGen
+		flight := d.probing[id]
+		if flight != nil {
+			gen = flight.gen
+		}
+		if ifc, ok := usable[id]; ok && ifc.Gen == gen {
+			continue
+		}
+		if flight != nil {
+			flight.cancel()
+			delete(d.probing, id)
+		}
+		l.requeue()
+		changed = true
+	}
+	return changed
 }
 
 func (d *Download) needResolveLocked(ifaceID string, l *Link, reason string) {
