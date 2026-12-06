@@ -335,7 +335,8 @@ func (s pathSource) Binding(id string) (paths.Binding, error) {
 	return b, nil
 }
 
-func (s pathSource) Tunnel(ifaceID string) (paths.Stack, bool) {
+func (s pathSource) Tunnel(pathID string) (paths.Stack, bool) {
+	ifaceID, _ := paths.IfaceOf(pathID)
 	tn, ok := s.e.vpn.Up(ifaceID)
 	if !ok {
 		return paths.Stack{}, false
@@ -394,7 +395,7 @@ func (e *Engine) torrentIfacesFor(m paths.Mode) []torrent.Iface {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var ifs []torrent.Iface
-	for _, p := range paths.Build(m, e.pathSnapshotLocked(), pathSource{e}) {
+	for _, p := range paths.Build(m, e.pathSnapshotLocked().FirstTunnelsOnly(), pathSource{e}) {
 		port := 0
 		// Alongside shares paths with the other modes. Its own clients dial
 		// out, leaving each incoming port to the session that owns that path.
@@ -459,12 +460,17 @@ func (e *Engine) pathsLocked(m paths.Mode) []download.Iface {
 	return out
 }
 
+// firstTunnelPathsLocked selects paths for the updater and torrent file fetches.
+func (e *Engine) firstTunnelPathsLocked(m paths.Mode) []paths.Path {
+	return paths.Build(m, e.pathSnapshotLocked().FirstTunnelsOnly(), pathSource{e})
+}
+
 // updateClient is the client for the GitHub calls: the main path of the VPN
 // mode HTTP downloads get, so the tunnel under VPN only. Nil when no path is up.
 func (e *Engine) updateClient() *http.Client {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if ps := e.pathsLocked(e.settings.VPNHTTP); len(ps) > 0 {
+	if ps := e.firstTunnelPathsLocked(e.settings.VPNHTTP); len(ps) > 0 {
 		return ps[0].Client
 	}
 	return nil
@@ -474,10 +480,11 @@ func (e *Engine) updateClient() *http.Client {
 func (e *Engine) pathSnapshotLocked() paths.Snapshot {
 	s := paths.Snapshot{Main: e.settings.MainInterface}
 	for id, ent := range e.ifaces {
-		s.Ifaces = append(s.Ifaces, paths.Iface{
-			ID: id, Present: ent.present, Enabled: e.enabledLocked(ent), Default: ent.info.IsDefault,
-			TunnelUp: e.tunnelUpLocked(id),
-		})
+		iface := paths.Iface{ID: id, Present: ent.present, Enabled: e.enabledLocked(ent), Default: ent.info.IsDefault}
+		if e.tunnelUpLocked(id) {
+			iface.UpTunnels = []string{paths.Tunnel(id)}
+		}
+		s.Ifaces = append(s.Ifaces, iface)
 	}
 	return s
 }

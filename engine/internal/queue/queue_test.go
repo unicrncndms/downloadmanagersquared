@@ -137,7 +137,7 @@ func TestVPNOnlyWaitsForATunnelThenQueuesAgain(t *testing.T) {
 	if d.running || !d.WaitingForVPN() {
 		t.Fatalf("with no tunnel: running %v, waiting %v", d.running, d.WaitingForVPN())
 	}
-	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, TunnelUp: true}}}
+	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, UpTunnels: []string{paths.Tunnel("lo")}}}}
 	q.Schedule(1, up)
 	if !d.running {
 		t.Fatalf("a tunnel is up but the download is %q", d.status)
@@ -344,7 +344,7 @@ func TestStartNowStillWaitsForATunnelUnderVPNOnly(t *testing.T) {
 	if b.running {
 		t.Fatal("started by hand without a tunnel under VPN only")
 	}
-	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, TunnelUp: true}}}
+	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, UpTunnels: []string{paths.Tunnel("lo")}}}}
 	q.Schedule(1, up)
 	q.Schedule(1, up)
 	if !a.running || !b.running {

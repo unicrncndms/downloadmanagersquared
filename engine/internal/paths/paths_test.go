@@ -37,9 +37,9 @@ func TestModeDecidesThePaths(t *testing.T) {
 		{"without a default route the lowest ID leads", Off,
 			Snapshot{Ifaces: []Iface{{ID: "b", Present: true, Enabled: true}, {ID: "a", Present: true, Enabled: true}}}, []string{"a", "b"}, false},
 		{"a missing interface's tunnel is no path", VPNOnly,
-			Snapshot{Ifaces: []Iface{{ID: "eth", Enabled: true, TunnelUp: true}}}, nil, true},
+			Snapshot{Ifaces: []Iface{{ID: "eth", Enabled: true, UpTunnels: []string{Tunnel("eth")}}}}, nil, true},
 		{"a disabled interface's tunnel is no path", Alongside,
-			Snapshot{Ifaces: []Iface{{ID: "eth", Present: true, TunnelUp: true}, wifi}}, []string{"wifi"}, false},
+			Snapshot{Ifaces: []Iface{{ID: "eth", Present: true, UpTunnels: []string{Tunnel("eth")}}, wifi}}, []string{"wifi"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -62,6 +62,36 @@ func TestOldStateWithoutAModeReadsAsOff(t *testing.T) {
 }
 
 func up(i Iface) Iface {
-	i.TunnelUp = true
+	i.UpTunnels = []string{Tunnel(i.ID)}
 	return i
+}
+
+func TestTunnelSlotsAndTorrentSnapshot(t *testing.T) {
+	t.Parallel()
+	for slot := 1; slot <= MaxTunnelsPerInterface; slot++ {
+		id := TunnelSlot("eth", slot)
+		if base, ok := IfaceOf(id); base != "eth" || !ok || TunnelSlotOf(id) != slot {
+			t.Fatalf("slot %d did not round-trip via %q", slot, id)
+		}
+	}
+	for _, id := range []string{"eth", "eth~vpn1", "eth~vpn02", "eth~vpn+2", "eth~vpn999", "~vpn"} {
+		if base, ok := IfaceOf(id); base != id || ok || TunnelSlotOf(id) != 0 {
+			t.Fatalf("accepted invalid tunnel path %q", id)
+		}
+	}
+	extra, first := TunnelSlot("eth", 3), Tunnel("wifi")
+	snap := Snapshot{Main: "eth", Ifaces: []Iface{
+		{ID: "eth", Present: true, Enabled: true, UpTunnels: []string{extra}},
+		{ID: "wifi", Present: true, Enabled: true, UpTunnels: []string{first}},
+	}}
+	if got := For(VPNOnly, snap.FirstTunnelsOnly()).Paths; !slices.Equal(got, []string{first}) {
+		t.Fatalf("torrent paths: %v", got)
+	}
+	if got := For(VPNOnly, snap).Paths; !slices.Equal(got, []string{first, extra}) {
+		t.Fatalf("VPN paths: %v", got)
+	}
+	snap.Ifaces = snap.Ifaces[:1]
+	if For(VPNOnly, snap).Wait || !For(VPNOnly, snap.FirstTunnelsOnly()).Wait {
+		t.Fatal("only HTTP may use an extra without a first tunnel")
+	}
 }

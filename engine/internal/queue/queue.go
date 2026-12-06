@@ -498,8 +498,10 @@ func (q *Queue) Schedule(limit int, snap paths.Snapshot) {
 	held, closed, capSlotless := q.held, q.closed, cmp.Or(q.slotless, MaxSlotless)
 	now := maps.Clone(q.now)
 	q.mu.Unlock()
+	httpWait := paths.For(paths.VPNOnly, snap).Wait
+	torrentWait := paths.For(paths.VPNOnly, snap.FirstTunnelsOnly()).Wait
 	for _, e := range q.List() {
-		if paths.For(e.VPN(), snap).Wait {
+		if e.VPN() == paths.VPNOnly && ((!e.Yields() && httpWait) || (e.Yields() && torrentWait)) {
 			e.PauseForVPN() // never without a tunnel: under VPN only there is no other path
 			if e.WaitingForVPN() {
 				continue

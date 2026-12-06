@@ -4,6 +4,7 @@ package paths
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -18,17 +19,32 @@ const (
 
 // Iface is what the policy needs to know about one interface.
 type Iface struct {
-	ID       string
-	Present  bool
-	Enabled  bool
-	Default  bool // carries the Windows default route
-	TunnelUp bool
+	ID        string
+	Present   bool
+	Enabled   bool
+	Default   bool     // carries the Windows default route
+	UpTunnels []string // path IDs, possibly with gaps
 }
 
 // Snapshot is the interfaces at one moment, and the main interface the user chose.
 type Snapshot struct {
 	Main   string
 	Ifaces []Iface
+}
+
+// FirstTunnelsOnly keeps the paths that can carry torrent traffic.
+func (s Snapshot) FirstTunnelsOnly() Snapshot {
+	s.Ifaces = slices.Clone(s.Ifaces)
+	for i := range s.Ifaces {
+		iface := &s.Ifaces[i]
+		first := Tunnel(iface.ID)
+		up := slices.Contains(iface.UpTunnels, first)
+		iface.UpTunnels = nil
+		if up {
+			iface.UpTunnels = []string{first}
+		}
+	}
+	return s
 }
 
 // Result is the paths a mode allows, the main path first.
@@ -47,8 +63,8 @@ func For(m Mode, s Snapshot) Result {
 		if m != VPNOnly {
 			r.Paths = append(r.Paths, i.ID)
 		}
-		if m != Off && i.TunnelUp {
-			r.Paths = append(r.Paths, Tunnel(i.ID))
+		if m != Off {
+			r.Paths = append(r.Paths, i.UpTunnels...)
 		}
 	}
 	if m == VPNOnly {
@@ -56,9 +72,16 @@ func For(m Mode, s Snapshot) Result {
 	}
 	slices.SortFunc(r.Paths, func(a, b string) int {
 		switch {
+		case a == b:
+			return 0
 		case a == main:
 			return -1
 		case b == main:
+			return 1
+		case m == VPNOnly && (TunnelSlotOf(a) == 1) != (TunnelSlotOf(b) == 1):
+			if TunnelSlotOf(a) == 1 {
+				return -1
+			}
 			return 1
 		}
 		return strings.Compare(a, b)
@@ -86,15 +109,51 @@ func ParseMode(s string, def Mode) Mode {
 // its interface's ID with this suffix.
 const tunnelSuffix = "~vpn"
 
+// MaxTunnelsPerInterface bounds the PIA tunnel count and its path IDs.
+const MaxTunnelsPerInterface = 32
+
 // Tunnel is the path ID of an interface's tunnel.
 func Tunnel(ifaceID string) string { return ifaceID + tunnelSuffix }
 
+// TunnelSlot returns the path ID for slot, or an empty string outside the supported range.
+func TunnelSlot(ifaceID string, slot int) string {
+	switch {
+	case slot == 1:
+		return Tunnel(ifaceID)
+	case slot >= 2 && slot <= MaxTunnelsPerInterface:
+		return Tunnel(ifaceID) + strconv.Itoa(slot)
+	default:
+		return ""
+	}
+}
+
+// TunnelSlotOf returns the slot of a tunnel path, or zero for other paths.
+func TunnelSlotOf(id string) int {
+	_, slot := splitTunnel(id)
+	return slot
+}
+
 // IfaceOf splits a path ID into its interface and whether it is the tunnel.
 func IfaceOf(id string) (string, bool) {
-	if i, ok := strings.CutSuffix(id, tunnelSuffix); ok {
+	if i, slot := splitTunnel(id); slot != 0 {
 		return i, true
 	}
 	return id, false
+}
+
+func splitTunnel(id string) (string, int) {
+	base, suffix, ok := strings.Cut(id, tunnelSuffix)
+	if !ok || base == "" {
+		return id, 0
+	}
+	if suffix == "" {
+		return base, 1
+	}
+	slot, err := strconv.Atoi(suffix)
+	if err != nil || slot < 2 || slot > MaxTunnelsPerInterface || suffix != strconv.Itoa(slot) {
+		return id, 0
+	}
+	return base, slot
 }
 
 // usable are the interfaces present and enabled.

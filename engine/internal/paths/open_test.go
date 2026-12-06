@@ -35,14 +35,18 @@ func (s *fakeSource) Tunnel(id string) (Stack, bool) { t, ok := s.tunnel[id]; re
 func (s *fakeSource) Iface(id string) Facts          { return s.facts[id] }
 
 func snap(up bool) Snapshot {
-	return Snapshot{Ifaces: []Iface{{ID: "a", Present: true, Enabled: true, TunnelUp: up}}}
+	i := Iface{ID: "a", Present: true, Enabled: true}
+	if up {
+		i.UpTunnels = []string{Tunnel("a")}
+	}
+	return Snapshot{Ifaces: []Iface{i}}
 }
 
 func TestTunnelCarriesOnlyIPv4(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{
 		facts:  map[string]Facts{"a": {Binding: fakeBinding{six: true}}},
-		tunnel: map[string]Stack{"a": {Client: &http.Client{}}},
+		tunnel: map[string]Stack{Tunnel("a"): {Client: &http.Client{}}},
 	}
 	ps := Build(Alongside, snap(true), src)
 	if len(ps) != 2 {
@@ -61,7 +65,7 @@ func TestTunnelSharesItsInterfacesSettings(t *testing.T) {
 	t.Parallel()
 	src := &fakeSource{
 		facts:  map[string]Facts{"a": {Conns: 7, Upload: false, Gen: 3, Binding: fakeBinding{}}},
-		tunnel: map[string]Stack{"a": {Gen: 9, Port: 4100}},
+		tunnel: map[string]Stack{Tunnel("a"): {Gen: 9, Port: 4100}},
 	}
 	tun := Build(VPNOnly, snap(true), src)[0]
 	if tun.Conns != 7 || tun.Upload {
