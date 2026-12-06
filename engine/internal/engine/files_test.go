@@ -2,7 +2,6 @@ package engine
 
 import (
 	"bytes"
-	"downloadmanagersquared/engine/internal/paths"
 	"encoding/hex"
 	"encoding/json"
 	"net"
@@ -17,6 +16,7 @@ import (
 	"downloadmanagersquared/engine/internal/atomicfile"
 	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/ipc"
+	"downloadmanagersquared/engine/internal/paths"
 )
 
 // balloons records the balloons shown while the test runs.

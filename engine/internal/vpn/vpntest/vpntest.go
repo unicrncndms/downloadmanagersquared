@@ -116,6 +116,8 @@ type PIA struct {
 	// BeforeKey can delay or reject registration on a particular server.
 	// Set it before signing in.
 	BeforeKey func(cn, pub string) bool
+	// UnconfirmedKey drops the reply after accepting registration on a server.
+	UnconfirmedKey func(cn string) bool
 }
 
 // NewPIA is a region "nl" (Netherlands) of n WireGuard servers. If it forwards
@@ -176,6 +178,10 @@ func NewPIA(t testing.TB, forwards bool, n int) *PIA {
 			return
 		}
 		f.Keys.Add(1)
+		if f.UnconfirmedKey != nil && f.UnconfirmedKey(cn) {
+			fmt.Fprint(w, "{") // the client cannot determine if the key was registered
+			return
+		}
 		_, port, _ := net.SplitHostPort(s.Endpoint)
 		key := s.Pub
 		if f.Unanswering {

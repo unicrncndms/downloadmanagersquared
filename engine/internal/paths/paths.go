@@ -3,6 +3,7 @@
 package paths
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,11 +84,17 @@ func For(m Mode, s Snapshot) Result {
 			return -1
 		case b == main:
 			return 1
-		case m == VPNOnly && (TunnelSlotOf(a) == 1) != (TunnelSlotOf(b) == 1):
-			if TunnelSlotOf(a) == 1 {
+		}
+		baseA, slotA := splitTunnel(a)
+		baseB, slotB := splitTunnel(b)
+		if m == VPNOnly && (slotA == 1) != (slotB == 1) {
+			if slotA == 1 {
 				return -1
 			}
 			return 1
+		}
+		if baseA == baseB && slotA > 1 && slotB > 1 {
+			return cmp.Compare(slotA, slotB)
 		}
 		return strings.Compare(a, b)
 	})
@@ -116,6 +123,11 @@ const tunnelSuffix = "~vpn"
 
 // MaxTunnelsPerInterface bounds the PIA tunnel count and its path IDs.
 const MaxTunnelsPerInterface = 32
+
+// TunnelCount is the effective count for a PIA interface. Zero uses the default.
+func TunnelCount(preference int) int {
+	return max(1, min(preference, MaxTunnelsPerInterface))
+}
 
 // Tunnel is the path ID of an interface's tunnel.
 func Tunnel(ifaceID string) string { return ifaceID + tunnelSuffix }

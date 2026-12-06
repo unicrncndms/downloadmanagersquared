@@ -3,7 +3,6 @@ package vpn
 import (
 	"bytes"
 	"context"
-	"downloadmanagersquared/engine/internal/paths"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/pia"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/vpn/vpntest"
@@ -559,5 +559,38 @@ func TestRetiringPIAStartHoldsItsServerUntilRegistrationReturns(t *testing.T) {
 	r.tick(time.Now().Add(time.Minute))
 	if _, ok := r.Up(extraID); !ok {
 		t.Fatal("replacement did not use the released server")
+	}
+}
+
+func TestUnconfirmedExtraRegistrationKeepsThatServerTiedToItsPath(t *testing.T) {
+	t.Parallel()
+	f := vpntest.NewPIA(t, false, 2)
+	f.UnconfirmedKey = func(cn string) bool { return cn == "s1.example.com" }
+	r := piaRig(t, f, "lo", "lo2")
+	r.iface("lo").PIATunnels = 2
+	r.iface("lo2").Usable = false
+	r.tick(time.Now())
+	if err := r.SetPIA("p0123456", "right"); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	r.tick(time.Now())
+	extra, _ := r.StatusFor(paths.TunnelSlot("lo", 2), time.Now())
+	if extra.State != "down" || extra.Err == "" || f.Keys.Load() != 2 {
+		t.Fatalf("unconfirmed registration: %+v, %d accepted keys", extra, f.Keys.Load())
+	}
+	first, ok := r.Up(paths.Tunnel("lo"))
+	if !ok {
+		t.Fatal("the first tunnel lost service")
+	}
+	r.iface("lo").PIATunnels = 1
+	r.iface("lo2").Usable = true
+	r.tick(time.Now())
+	second := r.status(t, "lo2", time.Now())
+	if !strings.Contains(second.Err, "did not confirm") || f.Keys.Load() != 2 {
+		t.Fatalf("another path tried an unconfirmed server: %+v, %d accepted keys", second, f.Keys.Load())
+	}
+	if current, ok := r.Up(paths.Tunnel("lo")); !ok || current.Client != first.Client {
+		t.Fatal("the first tunnel restarted or lost service")
 	}
 }

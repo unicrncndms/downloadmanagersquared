@@ -78,6 +78,9 @@ func (e *Engine) setInterface(p ifacePatch) (Settings, error) {
 		if p.Label != nil {
 			is.Label = cleanLabel(*p.Label)
 		}
+		if p.PIATunnels != nil {
+			is.PIATunnels = *p.PIATunnels
+		}
 		if p.PIARegion != nil {
 			is.PIARegion = *p.PIARegion
 		}
@@ -104,6 +107,7 @@ type ifacePatch struct {
 	DownloadLimit *int64  `json:"downloadLimit"`
 	Color         *int    `json:"color"`       // 0..5; anything else is ignored
 	Label         *string `json:"label"`       // "" gives the Windows name back
+	PIATunnels    *int    `json:"piaTunnels"`  // normalized before saving
 	PIARegion     *string `json:"piaRegion"`   // "" follows PIA's own region, "auto" takes one no other tunnel uses
 	TunnelColor   *int    `json:"tunnelColor"` // its tunnel's colour, 0..5
 	Hidden        *bool   `json:"hidden"`      // folded away and never used

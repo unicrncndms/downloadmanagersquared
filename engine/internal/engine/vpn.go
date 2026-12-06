@@ -47,14 +47,15 @@ func (e *Engine) vpnIfacesLocked() []vpn.Iface {
 	var out []vpn.Iface
 	for id, ent := range e.ifaces {
 		var region string
+		var count int
 		if s := e.settings.Interfaces[id]; s != nil {
-			region = s.PIARegion
+			region, count = s.PIARegion, s.PIATunnels
 		}
-		out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, ent.info.Name), Binding: ent.binding, Usable: ent.present && e.enabledLocked(ent), PIARegion: region})
+		out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, ent.info.Name), Binding: ent.binding, Usable: ent.present && e.enabledLocked(ent), PIARegion: region, PIATunnels: count})
 	}
 	for id, s := range e.settings.Interfaces {
 		if e.ifaces[id] == nil {
-			out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, s.Name)})
+			out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, s.Name), PIARegion: s.PIARegion, PIATunnels: s.PIATunnels})
 		}
 	}
 	return out
@@ -76,9 +77,12 @@ func (e *Engine) tunnelNameLocked(id string, slot int) string {
 
 func (e *Engine) tunnelViewsLocked(tunnels []vpn.Status, speeds map[string]float64) []IfaceView {
 	var ids []string
+	multi := make(map[string]bool)
 	for _, st := range tunnels {
 		if st.Slot == 1 {
 			ids = append(ids, st.Iface)
+		} else {
+			multi[st.Iface] = true
 		}
 	}
 	if e.settings.assignTunnelColors(ids) {
@@ -99,8 +103,11 @@ func (e *Engine) tunnelViewsLocked(tunnels []vpn.Status, speeds map[string]float
 			v.Upload = e.uploadLocked(id)
 			v.UploadLimit, v.DownloadLimit = ent.shaper.Limits()
 		}
+		if multi[id] {
+			v.TunnelServer = st.Server
+		}
 		if st.Slot > 1 {
-			v.TunnelSlot, v.TunnelServer = st.Slot, st.Server
+			v.TunnelSlot = st.Slot
 			v.Color = (color + st.Slot - 1) % colorCount
 			v.Upload = false
 		}

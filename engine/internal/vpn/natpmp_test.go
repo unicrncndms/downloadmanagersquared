@@ -1,12 +1,12 @@
 package vpn
 
 import (
-	"downloadmanagersquared/engine/internal/paths"
 	"fmt"
 	"net/netip"
 	"testing"
 	"time"
 
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/vpn/vpntest"
 )

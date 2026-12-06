@@ -64,10 +64,11 @@ type Problem struct {
 // Tunnels are the VPN tunnels of every interface. An interface with an
 // imported config uses it; PIA, once signed in, serves the interfaces without one.
 type Tunnels struct {
-	dir    string
-	ctx    context.Context // cancelled by Close; every job takes it
-	cancel context.CancelFunc
-	jobs   sync.WaitGroup
+	dir      string
+	ctx      context.Context // cancelled by Close; every job takes it
+	cancel   context.CancelFunc
+	jobs     sync.WaitGroup
+	retiring sync.WaitGroup // devices and proxies already detached from their paths
 
 	importMu sync.Mutex // one Import at a time: its key check and its save must not interleave
 
@@ -204,6 +205,7 @@ func (t *Tunnels) Close() {
 		t.removeEntryLocked(te)
 	}
 	t.mu.Unlock()
+	t.retiring.Wait()
 }
 
 // goJob runs f as background work, which takes t.ctx.
@@ -213,6 +215,16 @@ func (t *Tunnels) goJob(f func()) {
 		defer t.jobs.Done()
 		f()
 	}()
+}
+
+// goRetire closes detached resources without making Tick wait for them.
+// The caller holds mu, so Close cannot begin waiting during submission.
+func (t *Tunnels) goRetire(f func()) {
+	t.retiring.Add(1)
+	t.goJob(func() {
+		defer t.retiring.Done()
+		f()
+	})
 }
 
 // addEntry installs an imported config and retires the interface's PIA slots.
@@ -249,7 +261,7 @@ func (t *Tunnels) removeEntryLocked(te *entry) {
 	if te.socks != nil {
 		srv := te.socks
 		te.socks = nil
-		t.goJob(func() { srv.Close() })
+		t.goRetire(func() { srv.Close() })
 	}
 }
 
@@ -261,7 +273,7 @@ func (t *Tunnels) stopLocked(te *entry) {
 	}
 	if tn := te.stopLocked(); tn != nil {
 		te.stopping = true
-		t.goJob(func() {
+		t.goRetire(func() {
 			tn.Close()
 			t.mu.Lock()
 			delete(t.pia.servers, te)

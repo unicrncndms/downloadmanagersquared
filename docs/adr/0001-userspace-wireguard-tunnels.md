@@ -5,7 +5,7 @@ Status: accepted
 
 ## Context
 
-DMS² is getting a VPN so that torrent peers (and, by choice, HTTP servers) see a VPN address instead of the user's real one, while every interface still carries traffic. That means one WireGuard tunnel per physical interface, each one's encrypted UDP leaving through that interface only.
+DMS² is getting a VPN so that torrent peers (and, by choice, HTTP servers) see a VPN address instead of the user's real one, while every interface still carries traffic. Each tunnel's encrypted UDP leaves through its physical interface only.
 
 There are two ways to run WireGuard on Windows:
 
@@ -24,6 +24,7 @@ Run tunnels in userspace inside the engine.
 ## Consequences
 
 - Every protocol that must go through a tunnel needs the engine to hand it a dialer, listener or packet conn from the tunnel's stack: HTTP connections, torrent TCP and uTP peers, UDP trackers and DHT. Anything that opens its own sockets bypasses the tunnel, so third-party libraries must accept injected network functions (check this for `anacrolix/torrent` before relying on it).
-- Resolving through a tunnel works because the per-interface SOCKS proxy dials through the same tunnel stack; Firefox containers need nothing new.
+- Resolving through a tunnel works because each tunnel's SOCKS proxy dials through the same tunnel stack; Firefox containers need nothing new.
+- PIA can supply several independently keyed tunnels per physical interface for downloads. Servers are reserved before key registration. Torrents use the first tunnel on each interface. An imported config supplies one tunnel.
 - Tunnel throughput is bounded by userspace packet handling. If that turns out to be the bottleneck on fast links, revisiting this means admin rights and route management.
 - Other programs on the machine cannot use the tunnels. That is intended: DMS² is not a system VPN.

@@ -91,7 +91,11 @@ func TestTunnelSlotsAndTorrentSnapshot(t *testing.T) {
 		t.Fatalf("VPN paths: %v", got)
 	}
 	snap.Ifaces = snap.Ifaces[:1]
+	snap.Ifaces[0].UpTunnels = append(snap.Ifaces[0].UpTunnels, TunnelSlot("eth", 12))
 	if For(VPNOnly, snap).Wait || !For(VPNOnly, snap.FirstTunnelsOnly()).Wait {
 		t.Fatal("only HTTP may use an extra without a first tunnel")
+	}
+	if got := For(VPNOnly, snap).Paths[0]; got != extra {
+		t.Fatalf("main path %s, want the lowest up slot %s", got, extra)
 	}
 }

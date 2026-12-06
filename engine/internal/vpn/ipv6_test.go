@@ -2,7 +2,6 @@ package vpn
 
 import (
 	"bytes"
-	"downloadmanagersquared/engine/internal/paths"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 
 	"downloadmanagersquared/engine/internal/netif"
 	"downloadmanagersquared/engine/internal/netif/netiftest"
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/rate"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/vpn/vpntest"

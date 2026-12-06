@@ -138,22 +138,22 @@ _Avoid_: Multi-part download, volume group
 ### VPN
 
 **Tunnel**:
-A WireGuard connection to a VPN server, carried over one interface and run inside the engine. Each interface has at most one, with its own key. It shares its interface's settings and limits. Users see it as "VPN via <interface>".
+A WireGuard connection to a VPN server, carried over one interface and run inside the engine. An interface can run several PIA tunnels, each with its own key and server, or one imported tunnel. Each shares its interface's settings and limits. Users see "VPN via <interface>" and a slot number on each additional tunnel.
 _Avoid_: VPN interface, adapter
 
 **Path**:
-A route a download's traffic can take: a bare interface, or that interface's tunnel. VPN mode decides which paths a download may use.
+A route a download's traffic can take: a bare interface, or one of that interface's tunnels. VPN mode decides which paths a download may use. A torrent uses only the first tunnel on each interface.
 _Avoid_: Route, link (a link is one interface's access to a file)
 
 **Main path**:
-The path a download treats as its main interface: the main interface itself, or under VPN only its tunnel, else any tunnel that is up.
+The path a download treats as its main interface: the main interface itself, or under VPN only its first tunnel, then any other connected first tunnel, then a connected numbered tunnel for downloads.
 
 **VPN mode**:
 Which paths a download may use: Off (bare interfaces only), Alongside (tunnels and bare interfaces; the UI label is "VPN and direct") or VPN only (tunnels only, and pause when none is up). Each download type has one, set by the user: changing it moves every unfinished download of that type at once. A download can start in another mode (chosen when adding it, or a torrent's VPN question) until the type's mode next changes.
 _Avoid_: Kill switch (it is what VPN only does, not a separate setting)
 
 **Provider**:
-Where tunnel configs come from: imported WireGuard `.conf` files, or PIA, which generates one config per interface through its API. An interface with an imported config uses it; PIA serves the interfaces without one.
+Where tunnel configs come from: imported WireGuard `.conf` files, or PIA, which generates a config for each requested tunnel through its API. An interface with an imported config uses it; PIA serves the interfaces without one.
 
 **Forwarded port**:
 A port the VPN server forwards to a tunnel, so torrent peers can connect in ("reachable"). A PIA tunnel gets one through PIA's API. An imported tunnel gets one if its gateway answers NAT-PMP (Proton VPN does), or the user types in a port their provider forwards (AirVPN); otherwise it is outgoing only. A typed-in port shows as "forwarded", not "reachable": the engine can't check it. It belongs to the imported tunnel and goes when that tunnel is removed. An automatically forwarded port belongs to one tunnel start. A fixed port stays in settings until cleared or the tunnel is removed.

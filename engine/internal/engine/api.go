@@ -14,6 +14,7 @@ import (
 	"downloadmanagersquared/engine/internal/install"
 	"downloadmanagersquared/engine/internal/ipc"
 	"downloadmanagersquared/engine/internal/netif"
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/queue"
 	"downloadmanagersquared/engine/internal/relver"
 	"downloadmanagersquared/engine/internal/torrent"
@@ -528,6 +529,7 @@ var methods = map[string]handler{
 		return nil
 	}),
 	"clearPia":         bare(func(e *Engine) (any, error) { return nil, e.vpn.SetPIA("", "") }),
+	"piaTunnelLimit":   bare(func(_ *Engine) (any, error) { return paths.MaxTunnelsPerInterface, nil }),
 	"piaRegions":       bare(func(e *Engine) (any, error) { return e.piaRegions() }),
 	"setForwardedPort": ack(func(e *Engine, p portParams) error { return e.setForwardedPort(p.Iface, p.Port) }),
 	"removeTunnel":     ack(func(e *Engine, p ifaceParams) error { return e.removeTunnel(p.Iface) }),

@@ -1,11 +1,12 @@
 package vpn
 
 import (
-	"downloadmanagersquared/engine/internal/paths"
 	"os"
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"downloadmanagersquared/engine/internal/paths"
 )
 
 func TestRemoveLockedConfigKeepsTunnelAndPort(t *testing.T) {
