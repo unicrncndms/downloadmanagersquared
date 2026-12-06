@@ -51,21 +51,11 @@ func (e *Engine) startOwnResolver() {
 
 func (e *Engine) ownHooks() resolver.Hooks {
 	return resolver.Hooks{
-		Resolved: func(id, iface, u, cookie, referer string) {
-			d, err := e.takeResolve(resolvedParams{ID: id, Iface: iface})
-			if err != nil {
-				return
-			}
-			log.Printf("resolved %s via %s in the engine's browser", id, iface)
-			d.SetResolved(iface, u, cookie, referer)
+		Resolved: func(id, iface, attempt, u, cookie, referer string) {
+			_ = e.finishResolve(resolvedParams{ID: id, Iface: iface, Attempt: attempt, URL: u, Cookie: cookie, Referer: referer}, true, false)
 		},
-		Failed: func(id, iface, why string) {
-			d, err := e.takeResolve(resolvedParams{ID: id, Iface: iface})
-			if err != nil {
-				return
-			}
-			log.Printf("resolve failed %s via %s in the engine's browser: %s", id, iface, why)
-			d.ResolveFailed(iface, why)
+		Failed: func(id, iface, attempt, why string) {
+			_ = e.finishResolve(resolvedParams{ID: id, Iface: iface, Attempt: attempt, Error: why}, true, true)
 		},
 		LearnEnded: func(id, _ string) {
 			e.mu.Lock()
@@ -122,7 +112,7 @@ var pageInfoWait = 2 * time.Second
 // said its pageInfo, or without it after pageInfoWait (the browser is closed,
 // or its extension too old to answer): then with the download's own cookies.
 func (e *Engine) startOwn(own ownResolver, req resolveReq) {
-	r := resolver.Request{ID: req.ID, Iface: req.Iface, IfaceName: req.IfaceName, PageURL: req.PageURL, SocksPort: req.SocksPort, Learn: req.Learn}
+	r := resolver.Request{ID: req.ID, Iface: req.Iface, IfaceName: req.IfaceName, PageURL: req.PageURL, Attempt: req.Attempt, SocksPort: req.SocksPort, Learn: req.Learn}
 	d, err := e.get(req.ID)
 	if err != nil {
 		return

@@ -68,12 +68,15 @@ type resolveReq struct {
 	IfaceName string `json:"ifaceName"`
 	PageURL   string `json:"pageUrl"`
 	SocksPort int    `json:"socksPort"`
+	Attempt   string `json:"attempt,omitempty"`
 	Learn     bool   `json:"learn,omitempty"` // only to record the recipe: no link is reported
 	// CookieStore is the browser's cookie store the download came from: its
 	// cookies for the landing page are copied into the resolve's container.
 	CookieStore string `json:"cookieStore,omitempty"`
 	Browser     string `json:"-"` // only the extension in this browser gets it ("" = any)
 	Own         bool   `json:"-"` // the engine's resolver runs it: no extension gets it
+	tunnelGen   int
+	run         <-chan struct{}
 }
 
 // RequestResolve has the extension in the browser the download came from open
@@ -88,27 +91,40 @@ func (e *Engine) RequestResolve(id, ifaceID, pageURL, browser string) {
 		}
 	}
 	store := ""
+	var run <-chan struct{}
 	if d, err := e.get(id); err == nil {
 		store = d.CookieStore()
+		if paths.TunnelSlotOf(ifaceID) > 1 {
+			run = d.ResolveRun()
+		}
 	}
 	e.mu.Lock()
+	key := id + "|" + ifaceID
 	req := e.resolveReqLocked(id, ifaceID, pageURL, browser)
+	if paths.TunnelSlotOf(ifaceID) > 1 {
+		if _, pending := e.resolves[key]; pending {
+			e.mu.Unlock()
+			return // the browser already has (or is waiting to get) this resolve
+		}
+		req.Attempt, req.run = newID(), run
+	}
 	req.CookieStore = store
 	c := e.extensionForLocked(browser)
 	req.Own = e.ownsLocked(browser)
 	own := e.own
-	e.resolves[id+"|"+ifaceID] = req
+	e.resolves[key] = req
 	start := c == nil && !req.Own && browser != "" && time.Since(e.started[strings.ToLower(browser)]) > time.Minute
 	if start {
 		e.started[strings.ToLower(browser)] = time.Now()
+	}
+	if !req.Own && c != nil {
+		c.Emit("resolve", req)
 	}
 	e.mu.Unlock()
 	log.Printf("resolve %s via %s", id, req.IfaceName)
 	switch {
 	case req.Own:
 		go e.startOwn(own, req)
-	case c != nil:
-		c.Emit("resolve", req)
 	case start:
 		if err := startBrowser(browser, ""); err != nil {
 			log.Printf("starting the browser for a resolve: %v", err)
@@ -121,6 +137,7 @@ func (e *Engine) resolveReqLocked(id, ifaceID, pageURL, browser string) resolveR
 	if base, tun := paths.IfaceOf(ifaceID); tun {
 		if st, ok := e.vpn.StatusFor(ifaceID, time.Now()); ok && e.ifaces[base] != nil {
 			req.IfaceName, req.SocksPort = e.tunnelNameLocked(base, st.Slot), st.SocksPort
+			req.tunnelGen = st.Gen
 		}
 	} else if ent := e.ifaces[ifaceID]; ent != nil {
 		req.IfaceName, req.SocksPort = e.nameLocked(ifaceID, ent.info.Name), ent.socks.Port()

@@ -136,7 +136,10 @@ type entry struct {
 	region       string // the PIA region its latest start asked for
 	got          string // under AutoRegion: the region it was given
 	// regionName is the name of the PIA region its latest start is in.
-	regionName string
+	regionName        string
+	resolveFailures   map[string]resolveStreak
+	lastResolveSwitch time.Time
+	resolveSwitchNote string
 }
 
 // stopLocked takes te's tunnel down, returning the device for the caller to
@@ -593,7 +596,8 @@ type Status struct {
 	ForwardedPort int    // typed in by the user
 	SocksPort     int
 	Region        string // PIA: the name of the region its tunnel is in, once known
-	Note          string // the config points at this computer or the LAN, in words; "" if not
+	Note          string // a local-config warning or the reason for an extra's latest server switch
+	Gen           int    // the running start, or zero when down
 }
 
 // Status is every configured tunnel as of now.
@@ -640,7 +644,11 @@ func (t *Tunnels) statusLocked(te *entry, now time.Time) Status {
 		s.Address = te.cfg.Address.String()
 	}
 	if state == "up" {
+		s.Gen = te.gen
 		_, s.Incoming = t.portLocked(te, now)
+	}
+	if te.resolveSwitchNote != "" {
+		s.Note = te.resolveSwitchNote
 	}
 	return s
 }

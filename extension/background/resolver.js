@@ -181,7 +181,7 @@ const Resolver = {
   request(r) {
     // Only a web page is opened: the engine's value is checked here too, as it is what a window is opened with.
     if (!webPage(r.pageUrl)) {
-      Engine.call("resolveFailed", { id: r.id, iface: r.iface, error: "the landing page is not a web page" }).catch(() => {});
+      Engine.call("resolveFailed", { id: r.id, iface: r.iface, attempt: r.attempt, error: "the landing page is not a web page" }).catch(() => {});
       return;
     }
     const key = `${encodeURIComponent(r.id)}|${encodeURIComponent(r.iface)}`; // a "|" in either cannot make two jobs one
@@ -191,12 +191,19 @@ const Resolver = {
       // link is now wanted after all.
       if (!r.learn && running.learn) {
         running.learn = false;
+        running.attempt = r.attempt;
         this.save();
+        return;
       }
-      return;
+      if (!r.attempt || r.attempt === running.attempt) return;
+      // The engine restarted while this window was saved in the background's session.
+      running.done = true;
+      this.clearTimers(running);
+      this.cleanup(running);
     }
     const job = {
       key, id: r.id, iface: r.iface, ifaceName: r.ifaceName || r.iface, pageUrl: r.pageUrl,
+      attempt: r.attempt,
       socksPort: validPort(r.socksPort), // the proxy port the engine named for this job
       cookieStore: r.cookieStore || "", // where the download came from: its login is copied into the container
       host: hostOf(r.pageUrl), mode: "new", step: 0, recordFrom: 0, recorded: [], learn: !!r.learn,
@@ -570,7 +577,7 @@ const Resolver = {
     if (job.learn) return this.endLearn(job);
     if (cookie === undefined) cookie = await cookieHeader(url, this.containers[job.iface]);
     try {
-      await Engine.call("resolved", { id: job.id, iface: job.iface, url, cookie, referer: job.lastUrl || job.pageUrl });
+      await Engine.call("resolved", { id: job.id, iface: job.iface, attempt: job.attempt, url, cookie, referer: job.lastUrl || job.pageUrl });
     } catch (e) {
       console.warn("DMS² could not report link:", e);
     }
@@ -582,7 +589,7 @@ const Resolver = {
     if (job.done) return;
     job.done = true;
     this.clearTimers(job);
-    Engine.call("resolveFailed", { id: job.id, iface: job.iface, error }).catch(() => {});
+    Engine.call("resolveFailed", { id: job.id, iface: job.iface, attempt: job.attempt, error }).catch(() => {});
     this.cleanup(job);
   },
 
@@ -645,6 +652,7 @@ const Resolver = {
   },
 
   cleanup(job) {
+    if (this.jobs.get(job.key) !== job) return;
     for (const t of job.tabs) this.tabJobs.delete(t);
     this.jobs.delete(job.key);
     if (job.windowId !== null) browser.windows.remove(job.windowId).catch(() => {});

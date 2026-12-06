@@ -126,7 +126,7 @@ func TestChromiumDownloadsResolveInTheEnginesBrowser(t *testing.T) {
 	}
 
 	// The engine answers through the hooks, and one for a removed download is dropped.
-	e.ownHooks().Failed(id, "eth", "no link")
+	e.ownHooks().Failed(id, "eth", reqs[0].Attempt, "no link")
 	e.mu.Lock()
 	_, pending := e.resolves[id+"|eth"]
 	e.mu.Unlock()

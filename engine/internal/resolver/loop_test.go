@@ -79,10 +79,10 @@ func newRig(t *testing.T) *rig {
 		Recipes: recipes,
 		Idle:    time.Minute,
 		Hooks: Hooks{
-			Resolved: func(id, iface, url, cookie, ref string) {
+			Resolved: func(id, iface, attempt, url, cookie, ref string) {
 				g.say("resolved %s %s %s cookie=%s referer=%s", id, iface, url, cookie, ref)
 			},
-			Failed:        func(id, iface, why string) { g.say("failed %s %s: %s", id, iface, why) },
+			Failed:        func(id, iface, attempt, why string) { g.say("failed %s %s: %s", id, iface, why) },
 			LearnEnded:    func(id, iface string) { g.say("learnEnded %s %s", id, iface) },
 			SetPageURL:    func(id, u string) { g.say("pageURL %s %s", id, u) },
 			LearnStepBack: func(id, u string) { g.say("stepBack %s %s", id, u) },

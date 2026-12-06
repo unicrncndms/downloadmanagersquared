@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/rate"
 )
 
@@ -159,10 +160,18 @@ func (w *worker) run(ctx context.Context, seg *segment) {
 	buf := make([]byte, bufSize)
 	for seg != nil {
 		err := w.fetch(ctx, &seg, buf)
+		retired := false
+		var failure *fetchError
+		if err != nil && paths.TunnelSlotOf(w.iface) > 1 && (!errors.As(err, &failure) || failure.kind != kindDisk) {
+			// A detached stack can fail the request before the tick cancels it.
+			retired = !slices.ContainsFunc(d.env.Paths(d.VPN()), func(ifc Iface) bool {
+				return ifc.ID == w.iface && ifc.Gen == w.gen
+			})
+		}
 		d.mu.Lock()
 		d.plan.release(seg)
 		switch {
-		case ctx.Err() != nil:
+		case ctx.Err() != nil || retired:
 			seg = nil
 		case err != nil:
 			d.workerFailedLocked(w, err)

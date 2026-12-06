@@ -300,13 +300,19 @@ func (q *Queue) windowPath() string { return filepath.Join(q.dir, "window.json")
 // startIfListed starts e unless Remove has taken it out of the queue: a
 // Schedule snapshot can still hold an entry being removed.
 func (q *Queue) startIfListed(e Entry) {
+	q.WithListed(e, e.Start)
+}
+
+// WithListed runs f while e is still the listed entry and removal has not
+// started. It holds the same lock that orders starts and removals.
+func (q *Queue) WithListed(e Entry, f func()) {
 	q.startMu.Lock()
 	defer q.startMu.Unlock()
 	q.mu.Lock()
 	listed := q.byID[e.ID()] == e && !q.inRemoval(e.ID()) // the same instance: Replace may have put another under this id
 	q.mu.Unlock()
 	if listed {
-		e.Start()
+		f()
 	}
 }
 

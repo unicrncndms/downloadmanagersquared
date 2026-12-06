@@ -330,8 +330,10 @@ func TestARealReplay(t *testing.T) {
 		Recipes: recipes, Idle: time.Second,
 		Start: func(ev Events) (*Driver, Browser, error) { return Start(exe, profile, traced(t, ev)) },
 		Hooks: Hooks{
-			Resolved: func(id, iface, url, cookie, referer string) { done <- "resolved " + url + " referer=" + referer },
-			Failed:   func(id, iface, why string) { done <- "failed " + why },
+			Resolved: func(id, iface, attempt, url, cookie, referer string) {
+				done <- "resolved " + url + " referer=" + referer
+			},
+			Failed: func(id, iface, attempt, why string) { done <- "failed " + why },
 		},
 	}
 	defer r.Close()
@@ -414,8 +416,8 @@ func TestARealRecording(t *testing.T) {
 			return d, b, err
 		},
 		Hooks: Hooks{
-			Resolved: func(id, iface, url, cookie, referer string) { done <- "resolved " + url },
-			Failed:   func(id, iface, why string) { done <- "failed " + why },
+			Resolved: func(id, iface, attempt, url, cookie, referer string) { done <- "resolved " + url },
+			Failed:   func(id, iface, attempt, why string) { done <- "failed " + why },
 		},
 	}
 	defer r.Close()
