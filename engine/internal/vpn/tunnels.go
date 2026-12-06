@@ -126,7 +126,8 @@ type entry struct {
 	client       *http.Client
 	fw           forwarder // this start's
 	up           bool
-	gen          int // counts starts: torrent sockets of an older one are on a dead stack
+	extraCheck   chan struct{} // closed when an extra tunnel's health check finishes
+	gen          int           // counts starts: torrent sockets of an older one are on a dead stack
 	starting     bool
 	started      time.Time
 	retryAt      time.Time
@@ -192,8 +193,8 @@ func (t *Tunnels) Tick(now time.Time, ifaces []Iface) {
 	t.forward(now)
 }
 
-// Wait waits for the background work started so far: tunnel starts and port
-// forwarding. For tests: call it between Ticks, never alongside one.
+// Wait waits for the background work started so far. For tests: call it
+// between Ticks, never alongside one.
 func (t *Tunnels) Wait() { t.jobs.Wait() }
 
 // Close takes every tunnel and proxy down. Work still running finds its tunnel
@@ -280,7 +281,11 @@ func (t *Tunnels) stopLocked(te *entry) {
 	}
 	if tn := te.stopLocked(); tn != nil {
 		te.stopping = true
+		check := te.extraCheck
 		t.goRetire(func() {
+			if check != nil {
+				<-check
+			}
 			tn.Close()
 			t.mu.Lock()
 			delete(t.pia.servers, te)
@@ -336,6 +341,8 @@ func (t *Tunnels) syncLocked(now time.Time) {
 					te.failedServer = te.server
 				}
 				t.stopLocked(te)
+			} else if te.slot > 1 && te.extraCheck == nil {
+				t.checkExtraLocked(te, te.t)
 			}
 		}
 	}
@@ -411,9 +418,6 @@ func (t *Tunnels) startTunnel(ctx context.Context, te *entry, b *netif.Binding) 
 			te.fw = newFw(tn)
 		}
 		t.goJob(func() { t.watchUp(te, tn) })
-		if te.slot > 1 {
-			go t.watchExtra(te, tn)
-		}
 	} else {
 		log.Printf("tunnel for %s: %v", te.logID(), err)
 		te.err, te.retryAt = download.UserText(err), time.Now().Add(te.nextRetry())
@@ -458,22 +462,11 @@ func (t *Tunnels) ensureProxy(te *entry) error {
 	return nil
 }
 
-// watchExtra checks handshake health and sends keepalives for one extra device.
-func (t *Tunnels) watchExtra(te *entry, tn *tunnel.Tunnel) {
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-t.ctx.Done():
-			return
-		case <-tick.C:
-		}
-		t.mu.Lock()
-		current := te.t == tn
-		t.mu.Unlock()
-		if !current {
-			return
-		}
+// checkExtraLocked starts one asynchronous health check for an extra device.
+func (t *Tunnels) checkExtraLocked(te *entry, tn *tunnel.Tunnel) {
+	done := make(chan struct{})
+	te.extraCheck = done
+	t.goJob(func() {
 		up := tn.Up()
 		if up && tn.Idle() {
 			tn.Shake()
@@ -482,8 +475,10 @@ func (t *Tunnels) watchExtra(te *entry, tn *tunnel.Tunnel) {
 		if te.t == tn {
 			te.up = up
 		}
+		te.extraCheck = nil
+		close(done)
 		t.mu.Unlock()
-	}
+	})
 }
 
 // nextRetry counts a failure and is how long to wait before the start after it:
