@@ -431,6 +431,34 @@ func (p *piaProvider) measureExtras(ctx context.Context, a *account, regions []p
 	return sample.values
 }
 
+// pickExtraRegion is the region for an extra tunnel among those with a free
+// server. Latency only ranks them: a line whose probes all time out (a slow
+// tether, many probes at once) must still get a server, so with no answer it
+// takes the first free region, one no tunnel is in first under AutoRegion.
+func pickExtraRegion(eligible []pia.Region, lat map[string]time.Duration, taken map[string]bool, auto bool) (pia.Region, bool) {
+	var unused []pia.Region
+	for _, r := range eligible {
+		if !taken[r.ID] {
+			unused = append(unused, r)
+		}
+	}
+	if auto {
+		if r, ok := pia.Nearest(unused, lat); ok {
+			return r, true
+		}
+	}
+	if r, ok := pia.Nearest(eligible, lat); ok {
+		return r, true
+	}
+	if auto && len(unused) > 0 {
+		return unused[0], true
+	}
+	if len(eligible) > 0 {
+		return eligible[0], true
+	}
+	return pia.Region{}, false
+}
+
 var errFirstNeedsServer = errors.New("waiting for first VPN tunnels to reserve their PIA servers")
 
 func (p *piaProvider) extraServer(ctx context.Context, a *account, te *entry, b *netif.Binding) (string, pia.Server, error) {
@@ -478,24 +506,11 @@ func (p *piaProvider) extraServer(ctx context.Context, a *account, te *entry, b 
 			eligible = append(eligible, r)
 		}
 	}
-	if requested == AutoRegion {
-		taken := make(map[string]bool)
-		for other := range p.servers {
-			taken[other.serverRegion] = true
-		}
-		var unused []pia.Region
-		for _, r := range eligible {
-			if !taken[r.ID] {
-				unused = append(unused, r)
-			}
-		}
-		if region, ok := pia.Nearest(unused, lat); ok {
-			srv, _ := p.freeServerLocked(te, region, skip)
-			p.holdLocked(te, region, srv)
-			return token, srv, nil
-		}
+	taken := make(map[string]bool)
+	for other := range p.servers {
+		taken[other.serverRegion] = true
 	}
-	if region, ok := pia.Nearest(eligible, lat); ok {
+	if region, ok := pickExtraRegion(eligible, lat, taken, requested == AutoRegion); ok {
 		srv, _ := p.freeServerLocked(te, region, skip)
 		p.holdLocked(te, region, srv)
 		return token, srv, nil

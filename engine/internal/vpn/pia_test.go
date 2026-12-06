@@ -610,3 +610,23 @@ func testUnconfirmedPIARegistration(t *testing.T, removePath bool, advance time.
 		t.Fatal("the first tunnel restarted or lost service")
 	}
 }
+
+func TestPickExtraRegionWithoutAnyLatencyStillTakesAFreeRegion(t *testing.T) {
+	a, b, c := pia.Region{ID: "a"}, pia.Region{ID: "b"}, pia.Region{ID: "c"}
+	// Nothing answered the probes (a slow tether): the first free region, not an error.
+	if r, ok := pickExtraRegion([]pia.Region{a, b, c}, nil, nil, false); !ok || r.ID != "a" {
+		t.Fatalf("got %v %v, want region a", r.ID, ok)
+	}
+	// Under AutoRegion one no tunnel is in comes first.
+	if r, ok := pickExtraRegion([]pia.Region{a, b, c}, nil, map[string]bool{"a": true}, true); !ok || r.ID != "b" {
+		t.Fatalf("got %v %v, want region b", r.ID, ok)
+	}
+	// An answer still ranks: the nearest wins.
+	lat := map[string]time.Duration{"b": 50 * time.Millisecond, "c": 10 * time.Millisecond}
+	if r, ok := pickExtraRegion([]pia.Region{a, b, c}, lat, nil, false); !ok || r.ID != "c" {
+		t.Fatalf("got %v %v, want region c", r.ID, ok)
+	}
+	if _, ok := pickExtraRegion(nil, nil, nil, true); ok {
+		t.Fatal("no eligible region must stay an error")
+	}
+}
