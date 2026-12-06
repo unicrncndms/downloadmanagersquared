@@ -44,7 +44,7 @@ type Facts struct {
 // called under the engine's lock, so it must not call Binding.
 type Source interface {
 	Binding(ifaceID string) (Binding, error) // the current binding, looked up on each call
-	Tunnel(ifaceID string) (Stack, bool)
+	Tunnel(pathID string) (Stack, bool)
 	Iface(ifaceID string) Facts
 }
 
@@ -97,7 +97,7 @@ func Open(src Source, id string) (Path, error) {
 	f := src.Iface(base)
 	p := Path{ID: id, Gen: f.Gen, Upload: f.Upload, Conns: f.Conns}
 	if tun {
-		tn, ok := src.Tunnel(base)
+		tn, ok := src.Tunnel(id)
 		if !ok {
 			return Path{}, errTunnelDown
 		}

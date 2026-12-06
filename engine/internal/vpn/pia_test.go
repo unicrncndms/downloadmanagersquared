@@ -7,9 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/pia"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/vpn/vpntest"
@@ -54,7 +57,7 @@ func TestPIATunnelsOfTwoInterfacesEachCarryTraffic(t *testing.T) {
 	}
 	r.waitUp(t, "lo", "lo2")
 	for _, id := range []string{"lo", "lo2"} {
-		up, _ := r.Up(id)
+		up, _ := r.Up(paths.Tunnel(id))
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		req, _ := http.NewRequestWithContext(ctx, http.MethodHead, "http://203.0.113.1/", nil)
 		resp, err := up.Client.Do(req)
@@ -175,7 +178,7 @@ func TestPIATunnelForwardsAPortAndBindsItEveryFifteenMinutes(t *testing.T) {
 	if s := r.status(t, "lo", start); s.Incoming != "reachable" {
 		t.Fatalf("tunnel with a forwarded port shown as %q", s.Incoming)
 	}
-	if up, _ := r.Up("lo"); up.Port != 47000 {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 47000 {
 		t.Fatalf("torrents would listen on %d, want 47000", up.Port)
 	}
 
@@ -216,7 +219,7 @@ func TestPIARegionWithoutForwardingIsOutgoingOnly(t *testing.T) {
 	if s := r.status(t, "lo", time.Now()); s.Incoming != "outgoing" {
 		t.Fatalf("tunnel in a region without forwarding shown as %q", s.Incoming)
 	}
-	if up, ok := r.Up("lo"); !ok || up.Port != 0 {
+	if up, ok := r.Up(paths.Tunnel("lo")); !ok || up.Port != 0 {
 		t.Fatalf("a tunnel without a forwarded port: up %v, port %d", ok, up.Port)
 	}
 }
@@ -230,13 +233,13 @@ func TestChangingThePIARegionReconnects(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitUp(t)
-	first, _ := r.Up("lo")
+	first, _ := r.Up(paths.Tunnel("lo"))
 	r.SetPIARegion("nl") // even the same one: the user asked to reconnect
-	if _, ok := r.Up("lo"); ok {
+	if _, ok := r.Up(paths.Tunnel("lo")); ok {
 		t.Fatal("the tunnel stayed up across a region change")
 	}
 	r.waitUp(t)
-	if again, _ := r.Up("lo"); again.Gen == first.Gen || f.Keys.Load() < 2 {
+	if again, _ := r.Up(paths.Tunnel("lo")); again.Gen == first.Gen || f.Keys.Load() < 2 {
 		t.Fatalf("after the region change: generation %d (was %d), %d keys", again.Gen, first.Gen, f.Keys.Load())
 	}
 }
@@ -356,18 +359,18 @@ func TestASecondTunnelWaitsRatherThanShareAServer(t *testing.T) {
 	waitFor(t, "one tunnel to come up", 30*time.Second, func() bool {
 		r.tick(time.Now())
 		for _, id := range []string{"lo", "lo2"} {
-			if _, ok := r.Up(id); ok {
+			if _, ok := r.Up(paths.Tunnel(id)); ok {
 				upID, waitID = id, map[string]string{"lo": "lo2", "lo2": "lo"}[id]
 				return true
 			}
 		}
 		return false
 	})
-	first, _ := r.Up(upID)
+	first, _ := r.Up(paths.Tunnel(upID))
 	for i := range 3 { // retries come and go: the first tunnel keeps its server
 		r.tick(time.Now().Add(time.Duration(i+1) * time.Minute))
 	}
-	if again, ok := r.Up(upID); !ok || again.Gen != first.Gen || f.Keys.Load() != 1 {
+	if again, ok := r.Up(paths.Tunnel(upID)); !ok || again.Gen != first.Gen || f.Keys.Load() != 1 {
 		t.Fatalf("the first tunnel: up %v, generation %d (was %d), %d keys registered", ok, again.Gen, first.Gen, f.Keys.Load())
 	}
 	if s := r.status(t, waitID, time.Now()); s.State != "down" || !strings.Contains(s.Err, "Pick another region") {
@@ -391,24 +394,219 @@ func TestAnInterfaceWithItsOwnRegionConnectsThere(t *testing.T) {
 	if v := r.PIA(); v.Region != "Netherlands" {
 		t.Fatalf("PIA's region shown as %q", v.Region)
 	}
-	lo, _ := r.Up("lo")
+	lo, _ := r.Up(paths.Tunnel("lo"))
 	r.SetPIARegion("nl") // PIA's own region reconnects only the tunnels that follow it
-	if again, ok := r.Up("lo2"); !ok || f.Keys.Load() != 2 {
+	if again, ok := r.Up(paths.Tunnel("lo2")); !ok || f.Keys.Load() != 2 {
 		t.Fatalf("lo2 after PIA's region changed: up %v, %+v, %d keys", ok, again, f.Keys.Load())
 	}
 	r.waitUp(t, "lo")
 	r.iface("lo2").PIARegion = "" // now both want nl's one server: lo keeps it
 	r.tick(time.Now())
-	if _, ok := r.Up("lo2"); ok {
+	if _, ok := r.Up(paths.Tunnel("lo2")); ok {
 		t.Fatal("lo2 stayed up in Germany after its region was cleared")
 	}
 	for i := range 3 {
 		r.tick(time.Now().Add(time.Duration(i+1) * time.Minute))
 	}
-	if again, ok := r.Up("lo"); !ok || again.Gen == lo.Gen {
+	if again, ok := r.Up(paths.Tunnel("lo")); !ok || again.Gen == lo.Gen {
 		t.Fatalf("lo after PIA's region change and lo2 joining nl: up %v, generation %d (was %d)", ok, again.Gen, lo.Gen)
 	}
 	if s := r.status(t, "lo2", time.Now()); !strings.Contains(s.Err, "Netherlands") {
 		t.Fatalf("lo2 waiting for nl's server shown as %+v", s)
+	}
+}
+
+func TestExtraPIATunnelFailsOverWithoutRestartingTheFirst(t *testing.T) {
+	t.Parallel()
+	f := vpntest.NewPIA(t, true, 3)
+	f.Germany = true
+	var rejected atomic.Bool
+	var mu sync.Mutex
+	keys := map[string]string{}
+	f.BeforeKey = func(cn, pub string) bool {
+		if cn != "s0.example.com" && rejected.CompareAndSwap(false, true) {
+			return false
+		}
+		mu.Lock()
+		keys[cn] = pub
+		mu.Unlock()
+		return true
+	}
+	r := piaRig(t, f)
+	r.iface("lo").PIARegion = "nl"
+	r.iface("lo").PIATunnels = 2
+	r.tick(time.Now())
+	if err := r.SetPIA("p0123456", "right"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitUp(t)
+	firstID, extraID := paths.Tunnel("lo"), paths.TunnelSlot("lo", 2)
+	first, _ := r.Up(firstID)
+	r.tick(time.Now())
+	extra, ok := r.StatusFor(extraID, time.Now())
+	if !ok || extra.State != "down" || extra.Err == "" {
+		t.Fatalf("extra failure was not shown on its path: %+v", extra)
+	}
+	r.tick(time.Now().Add(time.Minute))
+	up, ok := r.Up(extraID)
+	if !ok || up.Port != 0 || up.Listen != nil || up.ListenPacket != nil {
+		t.Fatal("extra did not come up with a download-only stack")
+	}
+	extra, _ = r.StatusFor(extraID, time.Now())
+	if extra.Server == "" || extra.Server == "s0.example.com" || extra.Region != "Germany" || extra.SocksPort == 0 {
+		t.Fatalf("extra status: %+v", extra)
+	}
+	mu.Lock()
+	distinct := keys["s0.example.com"] != "" && keys[extra.Server] != "" && keys["s0.example.com"] != keys[extra.Server]
+	mu.Unlock()
+	if !distinct {
+		t.Fatal("expected independent WireGuard keys on distinct servers")
+	}
+	r.iface("lo").PIATunnels = 1
+	r.tick(time.Now())
+	again, ok := r.Up(firstID)
+	if !ok || again.Gen != first.Gen || again.Client != first.Client || f.Logins.Load() != 1 {
+		t.Fatal("an extra changed the first tunnel or its account token")
+	}
+	if got := r.UpPaths(); len(got) != 1 || got[0] != firstID {
+		t.Fatalf("paths after reducing count: %v", got)
+	}
+}
+
+func TestFirstPIATunnelReclaimsAServerFromAnExtra(t *testing.T) {
+	t.Parallel()
+	f := vpntest.NewPIA(t, false, 2)
+	r := piaRig(t, f, "lo", "lo2")
+	r.iface("lo").PIATunnels = 2
+	r.iface("lo2").Usable = false
+	r.tick(time.Now())
+	if err := r.SetPIA("p0123456", "right"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitUp(t)
+	r.tick(time.Now())
+	extraID := paths.TunnelSlot("lo", 2)
+	if _, ok := r.Up(extraID); !ok {
+		t.Fatal("extra did not take the second server")
+	}
+	first, _ := r.Up(paths.Tunnel("lo"))
+	r.iface("lo2").Usable = true
+	r.tick(time.Now())
+	if _, ok := r.Up(extraID); ok {
+		t.Fatal("extra did not yield its server")
+	}
+	r.tick(time.Now().Add(time.Minute))
+	if _, ok := r.Up(paths.Tunnel("lo2")); !ok {
+		t.Fatal("the new first tunnel did not claim the server")
+	}
+	r.tick(time.Now().Add(2 * time.Minute))
+	if extra, _ := r.StatusFor(extraID, time.Now()); !strings.Contains(extra.Err, "no free PIA server") {
+		t.Fatalf("exhausted extra status: %+v", extra)
+	}
+	if again, ok := r.Up(paths.Tunnel("lo")); !ok || again.Client != first.Client {
+		t.Fatal("the original first tunnel changed")
+	}
+}
+
+func TestRetiringPIAStartHoldsItsServerUntilRegistrationReturns(t *testing.T) {
+	t.Parallel()
+	f := vpntest.NewPIA(t, false, 2)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	defer unblock()
+	var extraCalls atomic.Int32
+	f.BeforeKey = func(cn, _ string) bool {
+		if cn == "s1.example.com" && extraCalls.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		return true
+	}
+	r := piaRig(t, f)
+	r.iface("lo").PIATunnels = 2
+	r.tick(time.Now())
+	if err := r.SetPIA("p0123456", "right"); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	r.Tick(time.Now(), r.ifaces)
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("extra did not start registration")
+	}
+	extraID := paths.TunnelSlot("lo", 2)
+	r.iface("lo").PIATunnels = 1
+	r.Tick(time.Now(), r.ifaces)
+	if _, ok := r.StatusFor(extraID, time.Now()); ok {
+		t.Fatal("retired slot is still configured")
+	}
+	r.iface("lo").PIATunnels = 2
+	r.Tick(time.Now(), r.ifaces)
+	waitFor(t, "replacement to see the held server", 5*time.Second, func() bool {
+		st, _ := r.StatusFor(extraID, time.Now())
+		return strings.Contains(st.Err, "no free PIA server")
+	})
+	if calls := extraCalls.Load(); calls != 1 {
+		t.Fatalf("extra registrations before the old one finished: %d", calls)
+	}
+	unblock()
+	r.Wait()
+	if _, ok := r.Up(extraID); ok {
+		t.Fatal("retired start published over its replacement")
+	}
+	r.tick(time.Now().Add(time.Minute))
+	if _, ok := r.Up(extraID); !ok {
+		t.Fatal("replacement did not use the released server")
+	}
+}
+
+func TestUnconfirmedPIARegistrationExpiresOrClearsOnPathRemoval(t *testing.T) {
+	t.Parallel()
+	t.Run("expiry", func(t *testing.T) {
+		testUnconfirmedPIARegistration(t, false, piaUnconfirmedLife+time.Second)
+	})
+	t.Run("path removal", func(t *testing.T) {
+		testUnconfirmedPIARegistration(t, true, time.Minute)
+	})
+}
+
+func testUnconfirmedPIARegistration(t *testing.T, removePath bool, advance time.Duration) {
+	t.Helper()
+	f := vpntest.NewPIA(t, false, 2)
+	f.UnconfirmedKey = func(cn string) bool { return cn == "s1.example.com" && f.Keys.Load() == 2 }
+	r := piaRig(t, f, "lo", "lo2")
+	r.iface("lo").PIATunnels = 2
+	r.iface("lo2").Usable = false
+	r.tick(time.Now())
+	if err := r.SetPIA("p0123456", "right"); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	r.tick(time.Now())
+	extra, _ := r.StatusFor(paths.TunnelSlot("lo", 2), time.Now())
+	if extra.State != "down" || extra.Err == "" || f.Keys.Load() != 2 {
+		t.Fatalf("unconfirmed registration: %+v, %d accepted keys", extra, f.Keys.Load())
+	}
+	first, ok := r.Up(paths.Tunnel("lo"))
+	if !ok {
+		t.Fatal("the first tunnel lost service")
+	}
+	r.iface("lo2").Usable = true
+	r.tick(time.Now())
+	second := r.status(t, "lo2", time.Now())
+	if !strings.Contains(second.Err, "did not confirm") || f.Keys.Load() != 2 {
+		t.Fatalf("another path tried an unconfirmed server: %+v, %d accepted keys", second, f.Keys.Load())
+	}
+	if removePath {
+		r.iface("lo").PIATunnels = 1
+	}
+	r.tick(time.Now().Add(advance))
+	if _, ok := r.Up(paths.Tunnel("lo2")); !ok {
+		t.Fatalf("another path could not use the released server: %+v", r.status(t, "lo2", time.Now()))
+	}
+	if current, ok := r.Up(paths.Tunnel("lo")); !ok || current.Client != first.Client {
+		t.Fatal("the first tunnel restarted or lost service")
 	}
 }

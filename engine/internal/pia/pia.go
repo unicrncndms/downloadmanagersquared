@@ -18,10 +18,12 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -257,27 +259,41 @@ func (a API) Latencies(ctx context.Context, regions []Region, dial Dial) map[str
 // group nearest first, the first one no other tunnel is in. With every one
 // taken it is the first anyway; false when none answered.
 func Spread(regions []Region, lat map[string]time.Duration, taken map[string]bool) (Region, bool) {
+	ranked := rankedRegions(regions, lat, true)
+	for _, r := range ranked {
+		if !taken[r.ID] {
+			return r, true
+		}
+	}
+	if len(ranked) == 0 {
+		return Region{}, false
+	}
+	return ranked[0], true
+}
+
+// Nearest returns the lowest-latency eligible region that answered.
+func Nearest(eligible []Region, lat map[string]time.Duration) (Region, bool) {
+	ranked := rankedRegions(eligible, lat, false)
+	if len(ranked) == 0 {
+		return Region{}, false
+	}
+	return ranked[0], true
+}
+
+func rankedRegions(regions []Region, lat map[string]time.Duration, forwardFirst bool) []Region {
 	var ok []Region
 	for _, r := range regions {
 		if _, in := lat[r.ID]; in {
 			ok = append(ok, r)
 		}
 	}
-	if len(ok) == 0 {
-		return Region{}, false
-	}
 	sort.SliceStable(ok, func(i, j int) bool {
-		if ok[i].PortForward != ok[j].PortForward {
+		if forwardFirst && ok[i].PortForward != ok[j].PortForward {
 			return ok[i].PortForward
 		}
 		return lat[ok[i].ID] < lat[ok[j].ID]
 	})
-	for _, r := range ok {
-		if !taken[r.ID] {
-			return r, true
-		}
-	}
-	return ok[0], true
+	return ok
 }
 
 // Key is a server's answer to addKey.
@@ -309,12 +325,27 @@ func (a API) client(dial Dial, ip string, srvName string) *http.Client {
 	}
 }
 
+// UnconfirmedRegistration means the request was sent but the server did not
+// confirm whether it registered the key.
+type UnconfirmedRegistration struct{ Err error }
+
+func (e *UnconfirmedRegistration) Error() string { return e.Err.Error() }
+func (e *UnconfirmedRegistration) Unwrap() error { return e.Err }
+
 // AddKey registers a WireGuard public key with a server.
 func (a API) AddKey(ctx context.Context, dial Dial, srv Server, token, pub string) (Key, error) {
 	u := url.URL{Scheme: "https", Host: net.JoinHostPort(srv.CN, strconv.Itoa(a.KeyPort)), Path: "/addKey",
 		RawQuery: url.Values{"pt": {token}, "pubkey": {pub}}.Encode()}
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteHeaders: func() { sent.Store(true) },
+	})
 	var k Key
 	if err := a.get(ctx, a.client(dial, srv.IP, srv.CN), u.String(), &k); err != nil {
+		var refused serverRefusal
+		if sent.Load() && !errors.As(err, &refused) {
+			return Key{}, &UnconfirmedRegistration{Err: err}
+		}
 		return Key{}, err
 	}
 	if k.ServerKey == "" || k.PeerIP == "" || k.ServerPort < 1 || k.ServerPort > 65535 {
@@ -330,6 +361,10 @@ func (a API) AddKey(ctx context.Context, dial Dial, srv Server, token, pub strin
 	}
 	return k, nil
 }
+
+type serverRefusal string
+
+func (e serverRefusal) Error() string { return "PIA's server refused: " + string(e) }
 
 func (a API) get(ctx context.Context, c *http.Client, u string, into any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -362,7 +397,7 @@ func (a API) get(ctx context.Context, c *http.Client, u string, into any) error 
 		if msg == "" {
 			msg = st.Status
 		}
-		return fmt.Errorf("PIA's server refused: %s", msg)
+		return serverRefusal(msg)
 	}
 	return json.Unmarshal(b, into)
 }

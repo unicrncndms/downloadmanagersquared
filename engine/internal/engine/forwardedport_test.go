@@ -77,7 +77,7 @@ func TestATypedInPortIsKeptAcrossARestartAndGoneWithTheTunnel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Shutdown()
-	if st, _ := e.tunnelStatus("lo"); st.ForwardedPort != 41000 {
+	if st, _ := e.vpn.StatusFor(paths.Tunnel("lo"), time.Now()); st.ForwardedPort != 41000 {
 		t.Fatalf("after a restart the port is %d, want 41000", st.ForwardedPort)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "settings.json")); strings.Contains(string(b), "forwardedPort") {
@@ -87,7 +87,7 @@ func TestATypedInPortIsKeptAcrossARestartAndGoneWithTheTunnel(t *testing.T) {
 	if _, err := e.Call(nil, "removeTunnel", p); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := e.tunnelStatus("lo"); ok {
+	if _, ok := e.vpn.StatusFor(paths.Tunnel("lo"), time.Now()); ok {
 		t.Fatal("the tunnel is still there")
 	}
 }

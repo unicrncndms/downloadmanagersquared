@@ -44,17 +44,18 @@ type Link struct {
 	// "IPv4" or "IPv6": its chunks keep to it.
 	Family string `json:"family,omitempty"`
 
-	retryAt time.Time
-	pageHit bool         // got a web page for the source URL; what that means is decided once every interface has answered
-	login   bool         // its error said a web page or a 401/403 before a failed resolve replaced it (needsLogin)
-	held    *probeResult // a good answer waiting for the main interface's, which decides what the file is
-	heldAt  time.Time
+	retryAt  time.Time
+	pageHit  bool         // got a web page for the source URL; what that means is decided once every interface has answered
+	login    bool         // its error said a web page or a 401/403 before a failed resolve replaced it (needsLogin)
+	held     *probeResult // a good answer waiting for the main interface's, which decides what the file is
+	heldAt   time.Time
+	probeGen int // stack that gave a held answer or web page
 }
 
 func (l *Link) probing() { l.Status = LinkProbing }
 
 // requeue: the probe was cut short, so it still has to happen.
-func (l *Link) requeue() { l.Status = LinkPending }
+func (l *Link) requeue() { l.Status, l.pageHit, l.held = LinkPending, false, nil }
 
 // restored: the engine restarted. A probe in flight is gone, and anything
 // retrying is due at once. A pending resolve was in memory only, so it is asked for again.

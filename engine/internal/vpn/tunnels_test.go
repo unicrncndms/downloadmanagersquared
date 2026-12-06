@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"downloadmanagersquared/engine/internal/netif"
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/rate"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/vpn/vpntest"
@@ -80,7 +81,7 @@ func (r *rig) waitUp(t *testing.T, ids ...string) {
 	waitFor(t, "the tunnels to come up", 30*time.Second, func() bool {
 		r.tick(time.Now())
 		for _, id := range ids {
-			if _, ok := r.Up(id); !ok {
+			if _, ok := r.Up(paths.Tunnel(id)); !ok {
 				return false
 			}
 		}
@@ -126,7 +127,7 @@ func TestATunnelCarriesTrafficToWhatOnlyItReaches(t *testing.T) {
 	t.Parallel()
 	r, srv := importedTunnel(t, Options{})
 	r.waitUp(t)
-	up, _ := r.Up("lo")
+	up, _ := r.Up(paths.Tunnel("lo"))
 	req, _ := http.NewRequest(http.MethodGet, "http://203.0.113.1/vpn.bin", nil)
 	req.Header.Set("Range", "bytes=0-9")
 	resp, err := up.Client.Do(req)
@@ -168,10 +169,10 @@ func TestATunnelStopsWithItsInterfaceAndStartsAgainWithIt(t *testing.T) {
 	t.Parallel()
 	r, _ := importedTunnel(t, Options{})
 	r.waitUp(t)
-	first, _ := r.Up("lo")
+	first, _ := r.Up(paths.Tunnel("lo"))
 	r.iface("lo").Usable = false
 	r.tick(time.Now())
-	if _, ok := r.Up("lo"); ok {
+	if _, ok := r.Up(paths.Tunnel("lo")); ok {
 		t.Fatal("the tunnel stayed up with its interface switched off")
 	}
 	if s := r.status(t, "lo", time.Now()); s.State != "off" {
@@ -184,7 +185,7 @@ func TestATunnelStopsWithItsInterfaceAndStartsAgainWithIt(t *testing.T) {
 	}
 	r.iface("lo").Usable = true
 	r.waitUp(t)
-	if again, _ := r.Up("lo"); again.Gen == first.Gen {
+	if again, _ := r.Up(paths.Tunnel("lo")); again.Gen == first.Gen {
 		t.Fatal("a new start has the old one's generation")
 	}
 }
@@ -196,7 +197,7 @@ func TestRemovingATunnelDeletesItsConfig(t *testing.T) {
 	if err := r.Remove("lo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := r.Up("lo"); ok || len(r.Status(time.Now())) != 0 {
+	if _, ok := r.Up(paths.Tunnel("lo")); ok || len(r.Status(time.Now())) != 0 {
 		t.Fatal("the tunnel is still there")
 	}
 	if _, err := os.Stat(r.imported.file("lo")); err == nil {
@@ -267,7 +268,7 @@ func TestASavedConfWithoutDNSKeepsItsTunnelDownSayingWhy(t *testing.T) {
 	if len(st) != 1 || st[0].State != "down" || !strings.Contains(st[0].Err, "DNS") {
 		t.Fatalf("status %+v, want one tunnel down saying it needs DNS", st)
 	}
-	if _, ok := r.Up("lo"); ok {
+	if _, ok := r.Up(paths.Tunnel("lo")); ok {
 		t.Fatal("a tunnel without DNS was started")
 	}
 	if _, err := os.Stat(conf); err != nil {

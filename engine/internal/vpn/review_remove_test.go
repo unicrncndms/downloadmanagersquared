@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"downloadmanagersquared/engine/internal/paths"
 )
 
 func TestRemoveLockedConfigKeepsTunnelAndPort(t *testing.T) {
@@ -26,7 +28,7 @@ func TestRemoveLockedConfigKeepsTunnelAndPort(t *testing.T) {
 	if err := r.Remove("lo"); err == nil {
 		t.Fatal("removing a locked config succeeded")
 	}
-	if _, ok := r.Up("lo"); !ok {
+	if _, ok := r.Up(paths.Tunnel("lo")); !ok {
 		t.Fatal("failed removal stopped the tunnel")
 	}
 	if got := typedPort(t, r); got != 41000 {

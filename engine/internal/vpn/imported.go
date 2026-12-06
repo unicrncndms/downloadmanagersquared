@@ -15,6 +15,8 @@ import (
 
 	"downloadmanagersquared/engine/internal/atomicfile"
 	"downloadmanagersquared/engine/internal/netif"
+	"downloadmanagersquared/engine/internal/paths"
+	"downloadmanagersquared/engine/internal/socks"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/winutil"
 )
@@ -36,7 +38,7 @@ type options struct {
 
 func (*imported) name() string { return "conf" }
 
-func (p *imported) typedPort(te *entry) int { return p.ports[te.id] }
+func (p *imported) typedPort(te *entry) int { return p.ports[te.ifaceID] }
 
 // ready: a config without DNS (saved before that was required) can't run; its error says so.
 func (*imported) ready(te *entry) bool { return len(te.cfg.DNS) > 0 }
@@ -49,7 +51,7 @@ func (p *imported) config(_ context.Context, te *entry, _ *netif.Binding) (tunne
 	p.t.mu.Lock()
 	cfg := te.cfg
 	p.t.mu.Unlock()
-	return cfg, func(tn *tunnel.Tunnel) forwarder { return p.newPMP(te.id, tn, cfg) }, nil
+	return cfg, func(tn *tunnel.Tunnel) forwarder { return p.newPMP(te.ifaceID, tn, cfg) }, nil
 }
 
 func (p *imported) file(ifaceID string) string {
@@ -99,9 +101,11 @@ func (t *Tunnels) SetForwardedPort(ifaceID string, port int) error {
 	if port < 0 || port > 65535 {
 		return errors.New("a port is a number from 1 to 65535")
 	}
+	t.importMu.Lock()
+	defer t.importMu.Unlock()
 	p := t.imported
 	t.mu.Lock()
-	te := t.tunnels[ifaceID]
+	te := t.tunnels[paths.Tunnel(ifaceID)]
 	t.mu.Unlock()
 	switch {
 	case te == nil:
@@ -132,7 +136,7 @@ func (t *Tunnels) SetForwardedPort(ifaceID string, port int) error {
 // interface without an imported tunnel is dropped.
 func (t *Tunnels) AdoptForwardedPort(ifaceID string, port int) {
 	t.mu.Lock()
-	te := t.tunnels[ifaceID]
+	te := t.tunnels[paths.Tunnel(ifaceID)]
 	has := t.imported.ports[ifaceID] != 0
 	t.mu.Unlock()
 	if te == nil || te.prov != provider(t.imported) || has {
@@ -198,12 +202,23 @@ func (p *imported) set(ifaceID, conf string, save bool) error {
 	if err != nil {
 		return err
 	}
+	te := &entry{id: paths.Tunnel(ifaceID), ifaceID: ifaceID, slot: 1, prov: p, cfg: cfg, err: cantRun}
+	srv, err := socks.Listen(p.t.socksPath(te))
+	if err != nil {
+		return err
+	}
 	if save {
 		if err := p.saveConf(ifaceID, conf); err != nil {
+			srv.Close()
 			return err
 		}
 	}
-	return p.t.addEntry(ifaceID, p, cfg, cantRun)
+	te.socks = srv
+	if err := p.t.addEntry(te); err != nil {
+		srv.Close()
+		return err
+	}
+	return nil
 }
 
 // saveConf writes an interface's config sealed with DPAPI: its private keys
@@ -225,11 +240,11 @@ func (p *imported) withKey(ifaceID, conf string) string {
 	}
 	p.t.mu.Lock()
 	defer p.t.mu.Unlock()
-	for id, te := range p.t.tunnels {
-		if id == ifaceID || te.prov != provider(p) || te.cfg.PrivateKey != cfg.PrivateKey {
+	for _, te := range p.t.tunnels {
+		if te.ifaceID == ifaceID || te.prov != provider(p) || te.cfg.PrivateKey != cfg.PrivateKey {
 			continue
 		}
-		if i := p.t.ifaces[id]; i.Name != "" {
+		if i := p.t.ifaces[te.ifaceID]; i.Name != "" {
 			return i.Name
 		}
 		return "Another connection"
@@ -258,6 +273,8 @@ func (t *Tunnels) Import(ifaceID, conf string) error {
 // Remove takes an interface's imported tunnel down and deletes its config,
 // with the port typed in for it.
 func (t *Tunnels) Remove(ifaceID string) error {
+	t.importMu.Lock()
+	defer t.importMu.Unlock()
 	config := t.imported.file(ifaceID)
 	options := t.imported.optionsFile(ifaceID)
 	// Keep the options so a failed config deletion can restore them.
@@ -276,8 +293,12 @@ func (t *Tunnels) Remove(ifaceID string) error {
 		}
 		return err
 	}
-	t.removeEntry(ifaceID)
 	t.mu.Lock()
+	for _, te := range t.tunnels {
+		if te.ifaceID == ifaceID {
+			t.removeEntryLocked(te)
+		}
+	}
 	t.imported.setPortLocked(ifaceID, 0)
 	t.mu.Unlock()
 	return nil

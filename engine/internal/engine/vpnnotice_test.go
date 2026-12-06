@@ -34,9 +34,9 @@ func TestTheVPNDropIsToldOnceAndTheReturnToo(t *testing.T) {
 	if len(said) != 0 || e.snapshotVPNDown() {
 		t.Fatalf("told at start, before any tunnel was up: %v", said)
 	}
-	e.noticeVPN(true)  // a tunnel came up (the download hasn't resumed yet)
-	e.noticeVPN(false) // and dropped again
-	e.noticeVPN(false)
+	e.noticeVPN(true, true)   // a tunnel came up (the download hasn't resumed yet)
+	e.noticeVPN(false, false) // and dropped again
+	e.noticeVPN(false, false)
 	if len(said) != 1 || said[0] != "VPN disconnected" || !e.snapshotVPNDown() {
 		t.Fatalf("after the drop: %v, vpnDown %v", said, e.snapshotVPNDown())
 	}
@@ -45,8 +45,8 @@ func TestTheVPNDropIsToldOnceAndTheReturnToo(t *testing.T) {
 	}
 	j.Resume()
 	defer j.Stop(download.StatusPaused)
-	e.noticeVPN(true)
-	e.noticeVPN(true)
+	e.noticeVPN(true, true)
+	e.noticeVPN(true, true)
 	if len(said) != 2 || said[1] != "VPN connected again" || e.snapshotVPNDown() {
 		t.Fatalf("after the return: %v, vpnDown %v", said, e.snapshotVPNDown())
 	}

@@ -500,8 +500,8 @@ func (e *Engine) addTorrentURL(r AddRequest) (string, error) {
 	// Fetched the way the torrent will run: under VPN only, through a tunnel.
 	e.mu.Lock()
 	m := paths.ParseMode(r.VPN, e.settings.VPNTorrent)
+	ps := e.firstTunnelPathsLocked(m)
 	e.mu.Unlock()
-	ps := e.Paths(m)
 	if len(ps) == 0 {
 		return "", errors.New("no connection to fetch the torrent file through")
 	}

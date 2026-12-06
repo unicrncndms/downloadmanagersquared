@@ -69,6 +69,7 @@
 | `importTunnel` | Parses supplied text, stores encrypted config and starts tunnel | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
 | `setPia` | Persists region or protected credentials and updates tunnels | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
 | `clearPia` | Clears PIA credentials and updates tunnels | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
+| `piaTunnelLimit` | Reads the supported per-interface tunnel count | Constant | |
 | `piaRegions` | Reads or fetches region list | Provider and region metadata | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
 | `setForwardedPort` | Persists imported tunnel port setting | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
 | `removeTunnel` | Removes tunnel configuration and stops tunnel | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |

@@ -114,6 +114,7 @@ type State struct {
 // Iface is an interface the engine currently allows downloads to use.
 type Iface struct {
 	ID     string
+	Gen    int          // a new stack on the same path has a different generation
 	Client *http.Client // probes with it: on a dual-stack interface it races IPv6 against IPv4
 	// Clients that connect over one family each ("IPv4", "IPv6"), so a link's
 	// chunks keep to the family its probe got; nil without IPv6.
@@ -202,7 +203,7 @@ type Download struct {
 	workers map[*worker]struct{}
 	keys    keyCache // parsed SFTP key files by login, so the workers parse each once
 	ifs     map[string]*ifaceRun
-	probing map[string]bool
+	probing map[string]*probeFlight
 
 	meter    rate.Meter
 	total    rate.EWMA
@@ -391,7 +392,7 @@ func (d *Download) startLocked() {
 	if d.st.Folder != nil {
 		d.st.Folder.ExtractFailed = false
 	}
-	d.workers, d.ifs, d.probing = map[*worker]struct{}{}, map[string]*ifaceRun{}, map[string]bool{}
+	d.workers, d.ifs, d.probing = map[*worker]struct{}{}, map[string]*ifaceRun{}, map[string]*probeFlight{}
 	d.meter = rate.Meter{Window: d.env.ETAWindow()}
 	d.total, d.speed, d.eta = rate.EWMA{}, 0, rate.ETA{}
 	d.writeNs.Store(0)
@@ -643,6 +644,11 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 	byID := map[string]Iface{}
 	for _, ifc := range usable {
 		byID[ifc.ID] = ifc
+	}
+	if d.retireExtraProbesLocked(byID) {
+		changed = true
+	}
+	for _, ifc := range usable {
 		d.ifRun(ifc.ID).backoff.conns = ifc.Conns
 		l := d.st.Links[ifc.ID]
 		if l == nil {
@@ -651,7 +657,7 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 			changed = true
 		}
 		l.wake(now)
-		if l.Status != LinkPending || d.probing[ifc.ID] {
+		if l.Status != LinkPending || d.probing[ifc.ID] != nil {
 			continue
 		}
 		if d.mainOnlyLocked(ifc.ID, mainID) {
@@ -660,12 +666,15 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 		if d.pageGuessLocked(ifc.ID, mainID, l, byID) {
 			continue // the main interface's answer says whether the source link is a page
 		}
-		d.probing[ifc.ID] = true
+		pctx, cancel := context.WithCancel(ctx)
+		flight := &probeFlight{gen: ifc.Gen, cancel: cancel}
+		d.probing[ifc.ID] = flight
 		l.probing()
 		d.wg.Add(1)
 		go func(l Link) { // l is copied now: the tick goes on changing the original
 			defer d.wg.Done()
-			d.probe(ctx, ifc, l)
+			defer cancel()
+			d.probe(pctx, ifc, l, flight)
 		}(*l)
 	}
 	d.decidePageHitsLocked(byID, mainID)
@@ -696,8 +705,9 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 
 	for w := range d.workers {
 		l := d.st.Links[w.iface]
-		_, ok := byID[w.iface]
-		if !ok || l == nil || l.Status != LinkReady || l.URL != w.link.URL {
+		ifc, ok := byID[w.iface]
+		if !ok || (paths.TunnelSlotOf(w.iface) > 1 && ifc.Gen != w.gen) ||
+			l == nil || l.Status != LinkReady || l.URL != w.link.URL {
 			w.cancel()
 		}
 	}

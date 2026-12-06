@@ -110,6 +110,7 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12.5p
 .conn-more .opt-group { display: grid; grid-template-columns: 84px 290px minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; }
 .conn-more .opt-group > label:not(:has(input[type=checkbox])) { display: grid; grid-template-columns: 8.5em auto auto; justify-content: start; }
 .conn-more .opt-head { font-size: 12px; }
+.conn-more .vpn-count { grid-column: 2 / -1; }
 .conn-more .opt-end { grid-column: 4; display: flex; gap: var(--s2); }
 @media (max-width: 700px) {
   .conn-more .opt-group, .conn-more .opt-group > label:not(:has(input[type=checkbox])) { display: flex; flex-wrap: wrap; }
@@ -137,6 +138,8 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12.5p
 .tunnel-row select { width: 24em; max-width: 100%; }
 .tunnel-row label { display: inline-flex; align-items: center; gap: 6px; }
 .tunnel-row .vpn { display: inline-flex; align-items: center; gap: 6px; }
+.tunnel-row.numbered .vpn { flex-wrap: wrap; min-width: 0; }
+.tunnel-row.numbered .tile { cursor: default; }
 .conn-more .vpn { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .conn-more .vpn input.port { width: 72px; }
 @media (max-width: 700px) {

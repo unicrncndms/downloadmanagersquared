@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/winutil"
 )
@@ -52,7 +53,7 @@ func TestAPlainSavedConfWithAnotherEndpointIsLoadedAsWritten(t *testing.T) {
 	if p := r.open(t); len(p) != 0 {
 		t.Fatal(p)
 	}
-	te := r.tunnels["lo"]
+	te := r.tunnels[paths.Tunnel("lo")]
 	if te == nil || te.cfg.Endpoint != "198.51.100.7:51820" {
 		t.Fatalf("the plain conf was not loaded as written: %+v", te)
 	}

@@ -13,41 +13,51 @@ import (
 
 	"downloadmanagersquared/engine/internal/atomicfile"
 	"downloadmanagersquared/engine/internal/netif"
+	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/pia"
-	"downloadmanagersquared/engine/internal/socks"
 	"downloadmanagersquared/engine/internal/tunnel"
 	"downloadmanagersquared/engine/internal/winutil"
 )
 
 const (
-	piaTokenLife   = 20 * time.Hour // PIA's tokens last 24
-	piaRegionsLife = 6 * time.Hour
+	piaTokenLife       = 20 * time.Hour // PIA's tokens last 24
+	piaRegionsLife     = 6 * time.Hour
+	piaUnconfirmedLife = 2 * time.Minute
 )
+
+type unconfirmedRegistration struct {
+	owner   *entry
+	expires time.Time
+}
 
 // piaProvider is PIA, the provider of every interface's tunnel that has no
 // imported config, once the user signs in. It makes a new config (and key) at
 // each start, and forwards a port through its API.
 type piaProvider struct {
-	t       *Tunnels
-	api     pia.API
-	region  string            // the one the user picked, "" = the lowest latency
-	acct    *account          // nil: not signed in
-	servers map[*entry]string // the server each tunnel holds, kept apart from the others'
-	logins  sync.Mutex        // one login at a time, so starts that come together share its token
+	t             *Tunnels
+	api           pia.API
+	region        string                             // the one the user picked, "" = the lowest latency
+	acct          *account                           // nil: not signed in
+	servers       map[*entry]pia.Server              // held through start and device retirement, even after removal
+	uncertain     map[string]unconfirmedRegistration // by server CN
+	legacyLatency sync.Mutex                         // slot 1's shared region measurements
+	extraLatency  sync.Mutex                         // share fallback measurements without blocking slot 1
+	logins        sync.Mutex                         // one login at a time, so starts that come together share its token
 }
 
 // account is a PIA login and what it has learned.
 type account struct {
-	login     piaLogin
-	refused   bool // the login was refused: wait for the user to save it again
-	err       string
-	token     string
-	tokenAt   time.Time
-	regions   []pia.Region
-	regionsAt time.Time
-	region    pia.Region               // the one in use
-	latency   map[string]time.Duration // each region's, for spreading tunnels (AutoRegion)
-	latencyAt time.Time
+	login          piaLogin
+	refused        bool // the login was refused: wait for the user to save it again
+	err            string
+	token          string
+	tokenAt        time.Time
+	regions        []pia.Region
+	regionsAt      time.Time
+	region         pia.Region               // the one in use
+	latency        map[string]time.Duration // each region's, for spreading tunnels (AutoRegion)
+	latencyAt      time.Time
+	extraLatencies map[string]latencySample
 }
 
 // AutoRegion is an interface's PIA region when its tunnel takes the nearest
@@ -78,7 +88,7 @@ func (p *piaProvider) ready(te *entry) bool {
 	if te == nil { // whether to add tunnels at all
 		return p.acct != nil && !p.acct.refused
 	}
-	if b := p.t.ifaces[te.id].Binding; b != nil && !b.Has4() {
+	if b := p.t.ifaces[te.ifaceID].Binding; b != nil && !b.Has4() {
 		te.err = errPIANeedsIPv4
 		return false
 	}
@@ -116,35 +126,52 @@ func (p *piaProvider) load() error {
 	return nil
 }
 
-// addWanted gives a PIA tunnel to each usable interface without a tunnel of
-// its own, while signed in.
+// wantedLocked is the effective slot count after provider precedence.
+func (p *piaProvider) wantedLocked(ifaceID string, i Iface) int {
+	if p.acct == nil {
+		return 0
+	}
+	if te := p.t.tunnels[paths.Tunnel(ifaceID)]; te != nil && te.prov != provider(p) {
+		return 0
+	}
+	return paths.TunnelCount(i.PIATunnels)
+}
+
+// addWanted reconciles the configured slots. Only their individual start
+// jobs open proxies or contact PIA.
 func (p *piaProvider) addWanted() {
 	t := p.t
-	t.mu.Lock()
-	var ids []string
-	if p.ready(nil) {
-		for id, i := range t.ifaces {
-			if i.Usable && i.Binding != nil && t.tunnels[id] == nil {
-				ids = append(ids, id)
+	for _, te := range p.oursLocked() {
+		i, present := t.ifaces[te.ifaceID]
+		if !present || te.slot > p.wantedLocked(te.ifaceID, i) {
+			t.removeEntryLocked(te)
+		}
+	}
+	if !p.ready(nil) {
+		return
+	}
+	for id, i := range t.ifaces {
+		// Preserve the first tunnel's existing discovery behavior. Extra slots
+		// are configured even while their interface is off.
+		for slot := 1; slot <= p.wantedLocked(id, i); slot++ {
+			if slot == 1 && (!i.Usable || i.Binding == nil) {
+				continue
+			}
+			pathID := paths.TunnelSlot(id, slot)
+			if t.tunnels[pathID] == nil {
+				t.tunnels[pathID] = &entry{id: pathID, ifaceID: id, slot: slot, prov: p}
 			}
 		}
 	}
-	t.mu.Unlock()
-	for _, id := range ids {
-		srv, err := socks.Listen(t.socksPath(id))
-		if err != nil {
-			continue
-		}
-		t.mu.Lock()
-		if t.tunnels[id] == nil && t.ctx.Err() == nil { // not after Close
-			t.tunnels[id] = &entry{id: id, prov: p, socks: srv}
-			srv = nil
-		}
-		t.mu.Unlock()
-		if srv != nil {
-			srv.Close()
+}
+
+func (p *piaProvider) firstNeedsServerLocked() bool {
+	for _, te := range p.oursLocked() {
+		if te.slot == 1 && te.starting && p.servers[te].CN == "" {
+			return true
 		}
 	}
+	return false
 }
 
 // ours are the interfaces with a PIA tunnel.
@@ -162,21 +189,18 @@ func (p *piaProvider) oursLocked() []*entry {
 // interface without a .conf of its own a PIA tunnel.
 func (t *Tunnels) SetPIA(user, pass string) error {
 	p := t.pia
+	t.importMu.Lock()
+	defer t.importMu.Unlock()
 	if user == "" {
-		t.mu.Lock()
-		p.acct = nil
-		var ids []string
-		for _, te := range p.oursLocked() {
-			ids = append(ids, te.id)
-		}
-		p.servers = map[*entry]string{}
-		t.mu.Unlock()
-		for _, id := range ids {
-			t.removeEntry(id)
-		}
 		if err := os.Remove(p.file()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		t.mu.Lock()
+		p.acct = nil
+		for _, te := range p.oursLocked() {
+			t.removeEntryLocked(te)
+		}
+		t.mu.Unlock()
 		return nil
 	}
 	plain, _ := json.Marshal(piaLogin{user, pass})
@@ -191,6 +215,10 @@ func (t *Tunnels) SetPIA(user, pass string) error {
 	p.acct = &account{login: piaLogin{user, pass}}
 	for _, te := range p.oursLocked() {
 		te.retryAt = time.Time{} // try the new login at once
+		te.failedServer = ""
+		if te.cancel != nil {
+			te.cancel()
+		}
 	}
 	t.mu.Unlock()
 	t.sync(time.Now())
@@ -201,67 +229,83 @@ func (t *Tunnels) SetPIA(user, pass string) error {
 // tunnels connect again.
 func (t *Tunnels) SetPIARegion(region string) {
 	p := t.pia
-	var stops []*tunnel.Tunnel
 	t.mu.Lock()
 	p.region = region
 	if p.acct != nil {
 		p.acct.region = pia.Region{}
 	}
 	for _, te := range p.oursLocked() {
-		if t.ifaces[te.id].PIARegion != "" {
+		if t.ifaces[te.ifaceID].PIARegion != "" {
 			continue // a region of its own: this setting isn't its
 		}
-		if tn := te.stopLocked(); tn != nil {
-			stops = append(stops, tn)
-			te.retryAt = time.Time{}
-		}
+		t.stopLocked(te)
+		te.retryAt = time.Time{}
+		te.failedServer = ""
 	}
 	t.mu.Unlock()
-	for _, tn := range stops {
-		tn.Close()
-	}
 }
 
 // config registers a new key for one interface, through that interface.
 func (p *piaProvider) config(ctx context.Context, te *entry, b *netif.Binding) (tunnel.Config, func(*tunnel.Tunnel) forwarder, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	p.t.mu.Lock()
-	a, regionID := p.acct, p.regionForLocked(te.id)
-	te.region = regionID
-	p.t.mu.Unlock()
+	a, regionID := te.account, te.region
 	if a == nil {
 		return tunnel.Config{}, nil, errors.New("PIA isn't set up")
 	}
-	token, region, err := p.session(ctx, a, regionID, b, te)
+	var token string
+	var region pia.Region
+	var srv pia.Server
+	var err error
+	if te.slot == 1 {
+		token, region, err = p.session(ctx, a, regionID, b, te)
+		if err == nil {
+			srv, err = p.reserveServer(ctx, te, region)
+		}
+	} else {
+		token, srv, err = p.extraServer(ctx, a, te, b)
+	}
 	if err != nil {
 		return tunnel.Config{}, nil, err
 	}
-	p.t.mu.Lock()
-	te.regionName = region.Name
-	p.t.mu.Unlock()
 	fwRegion := regionID
-	if regionID == AutoRegion { // port forwarding asks in the region it was given, not for another spread
+	if regionID == AutoRegion {
 		fwRegion = region.ID
 	}
 	priv, pub, err := tunnel.GenerateKey()
 	if err != nil {
 		return tunnel.Config{}, nil, err
 	}
-	srv, err := p.reserveServer(te, region)
-	if err != nil {
-		return tunnel.Config{}, nil, err
+	if ctx.Err() != nil {
+		return tunnel.Config{}, nil, ctx.Err()
 	}
-	k, err := p.api.AddKey(ctx, b.DialContext, srv, token, pub)
+	// Keep the reservation until an in-flight registration returns, even if
+	// reconciliation removes the entry. AddKey has its own HTTP deadline.
+	k, err := p.api.AddKey(context.WithoutCancel(ctx), b.DialContext, srv, token, pub)
+	p.t.mu.Lock()
+	if err == nil {
+		delete(p.uncertain, srv.CN)
+	} else {
+		var uncertain *pia.UnconfirmedRegistration
+		if p.t.tunnels[te.id] == te && errors.As(err, &uncertain) {
+			// A pending registration can still take over a server after our
+			// HTTP request has ended. Only this path may retry that server.
+			if p.uncertain == nil {
+				p.uncertain = make(map[string]unconfirmedRegistration)
+			}
+			p.uncertain[srv.CN] = unconfirmedRegistration{owner: te, expires: time.Now().Add(piaUnconfirmedLife)}
+		}
+		if te.slot == 1 && a.token == token {
+			a.token = "" // maybe it expired early: log in again next time
+		}
+	}
+	p.t.mu.Unlock()
 	if err != nil {
-		p.t.mu.Lock()
-		a.token = "" // maybe it expired early: log in again next time
-		p.t.mu.Unlock()
 		return tunnel.Config{}, nil, err
 	}
 	cfg, err := tunnel.ParseConf(k.Conf(priv, srv))
-	if err != nil {
-		return tunnel.Config{}, nil, err
+	if err != nil || te.slot > 1 {
+		return cfg, nil, err
 	}
 	// PIA's README puts port forwarding on the server's address inside the
 	// tunnel; its scripts use the server's own. Try both.
@@ -271,7 +315,7 @@ func (p *piaProvider) config(ctx context.Context, te *entry, b *netif.Binding) (
 	}
 	gws = append(gws, srv)
 	return cfg, func(tn *tunnel.Tunnel) forwarder {
-		return &piaForwarder{p: p, id: te.id, tn: tn, b: b, region: fwRegion, forwards: region.PortForward, gateways: gws}
+		return &piaForwarder{p: p, id: te.ifaceID, tn: tn, b: b, region: fwRegion, forwards: region.PortForward, gateways: gws}
 	}, nil
 }
 
@@ -290,31 +334,178 @@ func (p *piaProvider) regionForLocked(ifaceID string) string {
 // then reconnects and takes it back: neither keeps its peers. With every
 // server held, te waits instead, retrying, until one is free or the user picks
 // another region for its interface. Apart, each tunnel gets its own exit IP.
-func (p *piaProvider) reserveServer(te *entry, region pia.Region) (pia.Server, error) {
+func (p *piaProvider) reserveServer(ctx context.Context, te *entry, region pia.Region) (pia.Server, error) {
 	servers := region.WG()
 	if len(servers) == 0 {
 		return pia.Server{}, errors.New("PIA's region has no WireGuard server")
 	}
 	p.t.mu.Lock()
 	defer p.t.mu.Unlock()
-	held := map[string]bool{}
-	for _, o := range p.oursLocked() {
-		if s := p.servers[o]; o != te && s != "" && (o.t != nil || o.starting) {
-			held[s] = true
+	if ctx.Err() != nil {
+		return pia.Server{}, ctx.Err()
+	}
+	te.regionName = region.Name
+	if srv, ok := p.freeServerLocked(te, region, ""); ok {
+		p.holdLocked(te, region, srv)
+		return srv, nil
+	}
+	// A first tunnel can reclaim a server from an extra, but must wait for
+	// that device or registration to retire before registering its own key.
+	for _, srv := range servers {
+		if p.unconfirmedForOtherPathLocked(srv.CN, te) {
+			continue
+		}
+		if other := p.holderLocked(srv); other != nil && other.slot > 1 && p.t.tunnels[other.id] == other {
+			other.err = "A first VPN tunnel needs this PIA server. Trying another server."
+			other.failedServer = srv.CN
+			other.retryAt = time.Now().Add(tunnelRetry)
+			p.t.stopLocked(other)
+			return pia.Server{}, errors.New("waiting for an extra VPN tunnel to release a PIA server in " + region.Name)
 		}
 	}
-	for _, s := range servers {
-		if !held[s.CN] {
-			p.servers[te] = s.CN
-			return s, nil
+	for _, srv := range servers {
+		if p.unconfirmedForOtherPathLocked(srv.CN, te) {
+			return pia.Server{}, errors.New("PIA did not confirm an earlier key registration in " + region.Name + ". Pick another region for this connection")
 		}
 	}
-	delete(p.servers, te)
 	taken := "PIA's only server in " + region.Name + " carries another connection's tunnel"
 	if len(servers) > 1 {
 		taken = fmt.Sprintf("PIA's %d servers in %s carry other connections' tunnels", len(servers), region.Name)
 	}
 	return pia.Server{}, errors.New(taken + ", and a server carries one tunnel at a time. Pick another region for this connection")
+}
+
+func (p *piaProvider) holderLocked(srv pia.Server) *entry {
+	for te, held := range p.servers {
+		// CN is the server identity published by PIA.
+		if held.CN == srv.CN {
+			return te
+		}
+	}
+	return nil
+}
+
+func (p *piaProvider) freeServerLocked(te *entry, region pia.Region, skip string) (pia.Server, bool) {
+	for _, s := range region.WG() {
+		if s.CN != skip && !p.unconfirmedForOtherPathLocked(s.CN, te) && p.holderLocked(s) == nil {
+			return s, true
+		}
+	}
+	return pia.Server{}, false
+}
+
+func (p *piaProvider) unconfirmedForOtherPathLocked(server string, te *entry) bool {
+	owner := p.uncertain[server].owner
+	return owner != nil && owner != te
+}
+
+func (p *piaProvider) holdLocked(te *entry, region pia.Region, srv pia.Server) {
+	p.servers[te] = srv
+	te.regionName, te.server, te.serverRegion = region.Name, srv.CN, region.ID
+}
+
+type latencySample struct {
+	binding *netif.Binding
+	at      time.Time
+	values  map[string]time.Duration
+}
+
+func (p *piaProvider) measureExtras(ctx context.Context, a *account, regions []pia.Region, ifaceID string, b *netif.Binding) map[string]time.Duration {
+	p.extraLatency.Lock()
+	defer p.extraLatency.Unlock()
+	if ctx.Err() != nil {
+		return nil
+	}
+	sample := a.extraLatencies[ifaceID]
+	life := piaRegionsLife
+	if len(sample.values) == 0 {
+		life = tunnelFirstRetry // share a failed probe across the burst, then try again
+	}
+	if sample.binding != b || time.Since(sample.at) > life {
+		sample = latencySample{binding: b, at: time.Now(), values: p.api.Latencies(ctx, regions, b.DialContext)}
+		if a.extraLatencies == nil {
+			a.extraLatencies = make(map[string]latencySample)
+		}
+		a.extraLatencies[ifaceID] = sample
+	}
+	return sample.values
+}
+
+var errFirstNeedsServer = errors.New("waiting for first VPN tunnels to reserve their PIA servers")
+
+func (p *piaProvider) extraServer(ctx context.Context, a *account, te *entry, b *netif.Binding) (string, pia.Server, error) {
+	token, regions, err := p.tokenAndRegions(ctx, a, b, false)
+	if err != nil {
+		return "", pia.Server{}, err
+	}
+	p.t.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		p.t.mu.Unlock()
+		return "", pia.Server{}, err
+	}
+	if p.firstNeedsServerLocked() {
+		p.t.mu.Unlock()
+		return "", pia.Server{}, errFirstNeedsServer
+	}
+	requested, skip := te.region, te.failedServer
+	if requested == "" {
+		requested = a.region.ID
+	}
+	for _, region := range regions {
+		if region.ID == requested {
+			if srv, ok := p.freeServerLocked(te, region, skip); ok {
+				p.holdLocked(te, region, srv)
+				p.t.mu.Unlock()
+				return token, srv, nil
+			}
+			break
+		}
+	}
+	p.t.mu.Unlock()
+
+	lat := p.measureExtras(ctx, a, regions, te.ifaceID, b)
+	p.t.mu.Lock()
+	defer p.t.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", pia.Server{}, err
+	}
+	if p.firstNeedsServerLocked() {
+		return "", pia.Server{}, errFirstNeedsServer
+	}
+	var eligible []pia.Region
+	for _, r := range regions {
+		if _, ok := p.freeServerLocked(te, r, skip); ok {
+			eligible = append(eligible, r)
+		}
+	}
+	if requested == AutoRegion {
+		taken := make(map[string]bool)
+		for other := range p.servers {
+			taken[other.serverRegion] = true
+		}
+		var unused []pia.Region
+		for _, r := range eligible {
+			if !taken[r.ID] {
+				unused = append(unused, r)
+			}
+		}
+		if region, ok := pia.Nearest(unused, lat); ok {
+			srv, _ := p.freeServerLocked(te, region, skip)
+			p.holdLocked(te, region, srv)
+			return token, srv, nil
+		}
+	}
+	if region, ok := pia.Nearest(eligible, lat); ok {
+		srv, _ := p.freeServerLocked(te, region, skip)
+		p.holdLocked(te, region, srv)
+		return token, srv, nil
+	}
+	// Give a failed server a chance again on the next backed-off attempt.
+	te.failedServer = ""
+	if len(eligible) == 0 {
+		return "", pia.Server{}, errors.New("no free PIA server for this VPN tunnel. Retrying")
+	}
+	return "", pia.Server{}, errors.New("no free PIA region answered for this VPN tunnel. Retrying")
 }
 
 const (
@@ -419,7 +610,7 @@ func (f *piaForwarder) bind(now time.Time, a *account, regionID string) error {
 
 // login gets a token for a's login, unless a concurrent start has just got one:
 // the token is kept on the account before the lock is released.
-func (p *piaProvider) login(ctx context.Context, a *account, b *netif.Binding, login piaLogin) (string, time.Time, error) {
+func (p *piaProvider) login(ctx context.Context, a *account, b *netif.Binding, login piaLogin, reportRefusal bool) (string, time.Time, error) {
 	p.logins.Lock()
 	defer p.logins.Unlock()
 	t := p.t
@@ -433,7 +624,7 @@ func (p *piaProvider) login(ctx context.Context, a *account, b *netif.Binding, l
 	now := time.Now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if errors.Is(err, pia.ErrLogin) && p.acct == a {
+	if reportRefusal && errors.Is(err, pia.ErrLogin) && p.acct == a {
 		a.refused, a.err = true, "PIA refused the username or password. Enter them again in settings."
 	}
 	if err != nil {
@@ -448,27 +639,43 @@ func (p *piaProvider) login(ctx context.Context, a *account, b *netif.Binding, l
 // session is a valid token and the region to use, logging in and reading
 // the server list when needed. te is the tunnel it is for, which AutoRegion
 // keeps apart from the others (nil: none, for a token only).
-func (p *piaProvider) session(ctx context.Context, a *account, regionID string, b *netif.Binding, te *entry) (string, pia.Region, error) {
+func (p *piaProvider) tokenAndRegions(ctx context.Context, a *account, b *netif.Binding, reportRefusal bool) (string, []pia.Region, error) {
 	t := p.t
 	t.mu.Lock()
 	token, tokenAt := a.token, a.tokenAt
-	regions, regionsAt := a.regions, a.regionsAt
-	login, picked := a.login, a.region.ID
+	regions, regionsAt, login := a.regions, a.regionsAt, a.login
 	t.mu.Unlock()
 	now := time.Now()
 	if token == "" || now.Sub(tokenAt) > piaTokenLife {
 		var err error
-		if token, tokenAt, err = p.login(ctx, a, b, login); err != nil {
-			return "", pia.Region{}, err
+		if token, _, err = p.login(ctx, a, b, login, reportRefusal); err != nil {
+			return "", nil, err
 		}
 	}
 	if regions == nil || now.Sub(regionsAt) > piaRegionsLife {
 		r, err := p.api.Regions(ctx, b.HTTPClient())
 		if err != nil {
-			return "", pia.Region{}, err
+			return "", nil, err
 		}
-		regions, regionsAt = r, now
+		regions = r
+		t.mu.Lock()
+		if p.acct == a && !now.Before(a.regionsAt) {
+			a.regions, a.regionsAt = regions, now
+		}
+		t.mu.Unlock()
 	}
+	return token, regions, nil
+}
+
+func (p *piaProvider) session(ctx context.Context, a *account, regionID string, b *netif.Binding, te *entry) (string, pia.Region, error) {
+	token, regions, err := p.tokenAndRegions(ctx, a, b, true)
+	if err != nil {
+		return "", pia.Region{}, err
+	}
+	t := p.t
+	t.mu.Lock()
+	picked := a.region.ID
+	t.mu.Unlock()
 	find := func(id string) (region pia.Region) {
 		for _, r := range regions {
 			if r.ID == id {
@@ -490,29 +697,33 @@ func (p *piaProvider) session(ctx context.Context, a *account, regionID string, 
 		region = find(picked)
 	}
 	if region.ID == "" { // "" or gone: the lowest latency
-		// Under the logins lock, so interfaces starting together probe once:
+		// Under the latency lock, so interfaces starting together probe once:
 		// the later ones find the first one's pick stored.
-		p.logins.Lock()
+		p.legacyLatency.Lock()
 		t.mu.Lock()
 		picked = a.region.ID
 		t.mu.Unlock()
 		if region = find(picked); region.ID == "" {
 			r, err := p.api.Fastest(ctx, regions, b.DialContext)
 			if err != nil {
-				p.logins.Unlock()
+				p.legacyLatency.Unlock()
 				return "", pia.Region{}, err
 			}
 			region = r
 		}
 		t.mu.Lock()
-		a.region = region
+		if ctx.Err() == nil && p.acct == a {
+			a.region = region
+		}
 		t.mu.Unlock()
-		p.logins.Unlock()
+		p.legacyLatency.Unlock()
 	}
 	t.mu.Lock()
-	a.token, a.tokenAt, a.regions, a.regionsAt, a.err = token, tokenAt, regions, regionsAt, ""
-	if regionID == p.region { // an interface's own region isn't the one every other uses
-		a.region = region
+	if ctx.Err() == nil && p.acct == a {
+		a.err = ""
+		if regionID == p.region {
+			a.region = region
+		}
 	}
 	t.mu.Unlock()
 	return token, region, nil
@@ -520,10 +731,10 @@ func (p *piaProvider) session(ctx context.Context, a *account, regionID string, 
 
 // spread is the region for te under AutoRegion: the nearest (port forwarding
 // first) that no other running PIA tunnel is in. Latencies are measured once
-// per server list, under the logins lock so tunnels starting together probe once.
+// per server list, under the latency lock so tunnels starting together probe once.
 func (p *piaProvider) spread(ctx context.Context, a *account, regions []pia.Region, b *netif.Binding, te *entry) (pia.Region, error) {
-	p.logins.Lock()
-	defer p.logins.Unlock()
+	p.legacyLatency.Lock()
+	defer p.legacyLatency.Unlock()
 	p.t.mu.Lock()
 	lat, at := a.latency, a.latencyAt
 	p.t.mu.Unlock()
@@ -539,7 +750,7 @@ func (p *piaProvider) spread(ctx context.Context, a *account, regions []pia.Regi
 	defer p.t.mu.Unlock()
 	taken := map[string]bool{}
 	for _, o := range p.oursLocked() {
-		if o != te && o.got != "" && (o.t != nil || o.starting) {
+		if o != te && o.slot == 1 && o.got != "" && (o.t != nil || o.starting) {
 			taken[o.got] = true
 		}
 	}

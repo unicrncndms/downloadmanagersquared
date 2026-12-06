@@ -110,9 +110,10 @@
         <h3>What goes through the tunnels</h3>
         <div class="fields">
           <div class="setting"><label for="sVpnHttp">VPN for downloads
-            <span class="note">With VPN only, DMS² uses the tunnel and waits while it is down.</span></label>
+            <span class="note">With VPN only, downloads use any connected tunnel and wait when none are connected.</span></label>
             <select id="sVpnHttp" data-setting></select></div>
-          <div class="setting"><label for="sVpnTorrent">VPN for torrents</label>
+          <div class="setting"><label for="sVpnTorrent">VPN for torrents
+            <span class="note">Torrents use the first tunnel on each connection.</span></label>
             <select id="sVpnTorrent" data-setting></select></div>
         </div>
         <p class="lead" id="vpnOnlyWarn" hidden></p>
@@ -120,7 +121,7 @@
 
       <div class="group" id="tunnelBox" hidden>
         <h3>Tunnels
-          <span class="info" tabindex="0" data-tip="One tunnel per connection. Import a WireGuard .conf from your VPN provider to give a connection its own."></span></h3>
+          <span class="info" tabindex="0" data-tip="Set the number of PIA tunnels under Connections. An imported WireGuard .conf gives a connection one tunnel."></span></h3>
         <div id="tunnelList" class="tunnel-list"></div>
       </div>
     </section>

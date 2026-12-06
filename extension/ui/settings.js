@@ -57,6 +57,7 @@ function badge(text, cls, title) {
 // One line of the VPN section: a connection with its tunnel, or the way to import one.
 function tunnelRow(i, tun, usedBy) {
   const pia = tun && tun.provider === "pia";
+  const extra = tun && tun.tunnelSlot > 1;
   // The port the VPN provider forwards to this tunnel, where it can't tell DMS² itself.
   let port = null;
   if (tun && !pia) {
@@ -68,7 +69,7 @@ function tunnelRow(i, tun, usedBy) {
   }
   // Its own PIA region: tunnels in different regions get different exit IPs, and two can't share a server.
   let region = null;
-  if (pia && piaRegionList.length) {
+  if (pia && !extra && piaRegionList.length) {
     const others = new Map([...usedBy].filter(([, who]) => who !== i.name));
     region = el("select", { "aria-label": `PIA region: ${i.name}` }, regionOptions("Same as PIA's region", true, others));
     region.value = i.piaRegion || "";
@@ -76,7 +77,7 @@ function tunnelRow(i, tun, usedBy) {
   }
   // Its own colour, kept by the engine: click the tile to pick another.
   let tile = null, colours = null;
-  if (tun) {
+  if (tun && !extra) {
     const shown = Number.isInteger(tun.color) ? tun.color : 0;
     colours = el("div", { class: "swatches", role: "group", "aria-label": `Colour: ${tun.name}`, hidden: true },
       IFACE_COLORS.map((name, n) => el("button", { "aria-pressed": String(n === shown), title: name, "aria-label": name, style: `background:var(--c${n})`,
@@ -86,16 +87,22 @@ function tunnelRow(i, tun, usedBy) {
       onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tile.click(); } } });
     tile.style.color = ifaceHue(tun.id, uiState.settingsView);
   }
-  return el("div", { class: "tunnel-row", "data-iface": i.id },
+  if (extra) {
+    tile = el("span", { class: "tile" });
+    tile.style.color = ifaceHue(tun.id, uiState.settingsView);
+  }
+  return el("div", { class: "tunnel-row" + (extra ? " numbered" : ""), "data-iface": tun ? tun.id : i.id },
     tile || el("span", { class: "tile none" }),
-    el("b", {}, i.name),
+    el("b", {}, extra ? tun.name : i.name),
     tun ? el("div", { class: "vpn" },
       badge((pia ? "PIA · " : "") + (TUNNEL_TEXT[tun.tunnelState] || tun.tunnelState).replace(/^VPN /, ""), TUNNEL_CLASS[tun.tunnelState], tun.ip),
+      (extra || tun.tunnelServer) && el("span", { class: "muted" },
+        [!region && tun.region, tun.tunnelServer, tun.ip].filter(Boolean).join(" · ")),
       tun.tunnelError ? el("span", { class: "muted tunnel-error" }, tun.tunnelError) : null,
       tun.tunnelNote ? el("span", { class: "tunnel-note" }, tun.tunnelNote) : null)
       : el("span", { class: "muted" }, "No tunnel"),
     region && el("label", {}, "Region ", region, tun && tun.region ? el("span", { class: "muted" }, "in " + tun.region) : null,
-      el("span", { class: "info", tabindex: "0", "data-tip": "Where this connection's tunnel comes out. Connections in different regions get different IPs, which torrents see as different peers. Spread automatically gives each tunnel the nearest region no other one is in, those with port forwarding first. A PIA server carries one of your tunnels at a time, so in a region with one server only one connection connects." })),
+      el("span", { class: "info", tabindex: "0", "data-tip": "Where this connection's tunnel comes out. Spread automatically gives each tunnel the nearest region no other one is in, those with port forwarding first. A PIA server carries one of your tunnels at a time. Extra download tunnels try this region first, then a free region by latency." })),
     port && el("label", {}, "Forwarded port ", port,
       el("span", { class: "info", tabindex: "0", "data-tip": "A port your VPN provider forwards to this connection, for torrent peers to connect in (empty: none, or found by NAT-PMP). AirVPN: leave the port's Local field empty, and with several connections give each its own port, linked to that connection's device." })),
     pia ? null : tun
@@ -111,17 +118,34 @@ function showPicked(colours, tile, n) {
 }
 
 // A connection's state now, in a word: what the row leads with.
-function connState(i, tun) {
+function connState(i, tun, speed) {
   if (!i.present) return ["Not connected", "dim"];
   if (!i.enabled) return ["Off", "dim"];
   if (tun && tun.tunnelState === "down") return ["VPN retrying", "warn"];
-  const speed = (i.speed || 0) + ((tun && tun.speed) || 0);
   return speed > 0 ? ["Downloading", "ok"] : ["Ready", ""];
 }
 
 const openConns = new Set(); // the connections whose settings are shown
 
-function ifaceRow(i, tun, settings) {
+function ifaceRow(i, tunnels, state, settings) {
+  const tun = tunnels.find((t) => !t.tunnelSlot);
+  const count = settings.interfaces?.[i.id]?.piaTunnels || 1;
+  let vpnCount = null;
+  if (piaTunnelLimit && state.pia?.configured && tunnels.some((t) => t.provider === "pia")) {
+    const input = el("input", { type: "number", min: 1, max: piaTunnelLimit, step: 1, required: true,
+      value: count, "aria-label": `VPN tunnels: ${i.name}` });
+    input.addEventListener("change", async () => {
+      if (!input.reportValidity()) return;
+      try {
+        await call("setInterface", { id: i.id, piaTunnels: Number(input.value) });
+      } catch (e) {
+        input.value = uiState.settingsView.settings?.interfaces?.[i.id]?.piaTunnels || 1;
+        toast(e.message, true);
+      }
+    });
+    vpnCount = el("label", { class: "vpn-count" }, "VPN tunnels ", input,
+      el("span", { class: "info", tabindex: "0", "data-tip": "Extra PIA tunnels carry downloads. Torrents use the first tunnel." }));
+  }
   const set = (patch, ok) => act("setInterface", Object.assign({ id: i.id }, patch), ok);
   // Each control is named after its column, for screen readers.
   const check = (on, key, label) => {
@@ -154,7 +178,7 @@ function ifaceRow(i, tun, settings) {
     i.incoming ? badge("Torrents: " + (i.incoming === "reachable" ? "Reachable" : i.incoming === "forwarded" ? "Port set" : "Outgoing only"), i.incoming === "reachable" ? "ok" : "dim", INCOMING_TITLE[i.incoming]) : null,
   ].filter(Boolean);
   // First what it is and does now; its settings fold under it.
-  const [word, tone] = connState(i, tun);
+  const [word, tone] = connState(i, tun, connectionSpeed(i, tunnels));
   const open = openConns.has(i.id);
   // In groups, a row each: what it is called and how much it asks at once, its limits, what torrents do over it.
   const group = (title, ...items) => el("div", { class: "opt-group" }, el("span", { class: "opt-head muted" }, title), ...items);
@@ -162,7 +186,8 @@ function ifaceRow(i, tun, settings) {
     group("Connection",
       el("label", {}, "Name ", label),
       el("label", {}, "Requests at once ", conns,
-        el("span", { class: "info", tabindex: "0", "data-tip": "How many parts of a download this connection fetches at the same time." }))),
+        el("span", { class: "info", tabindex: "0", "data-tip": "How many parts of a download this connection fetches at the same time." })),
+      vpnCount),
     group("Limits",
       el("label", {}, `Download (${speedUnitLabel()}) `, limit(i.downloadLimit, "downloadLimit", "Download limit")),
       el("label", {}, `Upload (${speedUnitLabel()}) `, limit(i.uploadLimit, "uploadLimit", "Upload limit"))),
@@ -201,19 +226,26 @@ function ifaceRow(i, tun, settings) {
     toggle, more);
 }
 
+function connectionSpeed(i, tunnels) {
+  return tunnels.reduce((total, t) => total + (t.speed || 0), i.speed || 0);
+}
+
 let tunnelSig = "";
 function showTunnels(ifaces, tunnels, settings) {
   const box = $("tunnelBox");
   box.hidden = !tunnelsShown(settings.vpnProvider, tunnels.size);
-  const sig = JSON.stringify([ifaces.map((i) => { const t = tunnels.get(i.id); return [i.id, i.name, i.piaRegion, i.hidden, t && [t.provider, t.tunnelState, t.tunnelError, t.tunnelNote, t.ip, t.forwardedPort, t.color, t.region]]; }), piaRegionList.length]);
+  const sig = JSON.stringify([ifaces.map((i) => [i.id, i.name, i.present, i.piaRegion, i.hidden,
+    (tunnels.get(i.id) || []).map((t) => [t.id, t.provider, t.tunnelState, t.tunnelError, t.tunnelNote,
+      t.ip, t.forwardedPort, t.color, t.region, t.tunnelServer])]), piaRegionList.length]);
   // Not under the typing or an open region list; a colour just picked shows at once (as renderIfaces).
   const at = $("tunnelList").contains(document.activeElement) ? document.activeElement : null;
   if (sig === tunnelSig || (at && at.matches("input:not([type=checkbox]), select, textarea"))) return;
   tunnelSig = sig;
   // Which connection's tunnel is in each region now, for the pickers' marks.
-  const usedBy = new Map(ifaces.filter((i) => tunnels.get(i.id) && tunnels.get(i.id).region).map((i) => [tunnels.get(i.id).region, i.name]));
+  const usedBy = new Map(ifaces.flatMap((i) => (tunnels.get(i.id) || []).filter((t) => t.region).map((t) => [t.region, i.name])));
   const was = at && at.closest(".tunnel-row") ? at.closest(".tunnel-row").dataset.iface : null;
-  $("tunnelList").replaceChildren(...ifaces.filter((i) => !i.hidden && (i.present || tunnels.has(i.id))).map((i) => tunnelRow(i, tunnels.get(i.id), usedBy)));
+  $("tunnelList").replaceChildren(...ifaces.filter((i) => !i.hidden && (i.present || tunnels.has(i.id)))
+    .flatMap((i) => (tunnels.get(i.id) || [null]).map((t) => tunnelRow(i, t, usedBy))));
   // That connection's tile gets the focus back, as renderIfaces does.
   const row = was && [...$("tunnelList").children].find((r) => r.dataset.iface === was);
   if (row && row.querySelector(".tile")) row.querySelector(".tile").focus();
@@ -222,8 +254,9 @@ function showTunnels(ifaces, tunnels, settings) {
 function renderIfaces(state, settings) {
   const all = state.interfaces || [];
   const ifaces = all.filter((i) => !i.tunnel);
-  const tunnels = new Map(all.filter((i) => i.tunnel).map((t) => [t.of, t]));
-  const sig = JSON.stringify([all.map((i) => [i.id, i.present, i.enabled, i.connections, i.color, i.windowsName, i.isMain, i.isDefault, i.name, i.ip, i.upload, i.uploadLimit, i.downloadLimit, i.incoming, i.tunnelState, i.tunnelError, i.forwardedPort, i.ip6, i.families, i.hidden, i.avgSpeed ? fmtSpeed(i.avgSpeed) : ""]), settings.mainInterface, speedUnitLabel()]);
+  const tunnels = tunnelsByInterface(all);
+  const sig = JSON.stringify([all.map((i) => [i.id, i.present, i.enabled, i.connections, i.color, i.windowsName, i.isMain, i.isDefault, i.name, i.ip, i.upload, i.uploadLimit, i.downloadLimit, i.incoming, i.tunnelState, i.tunnelError, i.forwardedPort, i.ip6, i.families, i.hidden, i.avgSpeed ? fmtSpeed(i.avgSpeed) : "", settings.interfaces?.[i.id]?.piaTunnels]),
+    settings.mainInterface, speedUnitLabel(), piaTunnelLimit, !!state.pia?.configured]);
   const warnings = routerWarnings(all);
   const hints = ipv6Hints(state);
   $("ipv6Hint").hidden = !hints.length;
@@ -242,7 +275,7 @@ function renderIfaces(state, settings) {
     ifaceSig = sig;
     const row = at && at.closest(".conn-row");
     const focused = row && row.querySelector("[data-speed]").dataset.speed;
-    body.replaceChildren(...ifaces.filter((i) => !i.hidden).map((i) => ifaceRow(i, tunnels.get(i.id), settings)));
+    body.replaceChildren(...ifaces.filter((i) => !i.hidden).map((i) => ifaceRow(i, tunnels.get(i.id) || [], state, settings)));
     // Hidden ones fold away at the bottom, each with its way back.
     const hidden = ifaces.filter((i) => i.hidden);
     $("hiddenIfaces").hidden = !hidden.length;
@@ -265,11 +298,11 @@ function renderIfaces(state, settings) {
   // Speeds change every second: only the numbers, not the rows.
   for (const i of ifaces) {
     const c = body.querySelector(`[data-speed="${i.id}"]`);
-    const t = tunnels.get(i.id);
-    const total = (i.speed || 0) + ((t && t.speed) || 0);
+    const group = tunnels.get(i.id) || [];
+    const total = connectionSpeed(i, group);
     if (c) speedTile(c, total);
     const w = body.querySelector(`[data-state="${i.id}"]`);
-    const [word, tone] = connState(i, t);
+    const [word, tone] = connState(i, group.find((t) => !t.tunnelSlot), total);
     if (w && w.textContent !== word) { w.textContent = word; w.className = "badge st " + tone; }
   }
 }
@@ -478,6 +511,7 @@ const PIA_STATE = {
   "login-failed": ["Login refused: sign in again", "bad"], error: ["Trouble connecting", "warn"],
 };
 let piaRegionsLoaded = false;
+let piaTunnelLimit, piaTunnelLimitPending;
 let piaRegionList = []; // PIA's regions once loaded, for every region picker
 
 // The region pickers' options: first (and, for a tunnel, Spread automatically),
@@ -505,6 +539,16 @@ function countryName(code) {
 
 function renderPIA(p, settings) {
   piaSignedIn = !!p.configured;
+  if (piaSignedIn && piaTunnelLimit === undefined && !piaTunnelLimitPending) {
+    piaTunnelLimitPending = true;
+    call("piaTunnelLimit", {}).then((limit) => {
+      piaTunnelLimit = Number.isInteger(limit) ? limit : 0;
+      const view = uiState.settingsView;
+      renderIfaces(view, view.settings);
+    }).catch((e) => {
+      if (/unknown method/.test(e.message)) piaTunnelLimit = 0;
+    }).finally(() => { piaTunnelLimitPending = false; });
+  }
   if (piaSignedIn && provider !== "pia" && document.activeElement !== $("vpnProvider")) showProvider("pia");
   const [text, cls] = PIA_STATE[p.state] || [p.state, ""];
   $("piaState").textContent = text + (p.state === "ok" && p.region ? ` · ${p.region}` : "");

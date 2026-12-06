@@ -82,8 +82,8 @@ func (e *Engine) RequestResolve(id, ifaceID, pageURL, browser string) {
 func (e *Engine) resolveReqLocked(id, ifaceID, pageURL, browser string) resolveReq {
 	req := resolveReq{ID: id, Iface: ifaceID, PageURL: pageURL, Browser: browser}
 	if base, tun := paths.IfaceOf(ifaceID); tun {
-		if st, ok := e.tunnelStatus(base); ok && e.ifaces[base] != nil {
-			req.IfaceName, req.SocksPort = "VPN via "+e.nameLocked(base, e.ifaces[base].info.Name), st.SocksPort
+		if st, ok := e.vpn.StatusFor(ifaceID, time.Now()); ok && e.ifaces[base] != nil {
+			req.IfaceName, req.SocksPort = e.tunnelNameLocked(base, st.Slot), st.SocksPort
 		}
 	} else if ent := e.ifaces[ifaceID]; ent != nil {
 		req.IfaceName, req.SocksPort = e.nameLocked(ifaceID, ent.info.Name), ent.socks.Port()

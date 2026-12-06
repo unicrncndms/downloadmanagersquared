@@ -225,9 +225,11 @@ function renderStrip(s) {
   const busy = new Set((s.downloads || []).flatMap((d) => Object.keys(d.links || {}).filter((id) => d.links[id].busy)));
   const many = ifs.length > 2, wasMany = $("strip").classList.contains("many");
   $("strip").classList.toggle("many", many);
-  $("strip").classList.toggle("colours-only", stripColoursOnly(ifs.length));
+  const extra = ifs.some((i) => i.tunnelSlot > 1);
+  $("strip").classList.toggle("extra-tunnels", extra);
+  $("strip").classList.toggle("colours-only", !extra && stripColoursOnly(ifs.length));
   const shorts = shortNames(ifs.map((i) => i.name));
-  const changed = fresh($("strip"), ifs.map((i) => [i.id, i.name, idle(i), busy.has(i.id), speedUnitLabel()]), () => ifs.map((i, n) => {
+  const changed = fresh($("strip"), ifs.map((i) => [i.id, i.name, extra && i.color, idle(i), busy.has(i.id), speedUnitLabel()]), () => ifs.map((i, n) => {
     const sq = el("i", { class: "dot" });
     sq.style.color = ifaceHue(i.id, s);
     // Busy is a ring on the square, as a row's busy connection tile; the word stays in the label.
@@ -278,7 +280,8 @@ async function fitStrip(fadeLabels = false) {
   const over = () => strip.scrollWidth > strip.clientWidth + 5 || strip.scrollHeight > strip.clientHeight + 1;
   let fit = 0;
   setFit(fit);
-  while (fit < 2 && over()) setFit(++fit);
+  const maxFit = strip.classList.contains("extra-tunnels") ? 1 : 2;
+  while (fit < maxFit && over()) setFit(++fit);
   if (fit === previous || !labels.length) return;
 
   const after = visible();

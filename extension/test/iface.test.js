@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { ifaceHue } = require("../lib/iface.js");
+const { ifaceHue, tunnelsByInterface } = require("../lib/iface.js");
 
 const state = { interfaces: [{ id: "wifi", color: 3 }, { id: "eth", color: 0 }, { id: "eth~vpn", tunnel: true, of: "eth", color: 0 }] };
 
@@ -28,4 +28,18 @@ test("without a colour it is the place in the list, as before", () => {
   assert.equal(ifaceHue("b", old), "var(--c1)");
   assert.equal(ifaceHue("gone", old), "var(--c0)");
   assert.equal(ifaceHue("a", undefined), "var(--c0)");
+});
+
+test("an absent numbered tunnel falls back to its physical connection colour", () => {
+  assert.equal(ifaceHue("wifi~vpn12", state), "var(--c3)");
+  assert.equal(ifaceHue("wifi~vpn01", state), "var(--c0)");
+});
+
+test("tunnel rows are grouped by their interface and ordered by slot", () => {
+  const first = state.interfaces[2];
+  const later = { id: "eth~vpn12", tunnel: true, of: "eth", tunnelSlot: 12, color: 2 };
+  const second = { id: "eth~vpn2", tunnel: true, of: "eth", tunnelSlot: 2, color: 1 };
+  const list = [later, ...state.interfaces, second];
+  assert.deepEqual(tunnelsByInterface(list).get("eth"), [first, second, later]);
+  assert.equal(ifaceHue(second.id, { interfaces: list }), "var(--c1)");
 });

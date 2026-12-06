@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"downloadmanagersquared/engine/internal/paths"
 )
 
 // MaxMirrors caps the mirrors a download keeps: the state goes to the
@@ -87,9 +89,10 @@ func (d *Download) newLinkLocked(ifaceID string, main bool) *Link {
 }
 
 // leaveMirrorLocked: a link stuck on a mirror drops the mirror and moves to
-// the next one, so the interface goes on.
+// the next one, so the interface goes on. An extra tunnel can give up on
+// its link without dropping a mirror that other paths may still need.
 func (d *Download) leaveMirrorLocked(ifaceID string, l *Link) {
-	if d.st.SingleMirror {
+	if d.st.SingleMirror || paths.TunnelSlotOf(ifaceID) > 1 {
 		return
 	}
 	m := d.mirrorLocked(l.URL)

@@ -140,14 +140,17 @@ Every change to the settings is pushed to all clients as a `settings` event.
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
-| `setInterface` | `id`, and any of `enabled`, `connections`, `upload`, `uploadLimit`, `downloadLimit`, `color`, `label`, `piaRegion`, `tunnelColor`, `hidden` (`ifacePatch`) | the settings now | | pages |
+| `setInterface` | `id`, and any of `enabled`, `connections`, `upload`, `uploadLimit`, `downloadLimit`, `color`, `label`, `piaRegion`, `piaTunnels`, `tunnelColor`, `hidden` (`ifacePatch`) | the settings now | | pages |
 | `forgetInterface` | `id` | nothing; drops what is saved about an interface that is not connected, with its tunnel | `that connection is in use now` | pages |
 | `refreshInterfaces` | none | nothing; lists the interfaces again | | pages |
 | `keepAllConnections` | none | nothing; Windows asks for administrator rights. Waits for the user | the error from Windows | pages |
 
 ## Tunnels
 
-A tunnel belongs to an interface: the interface's `id` is the `iface` below.
+Each tunnel belongs to a physical interface. The management methods below take that interface's ID as `iface`.
+Set `piaTunnels` through `setInterface` on a physical interface. An omitted or null count leaves the preference alone. The engine clamps counts to the range from 1 through `piaTunnelLimit` and omits the saved field for 1. An imported `.conf` supplies one tunnel and takes precedence over PIA. The saved PIA preference applies when PIA serves the interface again.
+
+Tunnel path IDs in state, saved download links and resolve requests are `<iface>~vpn` for the first tunnel and `<iface>~vpn2` onward for additional PIA tunnels. A tunnel view's `of` is the physical interface ID and `ip` is its WireGuard address. Numbered paths also have `tunnelSlot`. When several tunnels are configured, their views include `tunnelServer` once the server is known. Each up path has its own SOCKS proxy. Downloads can use every up tunnel according to their VPN mode. Torrents and torrent file fetches can use the first tunnel on each interface.
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
@@ -156,6 +159,7 @@ A tunnel belongs to an interface: the interface's `id` is the `iface` below.
 | `setForwardedPort` | `iface`, `port` (0 clears it) | nothing; the tunnel's torrent listener moves to the port | the tunnel's error | pages |
 | `setPia` | `user`, `pass`, `region` (a region id; `region` may be sent alone) | nothing; with a `user`, logs in to PIA with it | PIA's error | pages |
 | `clearPia` | none | nothing; forgets the PIA login | | pages |
+| `piaTunnelLimit` | none | maximum PIA count per interface | | pages |
 | `piaRegions` | none | a list of `{id, name, portForward, country, ms}`, `ms` being the latency when it was measured. Asked through the main interface | `no connection`; PIA's error | pages |
 
 ## Resolver

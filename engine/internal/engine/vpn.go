@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"strconv"
 	"time"
 
 	"downloadmanagersquared/engine/internal/paths"
@@ -32,6 +33,8 @@ func (e *Engine) loadVPN() {
 
 // tickVPN hands the tunnels the interfaces as they are now.
 func (e *Engine) tickVPN(now time.Time) {
+	e.vpnTickMu.Lock()
+	defer e.vpnTickMu.Unlock()
 	e.mu.Lock()
 	ifs := e.vpnIfacesLocked()
 	e.mu.Unlock()
@@ -44,39 +47,43 @@ func (e *Engine) vpnIfacesLocked() []vpn.Iface {
 	var out []vpn.Iface
 	for id, ent := range e.ifaces {
 		var region string
+		var count int
 		if s := e.settings.Interfaces[id]; s != nil {
-			region = s.PIARegion
+			region, count = s.PIARegion, s.PIATunnels
 		}
-		out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, ent.info.Name), Binding: ent.binding, Usable: ent.present && e.enabledLocked(ent), PIARegion: region})
+		out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, ent.info.Name), Binding: ent.binding, Usable: ent.present && e.enabledLocked(ent), PIARegion: region, PIATunnels: count})
 	}
 	for id, s := range e.settings.Interfaces {
 		if e.ifaces[id] == nil {
-			out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, s.Name)})
+			out = append(out, vpn.Iface{ID: id, Name: e.nameLocked(id, s.Name), PIARegion: s.PIARegion, PIATunnels: s.PIATunnels})
 		}
 	}
 	return out
 }
 
-// tunnelUpLocked is whether an interface's tunnel is up.
-func (e *Engine) tunnelUpLocked(ifaceID string) bool {
-	_, ok := e.vpn.Up(ifaceID)
-	return ok
-}
-
-// tunnelStatus is the status of an interface's tunnel, if it has one.
-func (e *Engine) tunnelStatus(ifaceID string) (vpn.Status, bool) {
-	for _, st := range e.vpn.Status(time.Now()) {
-		if st.Iface == ifaceID {
-			return st, true
-		}
+func (e *Engine) tunnelNameLocked(id string, slot int) string {
+	name := id
+	if ent := e.ifaces[id]; ent != nil {
+		name = e.nameLocked(id, ent.info.Name)
+	} else if s := e.settings.Interfaces[id]; s != nil && s.Name != "" {
+		name = s.Name
 	}
-	return vpn.Status{}, false
+	name = "VPN via " + name
+	if slot > 1 {
+		name += " (" + strconv.Itoa(slot) + ")"
+	}
+	return name
 }
 
 func (e *Engine) tunnelViewsLocked(tunnels []vpn.Status, speeds map[string]float64) []IfaceView {
 	var ids []string
+	multi := make(map[string]bool)
 	for _, st := range tunnels {
-		ids = append(ids, st.Iface)
+		if st.Slot == 1 {
+			ids = append(ids, st.Iface)
+		} else {
+			multi[st.Iface] = true
+		}
 	}
 	if e.settings.assignTunnelColors(ids) {
 		e.saveSettingsLocked()
@@ -84,23 +91,25 @@ func (e *Engine) tunnelViewsLocked(tunnels []vpn.Status, speeds map[string]float
 	var out []IfaceView
 	for _, st := range tunnels {
 		id := st.Iface
-		ent := e.ifaces[id]
-		name := id
-		if ent != nil {
-			name = e.nameLocked(id, ent.info.Name)
-		} else if s := e.settings.Interfaces[id]; s != nil && s.Name != "" {
-			name = s.Name
-		}
+		color := e.tunnelColorLocked(id)
 		v := IfaceView{
-			ID: paths.Tunnel(id), Name: "VPN via " + name, Tunnel: true, Of: id, IP: st.Address,
-			Present: st.State == "up", Color: e.tunnelColorLocked(id), Enabled: true, Connections: e.connsLocked(id),
-			SocksPort: st.SocksPort, Speed: speeds[paths.Tunnel(id)], Incoming: st.Incoming,
+			ID: st.ID, Name: e.tunnelNameLocked(id, st.Slot), Tunnel: true, Of: id, IP: st.Address,
+			Present: st.State == "up", Color: color, Enabled: true, Connections: e.connsLocked(id),
+			SocksPort: st.SocksPort, Speed: speeds[st.ID], Incoming: st.Incoming,
 			TunnelState: st.State, TunnelError: st.Err, TunnelNote: st.Note, Provider: st.Provider, ForwardedPort: st.ForwardedPort, Region: st.Region,
 		}
-		if ent != nil {
+		if ent := e.ifaces[id]; ent != nil {
 			// A tunnel follows its interface's upload switch and shares its limits.
 			v.Upload = e.uploadLocked(id)
 			v.UploadLimit, v.DownloadLimit = ent.shaper.Limits()
+		}
+		if multi[id] {
+			v.TunnelServer = st.Server
+		}
+		if st.Slot > 1 {
+			v.TunnelSlot = st.Slot
+			v.Color = (color + st.Slot - 1) % colorCount
+			v.Upload = false
 		}
 		out = append(out, v)
 	}

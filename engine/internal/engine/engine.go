@@ -54,8 +54,8 @@ type Engine struct {
 
 	// The VPN notice (noticeVPN), under mu: a tunnel has been up since the
 	// engine started, and downloads stopped for the VPN after that.
-	tunnelSeenUp, vpnDown bool
-	tails                 map[string]string // the id of the part each set had start first last tick, for its end (syncSets)
+	torrentTunnelSeenUp, httpTunnelSeenUp, vpnDown bool
+	tails                                          map[string]string // the id of the part each set had start first last tick, for its end (syncSets)
 
 	// A settings save commits, propagates and broadcasts under settingsMu, so
 	// saves publish in commit order. afterCommit is a test seam, nil otherwise.
@@ -63,6 +63,7 @@ type Engine struct {
 	afterCommit func()
 
 	refreshMu sync.Mutex // one interface refresh at a time (listInterfaces)
+	vpnTickMu sync.Mutex // capture and apply interface snapshots in order
 
 	// addTorrent's scan for an info hash and insert, one step. Held with no lock but the queue's inside.
 	torrentAdd sync.Mutex
@@ -573,25 +574,28 @@ func (e *Engine) schedule() {
 	e.queue.SetWindow(week.Open(time.Now()))
 	e.queue.Schedule(limit, snap)
 	e.noteResuming()
-	e.noticeVPN(!paths.For(paths.VPNOnly, snap).Wait)
+	e.noticeVPN(!paths.For(paths.VPNOnly, snap.FirstTunnelsOnly()).Wait, !paths.For(paths.VPNOnly, snap).Wait)
 }
 
 // noticeVPN tells the user once when downloads stop because the VPN dropped,
 // and once when they go on: a balloon each time, and VPNDown in the state for
-// the pages' banner. up: a tunnel is up now. Not at engine start, while the
-// tunnels are still connecting: the cards say that.
-func (e *Engine) noticeVPN(up bool) {
-	waiting := false
+// the pages' banner. Startup waits are shown on the cards.
+func (e *Engine) noticeVPN(firstUp, anyUp bool) {
+	var torrents, http bool
 	for _, j := range e.queue.List() {
 		if j.WaitingForVPN() {
-			waiting = true
-			break
+			if j.Yields() {
+				torrents = true
+			} else {
+				http = true
+			}
 		}
 	}
 	e.mu.Lock()
-	seen, was := e.tunnelSeenUp, e.vpnDown
-	e.tunnelSeenUp = seen || up
-	e.vpnDown = waiting && (was || seen)
+	was := e.vpnDown
+	e.vpnDown = (torrents && e.torrentTunnelSeenUp) || (http && e.httpTunnelSeenUp)
+	e.torrentTunnelSeenUp = e.torrentTunnelSeenUp || firstUp
+	e.httpTunnelSeenUp = e.httpTunnelSeenUp || anyUp
 	down := e.vpnDown
 	e.mu.Unlock()
 	switch {

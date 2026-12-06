@@ -137,10 +137,27 @@ func TestVPNOnlyWaitsForATunnelThenQueuesAgain(t *testing.T) {
 	if d.running || !d.WaitingForVPN() {
 		t.Fatalf("with no tunnel: running %v, waiting %v", d.running, d.WaitingForVPN())
 	}
-	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, TunnelUp: true}}}
+	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, UpTunnels: []string{paths.Tunnel("lo")}}}}
 	q.Schedule(1, up)
 	if !d.running {
 		t.Fatalf("a tunnel is up but the download is %q", d.status)
+	}
+}
+
+func TestVPNOnlyExtrasDoNotStartTorrents(t *testing.T) {
+	http, torrent := queued(false), queued(true)
+	http.mode, torrent.mode = paths.VPNOnly, paths.VPNOnly
+	q := newQueue(t, http, torrent)
+	snap := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true,
+		UpTunnels: []string{paths.TunnelSlot("lo", 2)}}}}
+	q.Schedule(2, snap)
+	if !http.running || torrent.running || !torrent.WaitingForVPN() {
+		t.Fatalf("extra alone: HTTP running %v, torrent running %v, torrent waiting %v", http.running, torrent.running, torrent.WaitingForVPN())
+	}
+	snap.Ifaces[0].UpTunnels = append(snap.Ifaces[0].UpTunnels, paths.Tunnel("lo"))
+	q.Schedule(2, snap)
+	if !torrent.running {
+		t.Fatal("the first tunnel should release the torrent's VPN wait")
 	}
 }
 
@@ -344,7 +361,7 @@ func TestStartNowStillWaitsForATunnelUnderVPNOnly(t *testing.T) {
 	if b.running {
 		t.Fatal("started by hand without a tunnel under VPN only")
 	}
-	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, TunnelUp: true}}}
+	up := paths.Snapshot{Ifaces: []paths.Iface{{ID: "lo", Present: true, Enabled: true, UpTunnels: []string{paths.Tunnel("lo")}}}}
 	q.Schedule(1, up)
 	q.Schedule(1, up)
 	if !a.running || !b.running {

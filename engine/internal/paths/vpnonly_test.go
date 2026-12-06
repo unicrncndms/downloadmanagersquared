@@ -12,7 +12,11 @@ func TestVPNOnlyNeverHasABarePath(t *testing.T) {
 	for mask := range 1 << 6 {
 		s := Snapshot{Main: "a"}
 		for i, id := range []string{"a", "b", "c"} {
-			s.Ifaces = append(s.Ifaces, Iface{ID: id, Present: true, Enabled: true, Default: i == 1, TunnelUp: mask>>i&1 == 1})
+			iface := Iface{ID: id, Present: true, Enabled: true, Default: i == 1}
+			if mask>>i&1 == 1 {
+				iface.UpTunnels = []string{Tunnel(id)}
+			}
+			s.Ifaces = append(s.Ifaces, iface)
 		}
 		for i := range s.Ifaces {
 			if mask>>(3+i)&1 == 1 {

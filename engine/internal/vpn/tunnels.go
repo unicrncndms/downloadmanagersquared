@@ -1,4 +1,4 @@
-// Package vpn runs the VPN tunnels: one WireGuard tunnel per interface, from
+// Package vpn runs WireGuard tunnels over physical interfaces, from
 // its provider's config (an imported .conf, or PIA), with its forwarded port
 // and the SOCKS proxy that resolves landing pages through it.
 //
@@ -10,6 +10,7 @@ package vpn
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"math/rand/v2"
 	"net"
@@ -42,7 +43,8 @@ type Iface struct {
 	Usable  bool           // present and enabled: its tunnel may run
 	// PIARegion is the PIA region of its tunnel, "" for the one PIA's own
 	// setting picks. Interfaces in different regions get different exit IPs.
-	PIARegion string
+	PIARegion  string
+	PIATunnels int // zero means one
 }
 
 // Options set up Tunnels.
@@ -62,10 +64,11 @@ type Problem struct {
 // Tunnels are the VPN tunnels of every interface. An interface with an
 // imported config uses it; PIA, once signed in, serves the interfaces without one.
 type Tunnels struct {
-	dir    string
-	ctx    context.Context // cancelled by Close; every job takes it
-	cancel context.CancelFunc
-	jobs   sync.WaitGroup
+	dir      string
+	ctx      context.Context // cancelled by Close; every job takes it
+	cancel   context.CancelFunc
+	jobs     sync.WaitGroup
+	retiring sync.WaitGroup // devices and proxies already detached from their paths
 
 	importMu sync.Mutex // one Import at a time: its key check and its save must not interleave
 
@@ -73,9 +76,10 @@ type Tunnels struct {
 	imported *imported
 	pia      *piaProvider
 
-	mu      sync.Mutex
-	tunnels map[string]*entry // by interface ID
-	ifaces  map[string]Iface  // as of the last Tick
+	mu       sync.Mutex
+	tunnels  map[string]*entry // by path ID
+	ifaces   map[string]Iface  // as of the last Tick
+	extraGen int               // unique across removal and recreation of extra paths
 }
 
 // provider is where a tunnel's config comes from. Its methods are called with
@@ -105,23 +109,32 @@ type forwarder interface {
 
 // entry is the tunnel configured for one interface.
 type entry struct {
-	id       string
-	prov     provider
-	cfg      tunnel.Config // a .conf's, or PIA's latest
-	socks    *socks.Server // landing pages resolved through the tunnel
-	t        *tunnel.Tunnel
-	on       *netif.Binding // what t runs over
-	client   *http.Client
-	fw       forwarder // this start's
-	up       bool
-	gen      int // counts starts: torrent sockets of an older one are on a dead stack
-	starting bool
-	started  time.Time
-	retryAt  time.Time
-	fails    int // starts in a row that failed or lost the server
-	err      string
-	region   string // the PIA region its latest start asked for
-	got      string // under AutoRegion: the region it was given
+	id           string
+	ifaceID      string
+	slot         int
+	cancel       context.CancelFunc // the start in flight
+	stopping     bool
+	account      *account // PIA account captured at start
+	server       string   // actual PIA server
+	serverRegion string   // actual PIA region ID, while its server is reserved
+	failedServer string   // last failed or lost server
+	prov         provider
+	cfg          tunnel.Config // a .conf's, or PIA's latest
+	socks        *socks.Server // landing pages resolved through the tunnel
+	t            *tunnel.Tunnel
+	on           *netif.Binding // what t runs over
+	client       *http.Client
+	fw           forwarder // this start's
+	up           bool
+	extraCheck   chan struct{} // closed when an extra tunnel's health check finishes
+	gen          int           // counts starts: torrent sockets of an older one are on a dead stack
+	starting     bool
+	started      time.Time
+	retryAt      time.Time
+	fails        int // starts in a row that failed or lost the server
+	err          string
+	region       string // the PIA region its latest start asked for
+	got          string // under AutoRegion: the region it was given
 	// regionName is the name of the PIA region its latest start is in.
 	regionName string
 }
@@ -147,7 +160,7 @@ func New(o Options) *Tunnels {
 		tunnels: map[string]*entry{}, ifaces: map[string]Iface{},
 	}
 	t.imported = &imported{t: t, gatewayOK: o.GatewayOK, ports: map[string]int{}}
-	t.pia = &piaProvider{t: t, api: o.PIA, region: o.PIARegion, servers: map[*entry]string{}}
+	t.pia = &piaProvider{t: t, api: o.PIA, region: o.PIARegion, servers: map[*entry]pia.Server{}}
 	return t
 }
 
@@ -175,13 +188,13 @@ func (t *Tunnels) Tick(now time.Time, ifaces []Iface) {
 	for _, i := range ifaces {
 		t.ifaces[i.ID] = i
 	}
+	t.syncLocked(now)
 	t.mu.Unlock()
-	t.sync(now)
 	t.forward(now)
 }
 
-// Wait waits for the background work started so far: tunnel starts and port
-// forwarding. For tests: call it between Ticks, never alongside one.
+// Wait waits for the background work started so far. For tests: call it
+// between Ticks, never alongside one.
 func (t *Tunnels) Wait() { t.jobs.Wait() }
 
 // Close takes every tunnel and proxy down. Work still running finds its tunnel
@@ -189,14 +202,11 @@ func (t *Tunnels) Wait() { t.jobs.Wait() }
 func (t *Tunnels) Close() {
 	t.mu.Lock()
 	t.cancel() // under mu: an add checks t.ctx under mu, so none lands after this snapshot
-	ids := make([]string, 0, len(t.tunnels))
-	for id := range t.tunnels {
-		ids = append(ids, id)
+	for _, te := range t.tunnels {
+		t.removeEntryLocked(te)
 	}
 	t.mu.Unlock()
-	for _, id := range ids {
-		t.removeEntry(id)
-	}
+	t.retiring.Wait()
 }
 
 // goJob runs f as background work, which takes t.ctx.
@@ -208,135 +218,267 @@ func (t *Tunnels) goJob(f func()) {
 	}()
 }
 
-// addEntry makes a tunnel of prov for an interface, replacing any it had.
-func (t *Tunnels) addEntry(ifaceID string, prov provider, cfg tunnel.Config, err string) error {
-	t.removeEntry(ifaceID)
-	srv, lerr := socks.Listen(t.socksPath(ifaceID))
-	if lerr != nil {
-		return lerr
-	}
+// goRetire closes detached resources without making Tick wait for them.
+// The caller holds mu, so Close cannot begin waiting during submission.
+func (t *Tunnels) goRetire(f func()) {
+	t.retiring.Add(1)
+	t.goJob(func() {
+		defer t.retiring.Done()
+		f()
+	})
+}
+
+// addEntry installs an imported config and retires the interface's PIA slots.
+func (t *Tunnels) addEntry(te *entry) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.ctx.Err() != nil { // closed: nothing may be left running
-		srv.Close()
+	if t.ctx.Err() != nil {
 		return errors.New("the VPN tunnels are closed")
 	}
-	t.tunnels[ifaceID] = &entry{id: ifaceID, prov: prov, cfg: cfg, socks: srv, err: err}
+	for _, old := range t.tunnels {
+		if old.ifaceID == te.ifaceID {
+			t.removeEntryLocked(old)
+		}
+	}
+	t.tunnels[te.id] = te
 	return nil
 }
 
-// socksPath sends a resolve's connections through an interface's tunnel.
-func (t *Tunnels) socksPath(ifaceID string) socks.Path {
+// socksPath sends a resolve's connections through one tunnel path.
+func (t *Tunnels) socksPath(te *entry) socks.Path {
 	return socks.Via(func() (socks.Route, error) {
-		u, ok := t.Up(ifaceID)
-		if !ok {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.upLocked(te.id) != te {
 			return socks.Route{}, errNotUp
 		}
-		return socks.Route{Dial: u.Dial, Lookup: u.LookupIP}, nil
+		return socks.Route{Dial: te.t.DialContext, Lookup: te.t.LookupIP}, nil
 	}, nil)
 }
 
-func (t *Tunnels) removeEntry(ifaceID string) {
-	t.mu.Lock()
-	te := t.tunnels[ifaceID]
-	delete(t.tunnels, ifaceID)
-	var tn *tunnel.Tunnel
-	if te != nil {
-		tn = te.stopLocked()
+func (t *Tunnels) removeEntryLocked(te *entry) {
+	delete(t.tunnels, te.id)
+	if te.prov == provider(t.pia) {
+		for server, mark := range t.pia.uncertain {
+			if mark.owner == te {
+				delete(t.pia.uncertain, server)
+			}
+		}
 	}
-	t.mu.Unlock()
-	if te != nil {
-		te.socks.Close()
-	}
-	if tn != nil {
-		tn.Close()
+	t.stopLocked(te)
+	if te.socks != nil {
+		srv := te.socks
+		te.socks = nil
+		t.goRetire(func() { srv.Close() })
 	}
 }
 
-// sync runs a tunnel for each interface that has one and is usable, following
-// the interface's address, and restarts a tunnel whose server stopped
-// answering, like an unreachable interface retrying.
+// stopLocked detaches a device immediately. Its reservation stays held
+// until the close completes, or until a start still in flight has retired.
+func (t *Tunnels) stopLocked(te *entry) {
+	if te.cancel != nil {
+		te.cancel()
+	}
+	if tn := te.stopLocked(); tn != nil {
+		te.stopping = true
+		check := te.extraCheck
+		t.goRetire(func() {
+			if check != nil {
+				<-check
+			}
+			tn.Close()
+			t.mu.Lock()
+			delete(t.pia.servers, te)
+			te.stopping = false
+			t.mu.Unlock()
+		})
+	}
+}
+
 func (t *Tunnels) sync(now time.Time) {
-	type start struct {
-		te *entry
-		b  *netif.Binding
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.syncLocked(now)
+}
+
+// syncLocked reconciles starts and stops. Extra devices check their own
+// handshakes outside the tick.
+func (t *Tunnels) syncLocked(now time.Time) {
+	if t.ctx.Err() != nil {
+		return
+	}
+	for server, mark := range t.pia.uncertain {
+		if !now.Before(mark.expires) {
+			delete(t.pia.uncertain, server)
+		}
 	}
 	t.pia.addWanted()
-
-	var starts []start
-	var stops []*tunnel.Tunnel
-	t.mu.Lock()
-	for id, te := range t.tunnels {
-		ifc := t.ifaces[id]
+	for _, te := range t.tunnels {
+		ifc := t.ifaces[te.ifaceID]
 		usable := ifc.Usable && ifc.Binding != nil
+		moved := te.prov == provider(t.pia) && te.region != t.pia.regionForLocked(te.ifaceID)
+		if moved {
+			te.retryAt = time.Time{}
+			te.failedServer = ""
+		}
+		if te.starting && (!usable || te.on != ifc.Binding || moved) {
+			te.cancel()
+		}
 		if te.t != nil {
-			te.up = te.t.Up()
-			if te.up {
-				te.fails = 0
-				if te.t.Idle() { // no traffic and no keepalive: shake before Up turns false
+			if te.slot == 1 {
+				te.up = te.t.Up()
+				if te.up && te.t.Idle() {
 					te.t.Shake()
 				}
 			}
-			lost := !te.up && now.Sub(te.started) > tunnelGrace
-			moved := te.prov == provider(t.pia) && te.region != t.pia.regionForLocked(id)
-			if moved {
-				te.retryAt = time.Time{}
+			if te.up {
+				te.fails = 0
 			}
+			lost := !te.up && now.Sub(te.started) > tunnelGrace
 			if !usable || te.on != ifc.Binding || lost || moved {
 				if lost {
 					te.err, te.retryAt = "the VPN server doesn't answer"+te.prov.lostHint(), now.Add(te.nextRetry())
+					te.failedServer = te.server
 				}
-				stops = append(stops, te.stopLocked())
+				t.stopLocked(te)
+			} else if te.slot > 1 && te.extraCheck == nil {
+				t.checkExtraLocked(te, te.t)
 			}
 		}
-		if usable && te.t == nil && !te.starting && !now.Before(te.retryAt) && te.prov.ready(te) {
-			te.starting = true
-			starts = append(starts, start{te, ifc.Binding})
+	}
+	// Let first tunnels claim servers before offering any extras.
+	for _, te := range t.tunnels {
+		if te.slot == 1 {
+			t.startLocked(te, now)
 		}
 	}
-	t.mu.Unlock()
-	for _, tn := range stops {
-		tn.Close()
-	}
-	for _, s := range starts {
-		t.goJob(func() { t.startTunnel(s.te, s.b) })
+	if !t.pia.firstNeedsServerLocked() {
+		for _, te := range t.tunnels {
+			if te.slot > 1 {
+				t.startLocked(te, now)
+			}
+		}
 	}
 }
 
-func (t *Tunnels) startTunnel(te *entry, b *netif.Binding) {
-	cfg, newFw, err := te.prov.config(t.ctx, te, b)
+func (t *Tunnels) startLocked(te *entry, now time.Time) {
+	ifc := t.ifaces[te.ifaceID]
+	if !ifc.Usable || ifc.Binding == nil || te.t != nil || te.starting || te.stopping ||
+		now.Before(te.retryAt) || !te.prov.ready(te) {
+		return
+	}
+	ctx, cancel := context.WithCancel(t.ctx)
+	te.starting, te.on, te.cancel = true, ifc.Binding, cancel
+	if te.prov == provider(t.pia) {
+		te.account, te.region = t.pia.acct, t.pia.regionForLocked(te.ifaceID)
+	}
+	t.goJob(func() {
+		defer cancel()
+		t.startTunnel(ctx, te, ifc.Binding)
+	})
+}
+
+func (t *Tunnels) startTunnel(ctx context.Context, te *entry, b *netif.Binding) {
 	var tn *tunnel.Tunnel
-	if err == nil {
-		tn, err = tunnel.Start(t.ctx, cfg, func(v6 bool) (net.PacketConn, error) {
+	err := t.ensureProxy(te)
+	var cfg tunnel.Config
+	var newFw func(*tunnel.Tunnel) forwarder
+	if err == nil && ctx.Err() == nil {
+		cfg, newFw, err = te.prov.config(ctx, te, b)
+	}
+	if err == nil && ctx.Err() == nil {
+		tn, err = tunnel.Start(ctx, cfg, func(v6 bool) (net.PacketConn, error) {
 			if v6 {
 				return b.ListenPacket6(0) // an IPv6 endpoint, over the interface's IPv6
 			}
 			return b.ListenPacket(0)
 		}, b.LookupIP)
 	}
-	if err == nil {
+	if tn != nil {
 		tn.Shake()
 	}
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	te.starting = false
-	if t.tunnels[te.id] != te || t.ctx.Err() != nil { // removed, replaced or closed meanwhile
+	if ctx.Err() != nil || t.tunnels[te.id] != te {
+		t.mu.Unlock()
 		if tn != nil {
 			tn.Close()
 		}
-		return
-	}
-	if err != nil {
-		log.Printf("tunnel for %s: %v", te.id, err)
+		t.mu.Lock()
+	} else if err == nil {
+		te.cfg = cfg
+		te.t, te.started, te.err = tn, time.Now(), ""
+		if te.slot == 1 {
+			te.gen++
+		} else {
+			t.extraGen++
+			te.gen = t.extraGen
+		}
+		te.client = netif.NewHTTPClient(netif.GuardedDial(tn.LookupIP, tn.DialContext))
+		if newFw != nil {
+			te.fw = newFw(tn)
+		}
+		t.goJob(func() { t.watchUp(te, tn) })
+	} else {
+		log.Printf("tunnel for %s: %v", te.logID(), err)
 		te.err, te.retryAt = download.UserText(err), time.Now().Add(te.nextRetry())
-		return
+		if srv := t.pia.servers[te]; srv.CN != "" {
+			te.failedServer = srv.CN
+		}
 	}
-	te.cfg = cfg
-	te.t, te.on, te.started, te.err = tn, b, time.Now(), ""
-	te.gen++
-	te.client = netif.NewHTTPClient(netif.GuardedDial(tn.LookupIP, tn.DialContext))
-	te.fw = newFw(tn)
-	t.goJob(func() { t.watchUp(te, tn) })
+	if te.t == nil {
+		delete(t.pia.servers, te)
+	}
+	te.starting, te.cancel = false, nil
+	t.mu.Unlock()
+}
+
+func (te *entry) logID() string {
+	if te.slot == 1 {
+		return te.ifaceID
+	}
+	return te.id
+}
+
+func (t *Tunnels) ensureProxy(te *entry) error {
+	t.mu.Lock()
+	has := te.socks != nil
+	t.mu.Unlock()
+	if has {
+		return nil
+	}
+	srv, err := socks.Listen(t.socksPath(te))
+	if err != nil {
+		return fmt.Errorf("start the VPN SOCKS proxy: %w", err)
+	}
+	t.mu.Lock()
+	if t.tunnels[te.id] == te && t.ctx.Err() == nil {
+		te.socks = srv
+		srv = nil
+	}
+	t.mu.Unlock()
+	if srv != nil {
+		srv.Close()
+	}
+	return nil
+}
+
+// checkExtraLocked starts one asynchronous health check for an extra device.
+func (t *Tunnels) checkExtraLocked(te *entry, tn *tunnel.Tunnel) {
+	done := make(chan struct{})
+	te.extraCheck = done
+	t.goJob(func() {
+		up := tn.Up()
+		if up && tn.Idle() {
+			tn.Shake()
+		}
+		t.mu.Lock()
+		if te.t == tn {
+			te.up = up
+		}
+		te.extraCheck = nil
+		close(done)
+		t.mu.Unlock()
+	})
 }
 
 // nextRetry counts a failure and is how long to wait before the start after it:
@@ -364,7 +506,9 @@ func (t *Tunnels) watchUp(te *entry, tn *tunnel.Tunnel) {
 				te.up, te.fails = true, 0
 			}
 			t.mu.Unlock()
-			t.forward(time.Now()) // as the Tick that saw it up would
+			if te.slot == 1 {
+				t.forward(time.Now()) // as the Tick that saw it up would
+			}
 			return
 		}
 	}
@@ -376,7 +520,7 @@ func (t *Tunnels) forward(now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for id, te := range t.tunnels {
-		if t.upLocked(id) == nil || t.typedPortLocked(te) != 0 {
+		if te.fw == nil || t.upLocked(id) == nil || t.typedPortLocked(te) != 0 {
 			continue
 		}
 		te.fw.forward(now)
@@ -385,10 +529,9 @@ func (t *Tunnels) forward(now time.Time) {
 
 // upLocked is the running tunnel of an interface, nil unless it is up and the
 // interface is usable.
-func (t *Tunnels) upLocked(ifaceID string) *entry {
-	te := t.tunnels[ifaceID]
-	ifc := t.ifaces[ifaceID]
-	if te == nil || te.t == nil || !te.up || !ifc.Usable {
+func (t *Tunnels) upLocked(pathID string) *entry {
+	te := t.tunnels[pathID]
+	if te == nil || te.t == nil || !te.up || !t.ifaces[te.ifaceID].Usable || t.ifaces[te.ifaceID].Binding != te.on {
 		return nil
 	}
 	return te
@@ -407,23 +550,40 @@ type Tunnel struct {
 }
 
 // Up is the tunnel of an interface, if it is up and the interface usable.
-func (t *Tunnels) Up(ifaceID string) (Tunnel, bool) {
+func (t *Tunnels) Up(pathID string) (Tunnel, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	te := t.upLocked(ifaceID)
+	te := t.upLocked(pathID)
 	if te == nil {
 		return Tunnel{}, false
 	}
 	tn := te.t
 	port, _ := t.portLocked(te, time.Now())
-	return Tunnel{
-		Gen: te.gen, Port: port, Client: te.client,
-		Dial: tn.DialContext, LookupIP: tn.LookupIP, Listen: tn.Listen, ListenPacket: tn.ListenPacket,
-	}, true
+	u := Tunnel{Gen: te.gen, Port: port, Client: te.client, Dial: tn.DialContext, LookupIP: tn.LookupIP}
+	if te.slot == 1 {
+		u.Listen, u.ListenPacket = tn.Listen, tn.ListenPacket
+	}
+	return u, true
+}
+
+// UpPaths returns the path IDs of all usable tunnels at one moment.
+func (t *Tunnels) UpPaths() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var ids []string
+	for id := range t.tunnels {
+		if t.upLocked(id) != nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // Status is a tunnel as the settings page shows it.
 type Status struct {
+	ID            string
+	Slot          int
+	Server        string // PIA server name
 	Iface         string
 	State         string // "up", "connecting", "down" (retrying), "off" (its interface isn't used)
 	Err           string
@@ -441,30 +601,48 @@ func (t *Tunnels) Status(now time.Time) []Status {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var out []Status
-	for id, te := range t.tunnels {
-		state := "connecting"
-		switch {
-		case te.t != nil && te.up:
-			state = "up"
-		case !t.ifaces[id].Usable:
-			state = "off"
-		case te.err != "" && te.t == nil:
-			state = "down"
-		}
-		s := Status{
-			Iface: id, State: state, Err: te.err, Provider: te.prov.name(),
-			ForwardedPort: t.typedPortLocked(te), SocksPort: te.socks.Port(), Region: te.regionName,
-			Note: te.cfg.LocalNote(),
-		}
-		if te.cfg.Address.IsValid() {
-			s.Address = te.cfg.Address.String()
-		}
-		if state == "up" {
-			_, s.Incoming = t.portLocked(te, now)
-		}
-		out = append(out, s)
+	for _, te := range t.tunnels {
+		out = append(out, t.statusLocked(te, now))
 	}
 	return out
+}
+
+// StatusFor returns the status of one path.
+func (t *Tunnels) StatusFor(pathID string, now time.Time) (Status, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	te := t.tunnels[pathID]
+	if te == nil {
+		return Status{}, false
+	}
+	return t.statusLocked(te, now), true
+}
+
+func (t *Tunnels) statusLocked(te *entry, now time.Time) Status {
+	state := "connecting"
+	switch {
+	case t.upLocked(te.id) != nil:
+		state = "up"
+	case !t.ifaces[te.ifaceID].Usable:
+		state = "off"
+	case te.err != "" && te.t == nil:
+		state = "down"
+	}
+	s := Status{
+		ID: te.id, Slot: te.slot, Iface: te.ifaceID, State: state, Err: te.err, Provider: te.prov.name(),
+		ForwardedPort: t.typedPortLocked(te), Region: te.regionName, Server: te.server,
+		Note: te.cfg.LocalNote(),
+	}
+	if te.socks != nil {
+		s.SocksPort = te.socks.Port()
+	}
+	if te.cfg.Address.IsValid() {
+		s.Address = te.cfg.Address.String()
+	}
+	if state == "up" {
+		_, s.Incoming = t.portLocked(te, now)
+	}
+	return s
 }
 
 // typedPortLocked is the port the user typed in for te's tunnel, 0 if none.
@@ -477,5 +655,8 @@ func (t *Tunnels) portLocked(te *entry, now time.Time) (int, string) {
 	if p := t.typedPortLocked(te); p != 0 {
 		return p, "forwarded"
 	}
-	return te.fw.port(now)
+	if te.fw != nil {
+		return te.fw.port(now)
+	}
+	return 0, ""
 }

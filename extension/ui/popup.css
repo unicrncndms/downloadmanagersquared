@@ -45,6 +45,10 @@ body:not(.windowed) .strip.tighter .chip .strip-speed { display: none; }
 .engine-window .tools { height: var(--win-row2); margin-top: var(--win-gap); white-space: nowrap; }
 /* Connected is the usual state: in the popup its square says it, and the words are for screen readers (common.js renderConn). */
 body:not(.windowed) #conn.ok { width: 7px; overflow: hidden; white-space: nowrap; }
+/* Keep the speeds and reach every chip when extra tunnels fill the strip. */
+body:not(.windowed) .head .strip.extra-tunnels, .windowed .head .strip.extra-tunnels {
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-inline: var(--s1);
+}
 /* The connections: each one's colour, name and speed. */
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
 .strip .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--s1); margin: 0 calc(-1 * var(--s1)); border-color: transparent;
