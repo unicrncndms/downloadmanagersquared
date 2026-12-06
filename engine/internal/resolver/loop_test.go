@@ -519,18 +519,18 @@ func TestAnIdleRecordingAndAClosedWindowFail(t *testing.T) {
 	g.want(t, "failed d2 wifi: the resolver window was closed")
 }
 
-func TestAtMostTwoWindowsPerHostTheRestWait(t *testing.T) {
+func TestAtMostEightWindowsPerHostTheRestWait(t *testing.T) {
 	g := newRig(t)
 	recipeFor(g, "host.example", 1000)
-	for _, iface := range []string{"a", "b", "c"} {
+	for _, iface := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"} {
 		g.r.Request(req("d1", iface, "https://host.example/f"))
 	}
-	if n := g.count("Target.createTarget"); n != 2 {
+	if n := g.count("Target.createTarget"); n != 8 {
 		t.Fatalf("%d windows for one host", n)
 	}
 	g.ev.Caught("tab1", Catch{URL: "https://cdn/1"})
 	g.sync()
-	if n := g.count("Target.createTarget"); n != 3 {
+	if n := g.count("Target.createTarget"); n != 9 {
 		t.Fatal("the waiting job did not start when a window ended")
 	}
 }
@@ -578,19 +578,20 @@ func TestASlowPageAfterAWorkingClickDoesNotRunOutTheStepsBudget(t *testing.T) {
 func TestCancelEndsADownloadsJobsQuietly(t *testing.T) {
 	g := newRig(t)
 	recipeFor(g, "host.example", 1000)
-	g.r.Request(req("d1", "a", "https://host.example/f"))
-	g.r.Request(req("d1", "b", "https://host.example/f"))
-	g.r.Request(req("d2", "a", "https://host.example/g")) // waits: two windows for the host
-	if n := g.count("Target.createTarget"); n != 2 {
-		t.Fatalf("%d windows, want 2", n)
+	for _, iface := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		g.r.Request(req("d1", iface, "https://host.example/f"))
+	}
+	g.r.Request(req("d2", "a", "https://host.example/g")) // waits: eight windows for the host
+	if n := g.count("Target.createTarget"); n != 8 {
+		t.Fatalf("%d windows, want 8", n)
 	}
 	g.said()
 	g.r.Cancel("d1")
 	g.sync()
-	if n := g.count("Target.closeTarget"); n != 2 {
-		t.Fatalf("%d windows closed, want d1's two", n)
+	if n := g.count("Target.closeTarget"); n != 8 {
+		t.Fatalf("%d windows closed, want d1's eight", n)
 	}
-	if n := g.count("Target.createTarget"); n != 3 {
+	if n := g.count("Target.createTarget"); n != 9 {
 		t.Fatal("the waiting job did not start")
 	}
 	g.advance(10 * time.Minute)

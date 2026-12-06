@@ -42,7 +42,7 @@ function ownerOf({ tabJobs, jobs, ifaceByStore }, { tabId, windowId, cookieStore
 // "replay" (a recipe is there), "waiting" (another job is recording this site's
 // recipe first, or the site already has MAX_WINDOWS resolver windows open) or
 // "record" (first visit to the site).
-const MAX_WINDOWS = 2;
+const MAX_WINDOWS = 8;
 function startChoice(job, hasRecipe, jobs) {
   if (hasRecipe && job.learn) return "endLearn";
   jobs = [...jobs]; // once: the resolver passes a Map's values(), which a second spread finds empty

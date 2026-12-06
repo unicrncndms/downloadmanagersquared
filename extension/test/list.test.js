@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { linesNote, finishedVerdict, moveBefore, statusLine, problemLinks, viaLinks, seedLine, bulkActions, addSubmits, finished, collapsed, finishedSummary, badgeOf, seenAfter } = require("../lib/list.js");
+const { linesNote, finishedVerdict, moveBefore, statusLine, extractView, problemLinks, viaLinks, seedLine, bulkActions, addSubmits, finished, collapsed, finishedSummary, badgeOf, seenAfter } = require("../lib/list.js");
 
 // The engine's section for a status; a test of what needs the user says "needs".
 const SECTION = { running: "active", verifying: "active", metadata: "active", checking: "active", seeding: "seeding", queued: "queued",
@@ -20,11 +20,13 @@ test("the status line is short: percent and sizes, with speed and time left whil
   assert.equal(statusLine(dl("c", "running", { size: -1, done: 3e6, speed: 1e6, eta: -1 })).left, "3.0 MB");
 });
 
-test("a Download as folder counts its files on the second line", () => {
-  const d = dl("a", "running", { size: 42e9, done: 13e9, speed: 1, eta: 1, note: "412 of 1,280 files extracted", folder: { on: true, into: "E:\\x", files: 412, of: 1280 } });
-  assert.equal(statusLine(d).sub, "412 / 1,280 files");
-  const rar = dl("r", "running", { size: 42e9, done: 13e9, folder: { on: true, into: "E:\\x", files: 1203, of: 0 } });
-  assert.equal(statusLine(rar).sub, "1,203 files extracted");
+test("a Download as folder's file count is on the extraction line, not the download's", () => {
+  const folder = { on: true, into: "E:/x", files: 412, of: 1280, phase: "Extracting", extracted: 1, extractEta: 0 };
+  const d = dl("a", "running", { size: 42e9, done: 13e9, speed: 1, eta: 1, note: "412 of 1,280 files extracted", folder });
+  assert.equal(statusLine(d).sub, "");
+  assert.equal(extractView([d]).text, "Extraction · 0% · 412 of 1,280 files");
+  const rar = dl("r", "running", { size: 42e9, done: 13e9, folder: { ...folder, files: 1203, of: 0 } });
+  assert.equal(extractView([rar]).text, "Extraction · 0% · 1,203 files extracted");
 });
 
 test("an error takes the status line's place", () => {

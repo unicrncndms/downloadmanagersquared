@@ -142,7 +142,10 @@ function extractView(items, eta) {
   }
   const d = items[0];
   if (items.length !== 1 || !d.folder.phase) return null;
-  return line(d.folder.extracted, d.size, d.folder.phase, d.folder.extractEta);
+  // A RAR's count of files is only known once it is done: until then, how many so far.
+  const f = d.folder, n = (v) => v.toLocaleString("en-US");
+  const files = f.of > 0 ? `${n(f.files)} of ${n(f.of)} files` : f.files > 0 ? `${n(f.files)} files extracted` : "";
+  return line(f.extracted, d.size, f.phase, f.extractEta, files);
 }
 
 // mirrorRows are a download's mirrors for Details: host, which interfaces
@@ -234,10 +237,10 @@ function statusLine(d) {
   if (d.size > 0) left = `${Math.round(percent(d))}% · ${progressText(d.done, d.size)}`;
   else if (d.done > 0) left = fmtBytes(d.done);
   const right = d.status === "running" ? `↓ ${fmtSpeed(d.speed)} · ${fmtETA(d.eta)} left` : "";
+  // The extraction's file count is not here: it belongs to the extraction line (extractView).
   const f = d.kind !== "torrent" && d.folder;
-  // A RAR's count of files is only known once it is done: until then, how many so far.
-  const sub = f && f.on && f.into && f.of > 0 ? `${f.files.toLocaleString("en-US")} / ${f.of.toLocaleString("en-US")} files`
-    : f && f.on && f.into && f.files > 0 ? `${f.files.toLocaleString("en-US")} files extracted`
+  const counted = f && f.on && f.into && (f.of > 0 || f.files > 0);
+  const sub = counted ? ""
     : d.note && d.note !== "complete" ? d.note
     : d.status === "running" && d.limitedBy ? `limited to ${fmtSpeed(d.limitedTo)} by ${d.limitedBy}`
     : d.status === "running" && d.slowWhy ? d.slowWhy : "";

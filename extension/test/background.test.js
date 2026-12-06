@@ -711,12 +711,12 @@ test("two connections of one site: one records, the other waits and then replays
 test("the engine going away opens no window for a connection that was still waiting", async () => {
   const b = load();
   await b.settle();
-  b.connect([1, 2, 3].map((n) => ({ id: "i" + n, present: true, socksPort: 5000 + n })));
+  b.connect([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ id: "i" + n, present: true, socksPort: 5000 + n })));
   b.Resolver.recipes["site.test"] = { steps: [{ tag: "a", text: "Next", wait: 1000 }], downloadWait: 1000 };
-  for (const n of [1, 2, 3]) b.Engine.emit("resolve", { id: "d1", iface: "i" + n, ifaceName: "Line " + n, pageUrl: PAGE });
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) b.Engine.emit("resolve", { id: "d1", iface: "i" + n, ifaceName: "Line " + n, pageUrl: PAGE });
   await b.settle();
   const creates = () => b.calls.filter((c) => c[0] === "windows.create").length;
-  assert.equal(b.Resolver.jobs.get("d1|i3").mode, "waiting", "the cap of two windows holds the third");
+  assert.equal(b.Resolver.jobs.get("d1|i9").mode, "waiting", "the cap of eight windows holds the ninth");
   const before = creates();
   b.Engine.setConnected(false, "engine disconnected");
   await b.settle();
