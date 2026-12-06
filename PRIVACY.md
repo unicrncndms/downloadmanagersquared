@@ -37,6 +37,7 @@ Each of these sees the public IP address of the connection used, as any site you
 - **Private Internet Access**, only if you set it up: your login, the server list and the tunnels go to PIA.
 - **Public DNS resolvers**, only for a connection that has no DNS server of its own: Cloudflare (1.1.1.1) and Google (8.8.8.8), or over IPv6 2606:4700:4700::1111 and 2001:4860:4860::8888. They see the names that connection looks up.
 - **stun.cloudflare.com**, only when you use *Test if they are separate lines*: one request per connection, to learn its public IP address and find connections that share one.
+- **Cloudflare (1.1.1.1)**, once per new Chromium resolver context, DMS² checks the public IP address seen from that context and from its assigned SOCKS proxy. It logs whether the addresses match.
 - **GitHub**, once a day: the engine asks `api.github.com` for the latest release's version, to show *Update available*. The request carries no data about you or your downloads. Setup's *Add to …* opens the browser's extension store. When you press *Update now*, the engine verifies the DMS² release signature over the version, zip name and SHA-256 listed by GitHub, then downloads the zip and checks it against that digest. See [SECURITY.md](SECURITY.md).
 
 ## Contact

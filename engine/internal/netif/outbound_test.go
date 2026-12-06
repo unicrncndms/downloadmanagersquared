@@ -29,6 +29,7 @@ import (
 //	engine/settings.go    the torrent port probe: listens only
 //	window/window.go      the Downloads window's bridge (WebView2 is Microsoft's, not listed)
 //	cdp/launch.go         starts the engine's own Chromium (its traffic is Chromium's)
+//	resolver/exitcheck.go compares the Chromium context's exit with a request through its local SOCKS proxy
 //	install/, winutil/    start local programs (installer, browser, explorer); no network of their own
 var outboundFiles = map[string][]string{
 	"install/install.go":       {"exec"},
@@ -43,6 +44,7 @@ var outboundFiles = map[string][]string{
 	"netif/stun.go":            {"resolve"},
 	"pia/pia.go":               {"client", "request", "transport"},
 	"portmap/portmap.go":       {"request"},
+	"resolver/exitcheck.go":    {"client", "transport"},
 	"socks/socks.go":           {"listen"},
 	"torrent/session.go":       {"resolve"},
 	"tunnel/tunnel.go":         {"listen"},
