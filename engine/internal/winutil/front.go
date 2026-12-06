@@ -1,6 +1,9 @@
 package winutil
 
 import (
+	"errors"
+	"runtime"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -17,6 +20,10 @@ var (
 	pCreateWindowExW          = user32.NewProc("CreateWindowExW")
 	pDestroyWindow            = user32.NewProc("DestroyWindow")
 	pShowWindow               = user32.NewProc("ShowWindow")
+	pShowWindowAsync          = user32.NewProc("ShowWindowAsync")
+	pIsIconic                 = user32.NewProc("IsIconic")
+	pPeekMessage              = user32.NewProc("PeekMessageW")
+	pGetWindowLong            = user32.NewProc("GetWindowLongW")
 	pGetForegroundWindow      = user32.NewProc("GetForegroundWindow")
 	pGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
 	pAttachThreadInput        = user32.NewProc("AttachThreadInput")
@@ -59,7 +66,19 @@ func frontOwner(near windows.Handle) (windows.Handle, func()) {
 
 // takeForeground brings h to the front, sharing the foreground window's input
 // for the moment it takes.
-func takeForeground(h uintptr) {
+func takeForeground(h uintptr) bool {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	// AttachThreadInput requires a message queue, including on an RPC thread.
+	var msg struct {
+		window         uintptr
+		id             uint32
+		wParam, lParam uintptr
+		time           uint32
+		x, y           int32
+		private        uint32
+	}
+	pPeekMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
 	fg, _, _ := pGetForegroundWindow.Call()
 	cur, _, _ := pGetCurrentThreadId.Call()
 	var other uintptr
@@ -72,7 +91,8 @@ func takeForeground(h uintptr) {
 		}
 	}
 	pBringWindowToTop.Call(h)
-	pSetForegroundWindow.Call(h)
+	ok, _, _ := pSetForegroundWindow.Call(h)
+	return ok != 0 || IsForeground(h)
 }
 
 // foregroundIsOurs: the window in front belongs to this process.
@@ -108,34 +128,61 @@ func IsForeground(h uintptr) bool {
 	return fg != 0 && fg == h
 }
 
-var pEnumWindows = user32.NewProc("EnumWindows")
+type topWindow struct {
+	handle        uintptr
+	pid           uint32
+	visible, tool bool
+}
 
-// FrontWindowAt brings the visible top-level window of process pid whose
-// top-left corner is at x,y to the front, as a dialog is brought (a window a
-// background process shows stays behind the one in front). False: no such
-// window.
-func FrontWindowAt(pid uint32, x, y int) bool {
-	var found uintptr
-	cb := windows.NewCallback(func(h, _ uintptr) uintptr {
-		var p uint32
-		pGetWindowThreadProcessId.Call(h, uintptr(unsafe.Pointer(&p)))
-		if p != pid {
-			return 1
+func firstBrowserWindow(list []topWindow, pid uint32) uintptr {
+	for _, w := range list {
+		if pid != 0 && w.pid == pid && w.visible && !w.tool {
+			return w.handle
 		}
-		if v, _, _ := pIsWindowVisible.Call(h); v == 0 {
-			return 1
-		}
-		var r struct{ Left, Top, Right, Bottom int32 }
-		if ok, _, _ := pGetWindowRect.Call(h, uintptr(unsafe.Pointer(&r))); ok != 0 && int(r.Left) == x && int(r.Top) == y {
-			found = h
-			return 0
-		}
-		return 1
-	})
-	pEnumWindows.Call(cb, 0)
-	if found == 0 {
-		return false
 	}
-	takeForeground(found)
-	return true
+	return 0
+}
+
+var enumTopWindow = windows.NewCallback(func(h uintptr, list *[]topWindow) uintptr {
+	var pid uint32
+	pGetWindowThreadProcessId.Call(h, uintptr(unsafe.Pointer(&pid)))
+	visible, _, _ := pIsWindowVisible.Call(h)
+	style, _, _ := pGetWindowLong.Call(h, ^uintptr(19)) // GWL_EXSTYLE (-20)
+	*list = append(*list, topWindow{h, pid, visible != 0, style&wsExToolWindow != 0})
+	return 1
+})
+
+// FrontBrowserWindow raises the first visible non-tool top-level window of
+// pid in EnumWindows z-order. The caller must keep the process open.
+func FrontBrowserWindow(pid uint32) error {
+	var list []topWindow
+	windows.EnumWindows(enumTopWindow, unsafe.Pointer(&list))
+	h := firstBrowserWindow(list, pid)
+	if h == 0 || !windowOwnedBy(h, pid) {
+		return errors.New("no browser window found")
+	}
+	if iconic, _, _ := pIsIconic.Call(h); iconic != 0 {
+		pShowWindowAsync.Call(h, windows.SW_RESTORE)
+		// Let the browser process the restore before taking the foreground.
+		for until := time.Now().Add(250 * time.Millisecond); iconic != 0; {
+			if time.Now().After(until) {
+				return errors.New("browser window did not restore")
+			}
+			time.Sleep(10 * time.Millisecond)
+			iconic, _, _ = pIsIconic.Call(h)
+		}
+	}
+	if !windowOwnedBy(h, pid) {
+		return errors.New("no browser window found")
+	}
+	if !takeForeground(h) {
+		return errors.New("could not focus the browser window")
+	}
+	return nil
+}
+
+func windowOwnedBy(h uintptr, pid uint32) bool {
+	var owner uint32
+	pGetWindowThreadProcessId.Call(h, uintptr(unsafe.Pointer(&owner)))
+	return owner == pid
 }

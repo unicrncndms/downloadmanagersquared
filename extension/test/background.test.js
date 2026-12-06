@@ -621,7 +621,7 @@ test("a container stays fenced until its remove resolved, and a failed remove is
 });
 
 // A challenge page that reloads itself while a person solves it: the window is
-// never moved, raised or minimized under them. Only a page that reports no
+// raised once and never moved or minimized under them. Only a page that reports no
 // captcha in time counts as solved (as engine/internal/resolver's loop does).
 test("a captcha that reloads is left alone, recording or replaying", async () => {
   const b = load();
@@ -637,7 +637,8 @@ test("a captcha that reloads is left alone, recording or replaying", async () =>
     b.advance(6000);
     await b.settle();
   }
-  assert.deepEqual(updates(), [], "the record window was touched");
+  assert.deepEqual(updates().map((o) => ({ ...o })), [{ focused: true, drawAttention: true }],
+    "the record window must be raised once without changing its bounds");
   assert.equal(b.calls.filter((c) => c[0] === "notifications.create" && /captcha/.test(c[1].title)).length, 1);
 
   const c = load();

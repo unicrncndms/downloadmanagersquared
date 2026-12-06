@@ -124,25 +124,63 @@ func ShellOpen(target string) error {
 	return windows.ShellExecute(0, verb, t, nil, nil, windows.SW_SHOWNORMAL)
 }
 
-// ParentExe is the exe of the process that started this one, skipping a
-// cmd.exe in between (Chromium starts native hosts through one).
-func ParentExe() (string, error) {
-	pid := windows.GetCurrentProcessId()
-	var exe string
-	for range 3 {
-		ppid, err := parentPID(pid)
-		if err != nil {
-			return "", err
-		}
-		if exe, err = ProcessImage(ppid); err != nil {
-			return "", err
-		}
-		if !strings.EqualFold(filepath.Base(exe), "cmd.exe") {
-			break
-		}
-		pid = ppid
+// BrowserProcess holds the browser process open while its PID is in use.
+type BrowserProcess struct {
+	Exe    string
+	PID    uint32
+	handle windows.Handle
+}
+
+func (p *BrowserProcess) Close() { windows.CloseHandle(p.handle) }
+
+// OpenBrowserParent finds the process that started the host, skipping any
+// cmd.exe in between (Chromium starts native hosts through one). A nonempty
+// hostExe also verifies that the starting PID belongs to the expected host.
+func OpenBrowserParent(hostPID uint32, hostExe string) (*BrowserProcess, error) {
+	return openBrowserParent(hostPID, hostExe, 3)
+}
+
+func openBrowserParent(childPID uint32, childExe string, depth int) (*BrowserProcess, error) {
+	child, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, childPID)
+	if err != nil {
+		return nil, err
 	}
-	return exe, nil
+	defer windows.CloseHandle(child)
+	if childExe != "" {
+		if exe, err := processImage(child); err != nil || !strings.EqualFold(exe, childExe) {
+			return nil, errors.New("pipe client is not the native host")
+		}
+	}
+	pid, err := parentPID(childPID)
+	if err != nil {
+		return nil, err
+	}
+	parent, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return nil, err
+	}
+	// Windows keeps the recorded parent PID after exit. Reject a newer
+	// process that inherited the PID before we could open it.
+	var childStart, parentStart, exit, kernel, user windows.Filetime
+	if windows.GetProcessTimes(child, &childStart, &exit, &kernel, &user) != nil ||
+		windows.GetProcessTimes(parent, &parentStart, &exit, &kernel, &user) != nil ||
+		parentStart.Nanoseconds() > childStart.Nanoseconds() {
+		windows.CloseHandle(parent)
+		return nil, errors.New("parent process could not be verified")
+	}
+	exe, err := processImage(parent)
+	if err != nil {
+		windows.CloseHandle(parent)
+		return nil, err
+	}
+	if strings.EqualFold(filepath.Base(exe), "cmd.exe") {
+		defer windows.CloseHandle(parent)
+		if depth == 1 {
+			return nil, errors.New("browser parent not found")
+		}
+		return openBrowserParent(pid, "", depth-1)
+	}
+	return &BrowserProcess{Exe: exe, PID: pid, handle: parent}, nil
 }
 
 func parentPID(pid uint32) (uint32, error) {
@@ -168,6 +206,10 @@ func ProcessImage(pid uint32) (string, error) {
 		return "", err
 	}
 	defer windows.CloseHandle(h)
+	return processImage(h)
+}
+
+func processImage(h windows.Handle) (string, error) {
 	buf := make([]uint16, windows.MAX_LONG_PATH)
 	n := uint32(len(buf))
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {

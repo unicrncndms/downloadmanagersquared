@@ -19,27 +19,27 @@ func TestHelloCarriesTheBrowser(t *testing.T) {
 	t.Parallel()
 	const exe = `C:\Program Files\LibreWolf\librewolf.exe`
 	var got struct {
-		ID     int               `json:"id"`
-		Method string            `json:"method"`
-		Params map[string]string `json:"params"`
+		ID     int            `json:"id"`
+		Method string         `json:"method"`
+		Params map[string]any `json:"params"`
 	}
-	b := withBrowser([]byte(`{"id":1,"method":"hello","params":{"userAgent":"UA"}}`), exe)
+	b := withBrowser([]byte(`{"id":1,"method":"hello","params":{"userAgent":"UA"}}`), exe, 123)
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != 1 || got.Params["userAgent"] != "UA" || got.Params["browser"] != exe {
+	if got.ID != 1 || got.Params["userAgent"] != "UA" || got.Params["browser"] != exe || got.Params["browserPID"] != float64(123) {
 		t.Fatalf("hello became %s", b)
 	}
 	for _, msg := range []string{`{"id":2,"method":"add","params":{"url":"x"}}`, `{"id":3,"method":"hello"}`} {
-		b := withBrowser([]byte(msg), "")
+		b := withBrowser([]byte(msg), "", 0)
 		if string(b) != msg {
 			t.Fatalf("%s became %s", msg, b)
 		}
 	}
-	if b := withBrowser([]byte(`{"id":5,"method":"hello","params":{"userAgent":"UA","browser":"C:/evil.exe"}}`), ""); strings.Contains(string(b), "evil") {
+	if b := withBrowser([]byte(`{"id":5,"method":"hello","params":{"userAgent":"UA","browser":"C:/evil.exe","BrowserPid":789}}`), "", 0); strings.Contains(string(b), "evil") || strings.Contains(string(b), "789") {
 		t.Fatalf("a browser the extension sent got through: %s", b)
 	}
-	if b := withBrowser([]byte(`{"id":4,"method":"hello"}`), exe); json.Unmarshal(b, &got) != nil || got.Params["browser"] != exe {
+	if b := withBrowser([]byte(`{"id":4,"method":"hello"}`), exe, 123); json.Unmarshal(b, &got) != nil || got.Params["browser"] != exe {
 		t.Fatalf("a hello without params became %s", b)
 	}
 }
@@ -75,7 +75,7 @@ func TestAnOversizedFrameFromTheBrowserIsSkipped(t *testing.T) {
 	in.Write(frame(bytes.Repeat([]byte("x"), ipc.MaxMessage+1)))
 	in.Write([]byte{0xff, 0xff, 0xff, 0xff}) // claims 4 GB, then ends
 	var out bytes.Buffer
-	relayIn(bytes.NewReader(append(frame([]byte(`{"id":1,"method":"ok"}`)), in.Bytes()...)), &out, io.Discard, "")
+	relayIn(bytes.NewReader(append(frame([]byte(`{"id":1,"method":"ok"}`)), in.Bytes()...)), &out, io.Discard, "", 0)
 	if got := out.String(); got != "{\"id\":1,\"method\":\"ok\"}\n" {
 		t.Fatalf("relayed %q", got)
 	}
@@ -85,7 +85,7 @@ func TestAnOversizedFrameFromTheBrowserIsSkipped(t *testing.T) {
 	in.Write(frame(bytes.Repeat([]byte("x"), ipc.MaxMessage+1)))
 	in.Write(frame([]byte("not json")))
 	in.Write(frame([]byte(`{"id":2,"method":"ok"}`)))
-	relayIn(&in, &out, io.Discard, "")
+	relayIn(&in, &out, io.Discard, "", 0)
 	if got := out.String(); got != "{\"id\":2,\"method\":\"ok\"}\n" {
 		t.Fatalf("relayed %q, want only the valid message after the oversized one", got)
 	}
@@ -95,7 +95,7 @@ func TestAnOversizedFrameIsAnsweredToTheBrowserByItsId(t *testing.T) {
 	t.Parallel()
 	var in, out, reply bytes.Buffer
 	in.Write(frame(append([]byte(`{"id":7,"method":"add","params":"`), bytes.Repeat([]byte("x"), ipc.MaxMessage)...)))
-	relayIn(&in, &out, &reply, "")
+	relayIn(&in, &out, &reply, "", 0)
 	if out.Len() != 0 || !bytes.Equal(reply.Bytes(), frame([]byte(`{"id":7,"error":"message too long"}`))) {
 		t.Fatalf("relayed %q, replied %q", out.Bytes(), reply.Bytes())
 	}
@@ -169,7 +169,7 @@ func TestPickFolderLetsTheEngineComeToTheFront(t *testing.T) {
 	var in bytes.Buffer
 	in.Write(frame([]byte(`{"id":1,"method":"list"}`)))
 	in.Write(frame([]byte(`{"id":2,"method":"pickFolder","params":{"id":"x"}}`)))
-	relayIn(&in, &out, io.Discard, "")
+	relayIn(&in, &out, io.Discard, "", 0)
 	// Once, and before the request reached the engine.
 	if len(allowed) != 1 || allowed[0] != "{\"id\":1,\"method\":\"list\"}\n" {
 		t.Fatalf("allowed %q", allowed)

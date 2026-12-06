@@ -5,6 +5,7 @@
 | Method | Side effects and reads | Returned data or events | Coverage |
 | --- | --- | --- | --- |
 | `hello` | Keeps client metadata and browser identity | Engine settings and browser integration metadata | [E-HELLO-BROWSER](security/attack-surface.md#e-hello-browser-hello-names-a-browser-exe-that-the-engine-later-starts) |
+| `frontBrowserWindow` | Verifies the calling browser against the native host pipe peer. Restores and raises the browser process's first visible non-tool top-level window in z-order. Limited to one attempt per second per connection | Ack only | `TestFrontBrowserWindowRequiresHelloAndLimitsRepeatCalls`, `TestFirstBrowserWindowUsesZOrderAndSkipsOtherWindows` |
 | `getState` | Reads queue, paths, interfaces and provider status | Snapshot with filenames, paths and network metadata | [E-RPC-READBACK](security/attack-surface.md#e-rpc-readback-what-each-read-only-method-returns-to-a-hostile-caller) |
 | `watch` | Subscribes to state and sends a snapshot | Same snapshot as getState, in events | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |
 | `unwatch` | Switches client to badge events | Running count and IDs needing attention | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |

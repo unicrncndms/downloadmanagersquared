@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -49,15 +50,17 @@ func main() {
 	}
 	defer conn.Close()
 	// The engine opens pages in the browser that started this host.
-	browser, err := winutil.ParentExe()
-	if err != nil {
-		browser = ""
+	var browser string
+	var browserPID uint32
+	if parent, err := winutil.OpenBrowserParent(windows.GetCurrentProcessId(), ""); err == nil {
+		browser, browserPID = parent.Exe, parent.PID
+		defer parent.Close()
 	}
 
 	// Both relays write to the browser: one write per frame, one writer at a time.
 	out := &lockedWriter{w: os.Stdout}
 	done := make(chan struct{}, 2)
-	go func() { relayIn(in, conn, out, browser); done <- struct{}{} }()
+	go func() { relayIn(in, conn, out, browser, browserPID); done <- struct{}{} }()
 	go func() { relayOut(conn, out); done <- struct{}{} }()
 	<-done
 }
@@ -116,7 +119,7 @@ const maxToBrowser = 1 << 20
 // relayIn passes the browser's messages to the engine as JSON lines, until either
 // side closes. Messages that aren't JSON are skipped; one longer than the
 // engine reads is answered to the browser (reply) with an error, if its id shows.
-func relayIn(from io.Reader, to io.Writer, reply io.Writer, browser string) {
+func relayIn(from io.Reader, to io.Writer, reply io.Writer, browser string, browserPID uint32) {
 	for {
 		msg, err := readFrame(from, ipc.MaxMessage-1) // -1: the newline
 		if errors.Is(err, errTooLong) {
@@ -129,7 +132,7 @@ func relayIn(from io.Reader, to io.Writer, reply io.Writer, browser string) {
 			return
 		}
 		var buf bytes.Buffer
-		if json.Compact(&buf, withBrowser(msg, browser)) != nil {
+		if json.Compact(&buf, withBrowser(msg, browser, browserPID)) != nil {
 			continue
 		}
 		if m := method(msg); m == "pickFolder" || m == "pickSaveFolder" || m == "pickDir" || m == "browseFolder" {
@@ -226,10 +229,9 @@ func method(msg []byte) string {
 	return req.Method
 }
 
-// withBrowser adds the browser's exe to the extension's hello. The exe is only
-// ever the host's own finding: with none, any the extension sent is dropped,
-// since the engine starts the browser that exe names.
-func withBrowser(msg []byte, exe string) []byte {
+// withBrowser adds the browser's exe and PID to the extension's hello. They
+// come from the host, since the engine can start that exe and raise its window.
+func withBrowser(msg []byte, exe string, pid uint32) []byte {
 	var req struct {
 		ID     json.RawMessage            `json:"id"`
 		Method string                     `json:"method"`
@@ -238,16 +240,21 @@ func withBrowser(msg []byte, exe string) []byte {
 	if json.Unmarshal(msg, &req) != nil || req.Method != "hello" {
 		return msg
 	}
-	if exe == "" {
-		if _, sent := req.Params["browser"]; !sent {
-			return msg
+	changed := false
+	for name := range req.Params {
+		if strings.EqualFold(name, "browser") || strings.EqualFold(name, "browserPID") {
+			delete(req.Params, name)
+			changed = true
 		}
-		delete(req.Params, "browser")
-	} else {
+	}
+	if exe != "" {
 		if req.Params == nil {
 			req.Params = map[string]json.RawMessage{}
 		}
 		req.Params["browser"], _ = json.Marshal(exe)
+		req.Params["browserPID"], _ = json.Marshal(pid)
+	} else if !changed {
+		return msg
 	}
 	b, err := json.Marshal(req)
 	if err != nil {

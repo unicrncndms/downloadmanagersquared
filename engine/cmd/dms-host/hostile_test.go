@@ -64,11 +64,12 @@ func TestHelloBrowserIsAlwaysTheHosts(t *testing.T) {
 		`{"id":1,"method":"hello","params":["browser","C:\\evil.exe"]}`,
 		`{"id":1,"method":"hello","params":{"browser":"C:\\evil.exe"}}`,
 		`{"id":1,"method":"hello","params":{"browser":"C:\\evil.exe","browser":"C:\\evil2.exe"}}`,
+		`{"id":1,"method":"hello","params":{"BROWSER":"C:\\evil.exe","browserPID":789,"BrowserPid":790}}`,
 		`{"id":1,"method":"hello","params":{"x":{"browser":"C:\\evil.exe"},"userAgent":"UA"}}`,
 		`{"id":1,"method":"hello","params":null}`,
 	} {
 		var out bytes.Buffer
-		relayIn(bytes.NewReader(frame([]byte(msg))), &out, io.Discard, exe)
+		relayIn(bytes.NewReader(frame([]byte(msg))), &out, io.Discard, exe, 123)
 		if out.Len() == 0 {
 			continue // refused as unusable: nothing reached the engine
 		}
@@ -80,8 +81,8 @@ func TestHelloBrowserIsAlwaysTheHosts(t *testing.T) {
 		}
 		var b string
 		json.Unmarshal(got.Params["browser"], &b)
-		if b != exe {
-			t.Fatalf("%s became %s: the engine would start %q", msg, out.Bytes(), b)
+		if b != exe || string(got.Params["browserPID"]) != "123" || got.Params["BROWSER"] != nil || got.Params["BrowserPid"] != nil {
+			t.Fatalf("%s became %s: want the host's exe and PID", msg, out.Bytes())
 		}
 	}
 }
@@ -99,7 +100,7 @@ func TestEveryPickFolderFromTheBrowserGrantsTheForeground(t *testing.T) {
 		in.Write(frame([]byte(`{"id":1,"method":"pickFolder"}`)))
 	}
 	in.Write(frame([]byte(`{"id":2,"method":"add"}`)))
-	relayIn(&in, &out, io.Discard, "")
+	relayIn(&in, &out, io.Discard, "", 0)
 	if grants != 5 || strings.Count(out.String(), "\n") != 6 {
 		t.Fatalf("%d grants, relayed %q", grants, out.String())
 	}
