@@ -214,15 +214,15 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 @container (max-width: 1055.9px) { .windowed #list > .card { margin-inline: var(--s2); } }
 #list > .card, #listExits > .motion-exit > .card {
   padding-inline: calc(var(--pad-l) - var(--s2) - 1px); }
-/* The header's tools end where the list's speeds and buttons end, in a window wider than the list (1200px). */
+/* The header's tools end where the list's speeds and buttons end. */
 .windowed header { padding-inline: 24px; }
-.windowed:not(.detailing) header { padding-right: max(24px, calc(100% - 1176px)); }
+.windowed:not(.detailing) header { padding-right: 24px; }
 /* Landscape (a wide Downloads window): a download on one band. The tile; the name over how far and how long;
    the squares in a column of their own; the speed over the buttons. The squares take what the text columns leave,
-   up to full size; the list stays at most 1200px wide, from the left edge. It starts where full-size squares fit beside the
+   up to full size; the list takes the window's whole width. It starts where full-size squares fit beside the
    text (300px: a name and three connection tiles), so the squares keep their size when the layout changes. */
 @container (min-width: 1056px) {
-  :is(#list, #listExits) > *, .windowed :is(#list, #listExits) > * { --lw: min(100cqw, 1200px); --pad-l: 24px; --pad-r: calc(100cqw - var(--lw) + 24px);
+  :is(#list, #listExits) > *, .windowed :is(#list, #listExits) > * { --lw: 100cqw; --pad-l: 24px; --pad-r: calc(100cqw - var(--lw) + 24px);
     --sq: round(down, clamp(3px, calc((var(--lw) - 48px - var(--tile-sm) - 300px - 136px - 3 * var(--s3) + var(--sq-gap)) / 32 - var(--sq-gap)), 14px), var(--px)); }
   .card { grid-template-columns: var(--tile-sm) minmax(300px, 1fr) var(--gw) 136px; row-gap: 2px; }
   .card > .n { grid-area: 1 / 1; }
