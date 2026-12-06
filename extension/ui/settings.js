@@ -417,10 +417,11 @@ function renderAccents(s) {
   const picker = el("input", { type: "color", value: chosen || pageAccent(s) || "#1d4ed8", "aria-label": "Custom colour" });
   picker.addEventListener("change", () => setAccent(picker.value, "Accent colour saved"));
   $("accents").replaceChildren(
-    radio(!chosen, { class: "follow", onclick: () => setAccent("", "Accent follows the browser's theme") }, "Follow the browser's theme"),
-    ...ACCENT_PRESETS.map(([name, c]) => radio(chosen === c,
-      { title: name, "aria-label": name, style: `background:${c}`, onclick: () => setAccent(c, `Accent: ${name}`) })),
-    el("label", { title: "Custom colour" }, picker, custom ? "Custom" : "Other…"));
+    el("div", { class: "swatches" },
+      ...ACCENT_PRESETS.map(([name, c]) => radio(chosen === c,
+        { title: name, "aria-label": name, style: `background:${c}`, onclick: () => setAccent(c, `Accent: ${name}`) })),
+      el("label", { title: "Custom colour" }, picker, custom ? "Custom" : "Other…")),
+    radio(!chosen, { class: "follow", onclick: () => setAccent("", "Accent follows the browser's theme") }, "Follow the browser's theme"));
 }
 
 // Folder rules: each one listed with Remove; a new one is a match and a folder

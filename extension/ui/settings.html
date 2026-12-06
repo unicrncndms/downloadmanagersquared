@@ -303,7 +303,7 @@
             </select></div>
           <div class="setting wide"><span>Accent colour
             <span class="info" tabindex="0" data-tip="Browser themes without a colour of their own leave it blue."></span></span>
-            <div class="swatches" id="accents" role="group" aria-label="Accent colour"></div></div>
+            <div class="accents" id="accents" role="group" aria-label="Accent colour"></div></div>
           <div class="setting"><label for="sTint">Tint the background with the accent</label>
             <span class="tint"><input type="range" id="sTint" min="0" max="50" step="5" data-setting><output id="sTintOut" for="sTint"></output></span></div>
           <div class="setting"><label for="sSpeedUnit">Show speeds in</label>
@@ -317,15 +317,9 @@
       <div class="group">
         <h3>Help and privacy</h3>
         <div class="fields">
-          <div class="setting"><span>Version</span><span id="aboutVersion" class="muted"></span></div>
-          <div class="setting wide"><span>Updates</span>
+          <div class="setting wide"><span>Version <span id="aboutVersion" class="muted"></span></span>
             <span class="buttons"><button id="checkUpdate">Check for updates</button><button id="updateNow" class="primary" hidden>Update now</button>
               <button id="updateExt" hidden>Update the extension</button> <span id="updateStatus" class="muted" role="status"></span></span></div>
-          <div class="setting wide" id="extRow" hidden><span>Browser extension</span>
-            <span class="buttons" id="extButtons"></span></div>
-          <div class="setting" id="extOptRow" hidden><label for="sNoExt">Use DMS² without a browser extension
-            <span class="note">The Downloads window stops offering to add it.</span></label>
-            <span class="ctl"><span class="state" aria-hidden="true"></span><input type="checkbox" class="sw" role="switch" id="sNoExt" data-setting></span></div>
           <div class="setting wide"><span>Help</span>
             <span class="buttons"><button id="openLog">Open log</button><button id="openData">Open data folder</button>
               <a href="#" data-guide="">Guide</a><a href="#" data-releases>Release notes</a></span></div>
@@ -333,6 +327,11 @@
               <span class="info" tabindex="0" data-tip="What the log and Copy diagnostics leave out, so you can send them in for help. Off: everything is written as it is. Standard: passwords, links' paths, file names and your public IP; the sites you download from stay, as they help find a problem with one. Increased: the sites too, to send it to anyone without reading it first. Lines already in the log stay as they are."></span>
               <span class="note">What the log leaves out.</span></span>
             <select id="sLogPrivacy" data-setting></select></div>
+          <div class="setting wide" id="extRow" hidden><span>Browser extension</span>
+            <span class="buttons" id="extButtons"></span></div>
+          <div class="setting" id="extOptRow" hidden><label for="sNoExt">Use DMS² without a browser extension
+            <span class="note">The Downloads window stops offering to add it.</span></label>
+            <span class="ctl"><span class="state" aria-hidden="true"></span><input type="checkbox" class="sw" role="switch" id="sNoExt" data-setting></span></div>
           <div class="setting"><span>Default settings</span>
             <span><button id="restoreAsk">Restore defaults…</button></span></div>
         </div>
