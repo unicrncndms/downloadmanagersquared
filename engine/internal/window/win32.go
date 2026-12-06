@@ -134,11 +134,13 @@ func registerClass() error {
 	return classErr
 }
 
-// wndProc takes lParam as a pointer, as WM_GETMINMAXINFO's is.
-func wndProc(hwnd, m, wp uintptr, lp unsafe.Pointer) uintptr {
+// wndProc takes lParam as a number: most messages pack coordinates or flags in it,
+// and a small one typed as a pointer makes the runtime stop the process when it
+// copies this stack. Only WM_GETMINMAXINFO's is a pointer.
+func wndProc(hwnd, m, wp, lp uintptr) uintptr {
 	vv, ok := views.Load(hwnd)
 	if !ok {
-		r, _, _ := pDefWindowProc.Call(hwnd, m, wp, uintptr(lp))
+		r, _, _ := pDefWindowProc.Call(hwnd, m, wp, lp)
 		return r
 	}
 	v := vv.(*view)
@@ -166,12 +168,12 @@ func wndProc(hwnd, m, wp uintptr, lp unsafe.Pointer) uintptr {
 		return 0
 	case wmGetMinMaxInfo:
 		if s := minSize.Load(); s != nil {
-			mm := (*minMaxInfo)(lp)
+			mm := (*minMaxInfo)(*(*unsafe.Pointer)(unsafe.Pointer(&lp)))
 			mm.minTrackSize = point{s[0], s[1]}
 		}
 		return 0
 	}
-	r, _, _ := pDefWindowProc.Call(hwnd, m, wp, uintptr(lp))
+	r, _, _ := pDefWindowProc.Call(hwnd, m, wp, lp)
 	return r
 }
 
