@@ -42,7 +42,8 @@ func (e *Engine) startOwnResolver() {
 		Start: func(ev resolver.Events) (*resolver.Driver, resolver.Browser, error) {
 			return resolver.Start(exe, profile, ev)
 		},
-		Idle: 2 * time.Minute,
+		Idle:      2 * time.Minute,
+		ExitProbe: resolver.ProbeExit,
 	}
 	e.mu.Lock()
 	e.own = r

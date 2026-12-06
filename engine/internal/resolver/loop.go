@@ -68,6 +68,8 @@ type Resolver struct {
 	Start   func(Events) (*Driver, Browser, error) // e.g. Start(exe, dir, ev)
 	Idle    time.Duration
 	Screen  func() Bounds // where a shown window goes
+	// ExitProbe, if set, runs once in the background for a new context: ProbeExit.
+	ExitProbe func(d *Driver, contextID, name string, socksPort int)
 
 	// For tests: the clock and timers.
 	now   func() time.Time
@@ -83,6 +85,7 @@ type Resolver struct {
 	ifaces   map[string]bool // interfaces with a context
 	out      []func()        // hooks to run once the lock is released
 	q        *queue          // the browser's events, see driver
+	probed   map[string]int  // the proxy port each interface's exit check ran for
 }
 
 type job struct {
@@ -404,6 +407,13 @@ func (r *Resolver) launch(j *job, mode string) {
 		return
 	}
 	r.ifaces[j.iface] = true
+	if r.ExitProbe != nil && r.probed[j.iface] != j.socksPort {
+		if r.probed == nil {
+			r.probed = map[string]int{}
+		}
+		r.probed[j.iface] = j.socksPort
+		go r.ExitProbe(d, ctx, j.ifaceName, j.socksPort)
+	}
 	j.mode, j.step, j.recordFrom, j.recorded = mode, 0, 0, nil
 	j.measured, j.budgetFor = map[int]int64{}, -1
 	visible := mode == "record"
