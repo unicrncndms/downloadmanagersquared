@@ -562,10 +562,20 @@ func TestRetiringPIAStartHoldsItsServerUntilRegistrationReturns(t *testing.T) {
 	}
 }
 
-func TestUnconfirmedExtraRegistrationKeepsThatServerTiedToItsPath(t *testing.T) {
+func TestUnconfirmedPIARegistrationExpiresOrClearsOnPathRemoval(t *testing.T) {
 	t.Parallel()
+	t.Run("expiry", func(t *testing.T) {
+		testUnconfirmedPIARegistration(t, false, piaUnconfirmedLife+time.Second)
+	})
+	t.Run("path removal", func(t *testing.T) {
+		testUnconfirmedPIARegistration(t, true, time.Minute)
+	})
+}
+
+func testUnconfirmedPIARegistration(t *testing.T, removePath bool, advance time.Duration) {
+	t.Helper()
 	f := vpntest.NewPIA(t, false, 2)
-	f.UnconfirmedKey = func(cn string) bool { return cn == "s1.example.com" }
+	f.UnconfirmedKey = func(cn string) bool { return cn == "s1.example.com" && f.Keys.Load() == 2 }
 	r := piaRig(t, f, "lo", "lo2")
 	r.iface("lo").PIATunnels = 2
 	r.iface("lo2").Usable = false
@@ -583,12 +593,18 @@ func TestUnconfirmedExtraRegistrationKeepsThatServerTiedToItsPath(t *testing.T) 
 	if !ok {
 		t.Fatal("the first tunnel lost service")
 	}
-	r.iface("lo").PIATunnels = 1
 	r.iface("lo2").Usable = true
 	r.tick(time.Now())
 	second := r.status(t, "lo2", time.Now())
 	if !strings.Contains(second.Err, "did not confirm") || f.Keys.Load() != 2 {
 		t.Fatalf("another path tried an unconfirmed server: %+v, %d accepted keys", second, f.Keys.Load())
+	}
+	if removePath {
+		r.iface("lo").PIATunnels = 1
+	}
+	r.tick(time.Now().Add(advance))
+	if _, ok := r.Up(paths.Tunnel("lo2")); !ok {
+		t.Fatalf("another path could not use the released server: %+v", r.status(t, "lo2", time.Now()))
 	}
 	if current, ok := r.Up(paths.Tunnel("lo")); !ok || current.Client != first.Client {
 		t.Fatal("the first tunnel restarted or lost service")

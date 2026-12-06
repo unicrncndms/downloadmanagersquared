@@ -20,9 +20,15 @@ import (
 )
 
 const (
-	piaTokenLife   = 20 * time.Hour // PIA's tokens last 24
-	piaRegionsLife = 6 * time.Hour
+	piaTokenLife       = 20 * time.Hour // PIA's tokens last 24
+	piaRegionsLife     = 6 * time.Hour
+	piaUnconfirmedLife = 2 * time.Minute
 )
+
+type unconfirmedRegistration struct {
+	owner   *entry
+	expires time.Time
+}
 
 // piaProvider is PIA, the provider of every interface's tunnel that has no
 // imported config, once the user signs in. It makes a new config (and key) at
@@ -30,13 +36,13 @@ const (
 type piaProvider struct {
 	t             *Tunnels
 	api           pia.API
-	region        string                // the one the user picked, "" = the lowest latency
-	acct          *account              // nil: not signed in
-	servers       map[*entry]pia.Server // held through start and device retirement, even after removal
-	uncertain     map[string]string     // unconfirmed server registrations, by server CN to owning path
-	legacyLatency sync.Mutex            // slot 1's shared region measurements
-	extraLatency  sync.Mutex            // share fallback measurements without blocking slot 1
-	logins        sync.Mutex            // one login at a time, so starts that come together share its token
+	region        string                             // the one the user picked, "" = the lowest latency
+	acct          *account                           // nil: not signed in
+	servers       map[*entry]pia.Server              // held through start and device retirement, even after removal
+	uncertain     map[string]unconfirmedRegistration // by server CN
+	legacyLatency sync.Mutex                         // slot 1's shared region measurements
+	extraLatency  sync.Mutex                         // share fallback measurements without blocking slot 1
+	logins        sync.Mutex                         // one login at a time, so starts that come together share its token
 }
 
 // account is a PIA login and what it has learned.
@@ -276,21 +282,25 @@ func (p *piaProvider) config(ctx context.Context, te *entry, b *netif.Binding) (
 	// Keep the reservation until an in-flight registration returns, even if
 	// reconciliation removes the entry. AddKey has its own HTTP deadline.
 	k, err := p.api.AddKey(context.WithoutCancel(ctx), b.DialContext, srv, token, pub)
-	if err != nil {
-		p.t.mu.Lock()
+	p.t.mu.Lock()
+	if err == nil {
+		delete(p.uncertain, srv.CN)
+	} else {
 		var uncertain *pia.UnconfirmedRegistration
-		if errors.As(err, &uncertain) {
+		if p.t.tunnels[te.id] == te && errors.As(err, &uncertain) {
 			// A pending registration can still take over a server after our
 			// HTTP request has ended. Only this path may retry that server.
 			if p.uncertain == nil {
-				p.uncertain = make(map[string]string)
+				p.uncertain = make(map[string]unconfirmedRegistration)
 			}
-			p.uncertain[srv.CN] = te.id
+			p.uncertain[srv.CN] = unconfirmedRegistration{owner: te, expires: time.Now().Add(piaUnconfirmedLife)}
 		}
 		if te.slot == 1 && a.token == token {
 			a.token = "" // maybe it expired early: log in again next time
 		}
-		p.t.mu.Unlock()
+	}
+	p.t.mu.Unlock()
+	if err != nil {
 		return tunnel.Config{}, nil, err
 	}
 	cfg, err := tunnel.ParseConf(k.Conf(priv, srv))
@@ -342,7 +352,7 @@ func (p *piaProvider) reserveServer(ctx context.Context, te *entry, region pia.R
 	// A first tunnel can reclaim a server from an extra, but must wait for
 	// that device or registration to retire before registering its own key.
 	for _, srv := range servers {
-		if owner := p.uncertain[srv.CN]; owner != "" && owner != te.id {
+		if p.unconfirmedForOtherPathLocked(srv.CN, te) {
 			continue
 		}
 		if other := p.holderLocked(srv); other != nil && other.slot > 1 && p.t.tunnels[other.id] == other {
@@ -354,7 +364,7 @@ func (p *piaProvider) reserveServer(ctx context.Context, te *entry, region pia.R
 		}
 	}
 	for _, srv := range servers {
-		if owner := p.uncertain[srv.CN]; owner != "" && owner != te.id {
+		if p.unconfirmedForOtherPathLocked(srv.CN, te) {
 			return pia.Server{}, errors.New("PIA did not confirm an earlier key registration in " + region.Name + ". Pick another region for this connection")
 		}
 	}
@@ -377,12 +387,16 @@ func (p *piaProvider) holderLocked(srv pia.Server) *entry {
 
 func (p *piaProvider) freeServerLocked(te *entry, region pia.Region, skip string) (pia.Server, bool) {
 	for _, s := range region.WG() {
-		owner := p.uncertain[s.CN]
-		if s.CN != skip && (owner == "" || owner == te.id) && p.holderLocked(s) == nil {
+		if s.CN != skip && !p.unconfirmedForOtherPathLocked(s.CN, te) && p.holderLocked(s) == nil {
 			return s, true
 		}
 	}
 	return pia.Server{}, false
+}
+
+func (p *piaProvider) unconfirmedForOtherPathLocked(server string, te *entry) bool {
+	owner := p.uncertain[server].owner
+	return owner != nil && owner != te
 }
 
 func (p *piaProvider) holdLocked(te *entry, region pia.Region, srv pia.Server) {

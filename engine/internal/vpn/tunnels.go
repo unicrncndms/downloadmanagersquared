@@ -257,6 +257,13 @@ func (t *Tunnels) socksPath(te *entry) socks.Path {
 
 func (t *Tunnels) removeEntryLocked(te *entry) {
 	delete(t.tunnels, te.id)
+	if te.prov == provider(t.pia) {
+		for server, mark := range t.pia.uncertain {
+			if mark.owner == te {
+				delete(t.pia.uncertain, server)
+			}
+		}
+	}
 	t.stopLocked(te)
 	if te.socks != nil {
 		srv := te.socks
@@ -294,6 +301,11 @@ func (t *Tunnels) sync(now time.Time) {
 func (t *Tunnels) syncLocked(now time.Time) {
 	if t.ctx.Err() != nil {
 		return
+	}
+	for server, mark := range t.pia.uncertain {
+		if !now.Before(mark.expires) {
+			delete(t.pia.uncertain, server)
+		}
 	}
 	t.pia.addWanted()
 	for _, te := range t.tunnels {
