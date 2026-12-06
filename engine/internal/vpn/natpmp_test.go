@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"downloadmanagersquared/engine/internal/paths"
 	"fmt"
 	"net/netip"
 	"testing"
@@ -34,7 +35,7 @@ func (r *rig) upWithoutWaiting(t *testing.T) {
 	waitFor(t, "the tunnel to come up", 30*time.Second, func() bool {
 		time.Sleep(10 * time.Millisecond) // not Wait: a tunnel that is up starts its probe at once
 		r.Tick(time.Now(), r.ifaces)
-		_, ok := r.Up("lo")
+		_, ok := r.Up(paths.Tunnel("lo"))
 		return ok
 	})
 }
@@ -49,7 +50,7 @@ func TestImportedTunnelForwardsAPortByNATPMPAsSoonAsItIsUp(t *testing.T) {
 	if tcp, udp, probes := f.Counts(); tcp != 1 || udp != 1 || probes != 1 {
 		t.Fatalf("mapped TCP %d and UDP %d times after %d probes, want once each", tcp, udp, probes)
 	}
-	if up, _ := r.Up("lo"); up.Port != 51234 {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 51234 {
 		t.Fatalf("torrents would listen on %d, want 51234", up.Port)
 	}
 }
@@ -70,7 +71,7 @@ func TestNATPMPLeaseIsRenewedAtHalfItsLifeForAnHourOnOnePort(t *testing.T) {
 		t.Fatalf("an hour later: %d TCP mappings, %d probes; want one every 30 s after a single probe", tcp, probes)
 	}
 	at := start.Add(time.Hour + time.Second)
-	if up, _ := r.Up("lo"); up.Port != 51234 || r.status(t, "lo", at).Incoming != "reachable" {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 51234 || r.status(t, "lo", at).Incoming != "reachable" {
 		t.Fatalf("after an hour: port %d, %q", up.Port, r.status(t, "lo", at).Incoming)
 	}
 	// Unrenewed, the port is gone with its lease.
@@ -115,7 +116,7 @@ func TestAChangedNATPMPPortIsTheOneToListenOn(t *testing.T) {
 	r.waitUp(t)
 	f.Set(func(f *vpntest.PMP) { f.Public = 52000 })
 	r.tick(time.Now().Add(30 * time.Second))
-	if up, _ := r.Up("lo"); up.Port != 52000 {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 52000 {
 		t.Fatalf("after the port changed torrents would listen on %d, want 52000", up.Port)
 	}
 }
@@ -140,7 +141,7 @@ func TestGatewayWithoutNATPMPIsOutgoingOnlyAndNotAskedAgain(t *testing.T) {
 	if _, _, probes := f.Counts(); probes != 0 {
 		t.Fatal("asked again before the tunnel restarted")
 	}
-	if up, _ := r.Up("lo"); up.Port != 0 {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 0 {
 		t.Fatalf("torrents on a tunnel without NAT-PMP would listen on %d", up.Port)
 	}
 }
@@ -149,7 +150,7 @@ func TestRefusedUDPStillForwardsTCP(t *testing.T) {
 	t.Parallel()
 	r, _, _ := pmpTunnel(t, func(f *vpntest.PMP) { f.RefuseUDP = true })
 	r.waitUp(t)
-	up, _ := r.Up("lo")
+	up, _ := r.Up(paths.Tunnel("lo"))
 	if s := r.status(t, "lo", time.Now()); up.Port != 51234 || s.Incoming != "reachable" {
 		t.Fatalf("with UDP refused: port %d, %q", up.Port, s.Incoming)
 	}
@@ -167,12 +168,12 @@ func TestATunnelRestartAsksNATPMPAgain(t *testing.T) {
 	}
 	f.Set(func(f *vpntest.PMP) { f.Silent = true })
 	restart()
-	if up, _ := r.Up("lo"); up.Port != 0 || r.status(t, "lo", time.Now()).Incoming == "reachable" {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 0 || r.status(t, "lo", time.Now()).Incoming == "reachable" {
 		t.Fatalf("a new tunnel start kept the old one's port %d", up.Port)
 	}
 	f.Set(func(f *vpntest.PMP) { f.Silent = false })
 	restart()
-	if up, _ := r.Up("lo"); up.Port != 51234 {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 51234 {
 		t.Fatalf("after a restart: port %d", up.Port)
 	}
 	if _, _, probes := f.Counts(); probes != 2 {
@@ -251,7 +252,7 @@ func TestATypedInPortWinsAndNATPMPIsNeverAsked(t *testing.T) {
 	if s.Incoming != "forwarded" || s.ForwardedPort != 41000 {
 		t.Fatalf("tunnel shown as incoming %q, port %d; want forwarded, 41000", s.Incoming, s.ForwardedPort)
 	}
-	if up, _ := r.Up("lo"); up.Port != 41000 {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 41000 {
 		t.Fatalf("torrents would listen on %d, want 41000", up.Port)
 	}
 
@@ -261,7 +262,7 @@ func TestATypedInPortWinsAndNATPMPIsNeverAsked(t *testing.T) {
 	}
 	r.tick(time.Now())
 	s = r.status(t, "lo", time.Now())
-	if up, _ := r.Up("lo"); up.Port != 51234 || s.Incoming != "reachable" || s.ForwardedPort != 0 {
+	if up, _ := r.Up(paths.Tunnel("lo")); up.Port != 51234 || s.Incoming != "reachable" || s.ForwardedPort != 0 {
 		t.Fatalf("after clearing the port: listening on %d, %q, port %d; want NAT-PMP's 51234", up.Port, s.Incoming, s.ForwardedPort)
 	}
 }

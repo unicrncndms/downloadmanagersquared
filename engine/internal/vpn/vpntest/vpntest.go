@@ -113,6 +113,9 @@ type PIA struct {
 	// Germany splits the servers: "nl" keeps the first, a region "de"
 	// (Germany) gets the rest. Set it before the server list is read.
 	Germany bool
+	// BeforeKey can delay or reject registration on a particular server.
+	// Set it before signing in.
+	BeforeKey func(cn, pub string) bool
 }
 
 // NewPIA is a region "nl" (Netherlands) of n WireGuard servers. If it forwards
@@ -164,6 +167,10 @@ func NewPIA(t testing.TB, forwards bool, n int) *PIA {
 		pub := r.URL.Query().Get("pubkey")
 		cn, _, _ := net.SplitHostPort(r.Host)
 		s := servers[cn]
+		if f.BeforeKey != nil && !f.BeforeKey(cn, pub) {
+			json.NewEncoder(w).Encode(map[string]string{"status": "ERROR"})
+			return
+		}
 		if r.URL.Query().Get("pt") != "TOKEN" || s == nil || s.T.AddPeer(pub, netip.MustParsePrefix("10.9.0.2/32")) != nil {
 			json.NewEncoder(w).Encode(map[string]string{"status": "ERROR"})
 			return

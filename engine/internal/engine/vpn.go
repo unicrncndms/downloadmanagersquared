@@ -59,7 +59,7 @@ func (e *Engine) vpnIfacesLocked() []vpn.Iface {
 
 // tunnelUpLocked is whether an interface's tunnel is up.
 func (e *Engine) tunnelUpLocked(ifaceID string) bool {
-	_, ok := e.vpn.Up(ifaceID)
+	_, ok := e.vpn.Up(paths.Tunnel(ifaceID))
 	return ok
 }
 

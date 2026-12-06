@@ -336,8 +336,7 @@ func (s pathSource) Binding(id string) (paths.Binding, error) {
 }
 
 func (s pathSource) Tunnel(pathID string) (paths.Stack, bool) {
-	ifaceID, _ := paths.IfaceOf(pathID)
-	tn, ok := s.e.vpn.Up(ifaceID)
+	tn, ok := s.e.vpn.Up(pathID)
 	if !ok {
 		return paths.Stack{}, false
 	}

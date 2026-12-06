@@ -2,6 +2,7 @@ package vpn
 
 import (
 	"bytes"
+	"downloadmanagersquared/engine/internal/paths"
 	"io"
 	"net"
 	"net/http"
@@ -57,7 +58,7 @@ func TestATunnelWithAnIPv6EndpointRunsOverAnIPv6OnlyInterface(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.waitUp(t)
-		up, _ := r.Up("lo")
+		up, _ := r.Up(paths.Tunnel("lo"))
 		req, _ := http.NewRequest(http.MethodGet, "http://203.0.113.1/vpn.bin", nil)
 		req.Header.Set("Range", "bytes=0-9")
 		resp, err := up.Client.Do(req)
@@ -86,7 +87,7 @@ func TestPIAIsNotStartedOnAnIPv6OnlyInterface(t *testing.T) {
 	for range 3 {
 		r.tick(time.Now())
 	}
-	if _, ok := r.Up("lo"); ok {
+	if _, ok := r.Up(paths.Tunnel("lo")); ok {
 		t.Fatal("a PIA tunnel came up on an IPv6-only interface")
 	}
 	if s := r.status(t, "lo", time.Now()); s.Err != "PIA needs IPv4" || s.State == "up" || s.State == "connecting" {
