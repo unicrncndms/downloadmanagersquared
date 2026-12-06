@@ -333,7 +333,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 // elements: [{ tag, id, text, selector }] in document order; `selectors` says what querySelector returns, by selector text.
-function pageWith(elements, { selectors = {}, throwOn = () => false } = {}) {
+function pageWith(elements, { selectors = {}, tails = {}, throwOn = () => false } = {}) {
   const clicked = [];
   const els = elements.map((e) => ({
     tagName: e.tag.toUpperCase(), id: e.id || "", innerText: e.text, isConnected: true, disabled: false, value: "", title: "", e,
@@ -350,7 +350,7 @@ function pageWith(elements, { selectors = {}, throwOn = () => false } = {}) {
       if (throwOn(sel)) throw new SyntaxError("not a valid selector");
       return selectors[sel] !== undefined ? els.find((x) => x.e === selectors[sel]) || null : null;
     },
-    querySelectorAll: (sel) => els.filter((x) => x.tagName.toLowerCase() === sel),
+    querySelectorAll: (sel) => tails[sel] ? els.filter((x) => tails[sel].includes(x.e)) : els.filter((x) => x.tagName.toLowerCase() === sel),
     elementFromPoint: () => null,
   };
   const ctx = vm.createContext({
@@ -377,6 +377,15 @@ test("X-RESOLVER-INJECT: pinned, with no selector hit the first same-tag element
   p.replay({ tag: "a", id: "", text: "Download", selector: "a:nth-of-type(2)" });
   await wait(60);
   assert.deepEqual(p.clicked, [ad]);
+});
+
+test("X-RESOLVER-INJECT: a path recorded in another browser (its first levels differ) finds the one element at the same tail, not the first of that text", async () => {
+  const ad = { tag: "a", text: "Download", k: "ad" }, real = { tag: "a", text: "Download", k: "real" };
+  const tail = "div:nth-of-type(2) > ul:nth-of-type(1) > li:nth-of-type(1) > a:nth-of-type(1)";
+  const p = pageWith([ad, real], { tails: { [tail]: [real] } });
+  p.replay({ tag: "a", id: "", text: "Download", selector: "body:nth-of-type(1) > div:nth-of-type(7) > " + tail });
+  await wait(60);
+  assert.deepEqual(p.clicked, [real]);
 });
 
 test("X-RESOLVER-INJECT: an element with another text, or another tag, is never clicked", async () => {

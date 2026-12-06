@@ -85,6 +85,15 @@
     let el = null;
     try { el = document.querySelector(step.selector); } catch (e) { /* bad selector */ }
     if (visible(el) && sameText(el)) return el;
+    // The same place in another browser's page: the first levels of the path differ (extra or missing
+    // elements near the top), the tail does not. Only one match with the same text is taken.
+    const parts = typeof step.selector === "string" && step.selector.length <= 2000 ? step.selector.split(" > ") : [];
+    for (let n = Math.min(parts.length - 1, 12); n >= 3; n--) {
+      let hits = [];
+      try { hits = [...document.querySelectorAll(parts.slice(-n).join(" > "))]; } catch (e) { break; }
+      const ok = hits.filter((c) => visible(c) && sameText(c));
+      if (ok.length === 1) return ok[0];
+    }
     if (step.text) {
       for (const c of document.querySelectorAll(step.tag)) {
         if (visible(c) && textOf(c) === step.text) return c;
