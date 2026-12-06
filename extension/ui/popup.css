@@ -206,6 +206,8 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 var(--s3); backgrou
 .windowed :is(#list, #listExits) > * { --pad-l: min(calc((100cqw - var(--gw)) / 2), 24px); --pad-r: calc(100cqw - var(--gw) - var(--pad-l)); }
 /* Inset the panels while keeping the content aligned with the section headings and progress squares. */
 #list > .card { margin-inline: var(--s2) calc(var(--pad-r) - var(--pad-l) + var(--s2)); }
+/* A window narrower than the landscape layout fills its width: the squares keep their size, the speed and buttons sit at the right edge. */
+@container (max-width: 1055.9px) { .windowed #list > .card { margin-inline: var(--s2); } }
 #list > .card, #listExits > .motion-exit > .card {
   padding-inline: calc(var(--pad-l) - var(--s2) - 1px); }
 /* The header's tools end where the list's speeds and buttons end, in a window wider than the list (1200px). */
