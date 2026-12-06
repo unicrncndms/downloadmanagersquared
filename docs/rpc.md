@@ -30,7 +30,7 @@ The pipe is `\\.\pipe\downloadmanagersquared-<SID of the user>`, open to that us
 
 ### Hello, and the version check
 
-The extension's background sends `hello` first (`extension/background/engine.js`). The Downloads window never does (`extension/ui/host.js`): it asks for `getState`, `getSettings`, `getAutostart`, `version` and `recipes` instead, and so it is not "the extension" for the rest of this page. `dms-host` adds `params.browser`, the exe of the browser that started it, from its own parent process, and drops one the extension sent when it finds none (`withBrowser` in `engine/cmd/dms-host/main.go`).
+The extension's background sends `hello` first (`extension/background/engine.js`). The Downloads window never does (`extension/ui/host.js`): it asks for `getState`, `getSettings`, `getAutostart`, `version` and `recipes` instead, and so it is not "the extension" for the rest of this page. `dms-host` supplies `params.browser` and `params.browserPID` from the process that started it. It strips any values for those fields supplied by the extension (`withBrowser` in `engine/cmd/dms-host/main.go`).
 
 The native host advertises wait-only reconnect with its `nativeHost` event (data `{"waitForEngine":true}`). After tray Quit, the extension opens a new port with `{"waitForEngine":true}` as its first frame. The host waits for a pipe without spawning the engine. When it sends `engineReady`, the extension sends `hello`. Start DMS² replaces that port with a normal one. An older host that does not advertise the capability keeps the previous behavior.
 
@@ -42,7 +42,7 @@ An older engine answers `unknown method "<name>"` to a method it does not have. 
 
 See [Engine RPC side effects](rpc-side-effects.md) for the read, write, launch, prompt and response audit.
 
-Every method works for every client but two. `quit` and `restartCost` answer `not for the browser extension` to a connection that has said `hello` (ADR 0009, `errNotForExtension`); the installer and the tray call them over the pipe (`engine/cmd/dms-engine/install.go`). Nothing else is refused by who asks.
+`quit` and `restartCost` answer `not for the browser extension` to a connection that has said `hello` (ADR 0009, `errNotForExtension`); the installer and the tray call them over the pipe (`engine/cmd/dms-engine/install.go`). `frontBrowserWindow` requires a hello whose browser exe and PID match the parent browser of the native host on that named pipe connection.
 
 The last column of each table says who calls the method today:
 
@@ -182,7 +182,8 @@ The extension that resolves links (Firefox) and the engine's own resolver (Chrom
 
 | Method | Arguments | Answer | Errors | Called by |
 |---|---|---|---|---|
-| `hello` | `userAgent`, `version` (the extension's), `resolves` (bool: can resolve; left out means yes), and `browser` from dms-host | `{settings, state, autostart, version, clash}` | | background |
+| `hello` | `userAgent`, `version` (the extension's), `resolves` (bool: can resolve; left out means yes), and `browser` and `browserPID` from dms-host | `{settings, state, autostart, version, clash}` | | background |
+| `frontBrowserWindow` | none | nothing; repeated calls within one second on the same connection are acknowledged without raising again | browser identity could not be verified, no browser window was found, or the window could not be restored or focused | background |
 | `getState` | none | the state (below) | | window |
 | `watch` | none | nothing; the whole `state` event follows at once | | background |
 | `unwatch` | none | nothing; from now on the client gets `badge` events | | background |

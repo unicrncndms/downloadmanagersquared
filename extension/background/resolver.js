@@ -238,14 +238,17 @@ const Resolver = {
     };
   },
 
-  // Brings a minimized window out, once. A window already shown is the
-  // person's: it isn't moved, sized or raised again (a captcha breaks under that).
-  async show(job, extra) {
+  // Brings a minimized window out. A window already shown keeps its bounds.
+  // A new captcha can raise it even when it was already shown.
+  async show(job, captcha = false) {
     try {
       const win = await browser.windows.get(job.windowId);
-      if (win.state !== "minimized") return;
-      await browser.windows.update(job.windowId, { state: "normal" });
-      await browser.windows.update(job.windowId, { ...this.shownBounds(), focused: true, ...extra });
+      if (win.state !== "minimized" && !captcha) return;
+      const bounds = win.state === "minimized" ? this.shownBounds() : {};
+      if (win.state === "minimized") await browser.windows.update(job.windowId, { state: "normal" });
+      const focus = captcha ? { focused: true, drawAttention: true } : { focused: true };
+      await browser.windows.update(job.windowId, { ...bounds, ...focus });
+      if (captcha) await Engine.call("frontBrowserWindow").catch(() => {});
     } catch (e) { /* window already closed */ }
   },
 
@@ -431,7 +434,7 @@ const Resolver = {
     // A page can toggle its captcha at will: the window is raised and the user told once a minute per job.
     if (job.captchaTold && Date.now() - job.captchaTold < 60000) return;
     job.captchaTold = Date.now();
-    this.show(job, { drawAttention: true });
+    this.show(job, true);
     notify("DMS² needs you to solve a captcha", `${job.host} asks for a captcha on ${job.ifaceName}. The window is open; DMS² continues once it's solved.`);
   },
 

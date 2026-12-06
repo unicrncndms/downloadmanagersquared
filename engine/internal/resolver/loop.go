@@ -441,11 +441,12 @@ func (r *Resolver) touch(j *job, why string) {
 
 // show brings a minimized window out, once. A window already shown is the
 // person's: it isn't moved, sized or raised again (a captcha breaks under that).
-func (r *Resolver) show(j *job, focus bool) {
+func (r *Resolver) show(j *job, focus bool) error {
 	if r.d != nil && j.minimized {
-		r.d.Show(j.tab, r.screen(), focus)
 		j.minimized = false
+		return r.d.Show(j.tab, r.screen(), focus)
 	}
+	return nil
 }
 
 // secondChance: a step out of time in a minimized window gets one more go
@@ -656,7 +657,17 @@ func (r *Resolver) captchaShown(j *job) {
 	r.clearTimer(j, "effect")
 	j.clicked = nil
 	r.touch(j, "the captcha wasn't solved in time")
-	r.show(j, true)
+	if r.d != nil {
+		var err error
+		if j.minimized {
+			err = r.show(j, true)
+		} else {
+			err = r.d.Focus(j.tab)
+		}
+		if err != nil {
+			log.Printf("resolver: could not focus the captcha window: %v", err)
+		}
+	}
 	r.notify("DMS² needs you to solve a captcha", j.host+" asks for a captcha on "+j.ifaceName+". The window is open; DMS² continues once it's solved.")
 }
 

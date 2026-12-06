@@ -59,13 +59,14 @@ type event struct {
 // queue. Events and answers keep their order; the "latest" picture (the
 // state, the badge) is one slot that a newer one replaces.
 type Conn struct {
-	c      net.Conn
-	mu     sync.Mutex // guards the queue
-	q      []queued
-	latest []byte
-	wake   chan struct{}
-	done   chan struct{}
-	once   sync.Once
+	c       net.Conn
+	peerPID uint32     // kernel-reported named pipe client, zero for in-memory clients
+	mu      sync.Mutex // guards the queue
+	q       []queued
+	latest  []byte
+	wake    chan struct{}
+	done    chan struct{}
+	once    sync.Once
 }
 
 type queued struct {
@@ -181,10 +182,27 @@ func (c *Conn) Close() error {
 	return c.c.Close()
 }
 
+// NativeHostBrowser verifies the named pipe peer and opens the process that
+// started it. In-memory connections have no pipe peer.
+func (c *Conn) NativeHostBrowser() (*winutil.BrowserProcess, error) {
+	if c.peerPID == 0 {
+		return nil, errors.New("no named pipe client process")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return winutil.OpenBrowserParent(c.peerPID, filepath.Join(filepath.Dir(self), "dms-host.exe"))
+}
+
 // NewConn wraps an accepted connection; Serve does this for each client, and
 // tests for one end of a net.Pipe.
 func NewConn(c net.Conn) *Conn {
 	cn := &Conn{c: c, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	if f, ok := c.(interface{ Fd() uintptr }); ok {
+		// Read the identity before the connection can close and free the handle.
+		windows.GetNamedPipeClientProcessId(windows.Handle(f.Fd()), &cn.peerPID)
+	}
 	go cn.writer()
 	return cn
 }

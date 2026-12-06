@@ -383,7 +383,7 @@ func TestACaptchaShowsTheWindowAndHoldsTheBudgetUntilSolved(t *testing.T) {
 }
 
 // A challenge page that reloads itself while a person solves it: the window
-// is never moved, sized, raised or minimized under them, and there is one
+// is raised once and never moved, sized or minimized under them, and there is one
 // notification. Only a page that reports no captcha in time counts as solved.
 func TestACaptchaThatReloadsIsLeftAlone(t *testing.T) {
 	// Recording: the window is the person's from the start.
@@ -397,8 +397,8 @@ func TestACaptchaThatReloadsIsLeftAlone(t *testing.T) {
 		g.load("tab1", "ctx1", "https://host.example/f")
 		g.advance(6 * time.Second)
 	}
-	if g.count("Browser.setWindowBounds") != bounds || g.count("Target.activateTarget") != raised {
-		t.Fatal("the record window was touched during the captcha")
+	if g.count("Browser.setWindowBounds") != bounds || g.count("Target.activateTarget") != raised+1 {
+		t.Fatal("the record window was not raised once without changing its bounds")
 	}
 	if s := g.said(); strings.Count(s, "solve a captcha") != 1 {
 		t.Fatalf("notifications: %q, want one", s)

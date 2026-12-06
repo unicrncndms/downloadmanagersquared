@@ -216,13 +216,21 @@ func (d *Driver) Show(target string, b Bounds, focus bool) error {
 	if !focus {
 		return nil
 	}
-	_, err = d.call("", "Target.activateTarget", map[string]any{"targetId": target})
-	// The browser is a background process: Windows keeps its window behind the
-	// one in front unless it is given the foreground.
-	if d.pid != 0 {
-		winutil.FrontWindowAt(d.pid, b.Left, b.Top)
+	return d.Focus(target)
+}
+
+// Focus activates the target's tab and raises its window without changing
+// its bounds. Chromium's activation raises it in z-order even when Windows
+// refuses it the foreground. This also avoids mixing DevTools DIP bounds
+// with Win32 rectangles, which are virtualized in the caller's DPI context.
+func (d *Driver) Focus(target string) error {
+	if _, err := d.call("", "Target.activateTarget", map[string]any{"targetId": target}); err != nil {
+		return err
 	}
-	return err
+	if d.pid != 0 {
+		return winutil.FrontBrowserWindow(d.pid)
+	}
+	return nil
 }
 
 // Cookie is a cookie to set (CDP's CookieParam).

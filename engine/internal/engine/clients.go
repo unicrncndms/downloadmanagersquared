@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -16,13 +17,49 @@ import (
 )
 
 type client struct {
-	extension bool
-	noResolve bool   // said resolves: false (no proxy.onRequest or containers): never sent a resolve
-	unwatch   bool   // said unwatch: gets a badge event, not the whole state
-	seq       int64  // higher = connected later
-	browser   string // the exe of the browser the extension runs in, from its hello
-	inProcess bool   // the Downloads window's Dial connection: its hello never names a browser exe
-	userAgent string // that browser's, from its hello
+	extension        bool
+	noResolve        bool   // said resolves: false (no proxy.onRequest or containers): never sent a resolve
+	unwatch          bool   // said unwatch: gets a badge event, not the whole state
+	seq              int64  // higher = connected later
+	browser          string // the exe of the browser the extension runs in, from its hello
+	browserPID       uint32 // checked against the pipe peer's parent before raising a window
+	lastBrowserFront time.Time
+	inProcess        bool   // the Downloads window's Dial connection: its hello never names a browser exe
+	userAgent        string // that browser's, from its hello
+}
+
+var errBrowserIdentity = errors.New("browser process is not verified")
+
+func (e *Engine) frontBrowserWindow(c *ipc.Conn, raw []byte, front func(*ipc.Conn, string, uint32) error) error {
+	if p, err := decode[map[string]json.RawMessage](raw); err != nil || len(p) != 0 {
+		return errors.New("frontBrowserWindow takes no params")
+	}
+	e.mu.Lock()
+	cl := e.clients[c]
+	if cl == nil || cl.inProcess || !cl.extension || cl.browserPID == 0 || cl.browser == "" {
+		e.mu.Unlock()
+		return errBrowserIdentity
+	}
+	if time.Since(cl.lastBrowserFront) < time.Second {
+		e.mu.Unlock()
+		return nil
+	}
+	cl.lastBrowserFront = time.Now()
+	exe, pid := cl.browser, cl.browserPID
+	e.mu.Unlock()
+	return front(c, exe, pid)
+}
+
+func frontConnectedBrowser(c *ipc.Conn, exe string, pid uint32) error {
+	browser, err := c.NativeHostBrowser()
+	if err != nil {
+		return errBrowserIdentity
+	}
+	defer browser.Close()
+	if browser.PID != pid || !strings.EqualFold(browser.Exe, exe) {
+		return errBrowserIdentity
+	}
+	return winutil.FrontBrowserWindow(browser.PID)
 }
 
 type resolveReq struct {

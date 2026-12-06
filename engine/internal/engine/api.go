@@ -102,10 +102,11 @@ type folderParams struct {
 }
 
 type helloParams struct {
-	UserAgent string `json:"userAgent"` // the extension's navigator.userAgent
-	Version   string `json:"version"`   // the extension's version
-	Browser   string `json:"browser"`   // the browser's exe, added by dms-host
-	Resolves  *bool  `json:"resolves"`  // can run a resolve; missing = yes (older builds)
+	UserAgent  string `json:"userAgent"`  // the extension's navigator.userAgent
+	Version    string `json:"version"`    // the extension's version
+	Browser    string `json:"browser"`    // the browser's exe, added by dms-host
+	BrowserPID uint32 `json:"browserPID"` // the browser's process, added by dms-host
+	Resolves   *bool  `json:"resolves"`   // can run a resolve; missing = yes (older builds)
 }
 
 type hello struct {
@@ -230,7 +231,10 @@ func (e *Engine) getTorrent(id string) (*torrent.Torrent, error) {
 // does. The extension's calls are checked against these names by
 // extension/test/protocol.test.js, which reads the keys from this file.
 var methods = map[string]handler{
-	"hello":    on(func(e *Engine, c *ipc.Conn, p helloParams) (any, error) { return e.hello(c, p), nil }),
+	"hello": on(func(e *Engine, c *ipc.Conn, p helloParams) (any, error) { return e.hello(c, p), nil }),
+	"frontBrowserWindow": func(e *Engine, c *ipc.Conn, raw json.RawMessage) (any, error) {
+		return nil, e.frontBrowserWindow(c, raw, frontConnectedBrowser)
+	},
 	"getState": bare(func(e *Engine) (any, error) { return e.Snapshot(), nil }),
 	// A client watches the list (gets every "state" event) until it says
 	// unwatch; then it gets a small "badge" event instead. Watching again sends
@@ -654,9 +658,11 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) any {
 	if cl := e.clients[c]; cl != nil {
 		if cl.inProcess {
 			p.Browser = "" // only dms-host's hello may name an exe the engine starts
+			p.BrowserPID = 0
 		}
 		first = !cl.inProcess && e.settings.ExtensionSeen != Version // the window's own hello is no extension
 		cl.extension, cl.browser, cl.userAgent = true, p.Browser, p.UserAgent
+		cl.browserPID = p.BrowserPID
 		cl.noResolve = p.Resolves != nil && !*p.Resolves
 	}
 	if p.UserAgent != "" {

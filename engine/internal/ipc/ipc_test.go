@@ -104,6 +104,42 @@ func TestDialReachesAnEngineOfTheSameUser(t *testing.T) {
 	c.Close()
 }
 
+func TestNativeHostBrowserRefusesADirectPipeClient(t *testing.T) {
+	testPipe(t)
+	ln, err := Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	type accepted struct {
+		conn net.Conn
+		err  error
+	}
+	accept := make(chan accepted, 1)
+	go func() {
+		c, err := ln.Accept()
+		accept <- accepted{c, err}
+	}()
+	peer, err := Dial(time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	server := <-accept
+	if server.err != nil {
+		t.Fatal(server.err)
+	}
+	c := NewConn(server.conn)
+	defer c.Close()
+	if c.peerPID != uint32(os.Getpid()) {
+		t.Fatalf("pipe client PID = %d, want %d", c.peerPID, os.Getpid())
+	}
+	if browser, err := c.NativeHostBrowser(); err == nil {
+		browser.Close()
+		t.Fatal("the test process was treated as the native host")
+	}
+}
+
 // Setup and the updater name the installed engine, which is not beside them.
 func TestUseEngineNamesTheEngineDialAccepts(t *testing.T) {
 	testPipe(t)
