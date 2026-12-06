@@ -269,7 +269,7 @@ func (r *Resolver) startChoice(j *job, hasRecipe bool) string {
 }
 
 func (r *Resolver) startOrQueue(j *job) {
-	switch choice := r.startChoice(j, r.Recipes.Get(j.host) != nil); choice {
+	switch choice := r.startChoice(j, r.Recipes.Get(j.recipeKey()) != nil); choice {
 	case "waiting":
 		j.mode = "waiting"
 	case "endLearn":
@@ -432,7 +432,7 @@ func (r *Resolver) launch(j *job, mode string) {
 		r.notify("Show DMS² how to get the link", "Click through "+j.host+" for "+j.ifaceName+" as you normally would. Your clicks are remembered for next time.")
 		r.touch(j, "")
 	} else {
-		r.setTimer(j, "overall", replayTimeout(r.Recipes.Get(j.host)), func() { r.fail(j, "timed out") })
+		r.setTimer(j, "overall", replayTimeout(r.Recipes.Get(j.recipeKey())), func() { r.fail(j, "timed out") })
 	}
 }
 
@@ -470,7 +470,7 @@ func (r *Resolver) secondChance(j *job, index int) bool {
 	}
 	j.retried[index] = true
 	r.show(j, false)
-	r.setTimer(j, "overall", replayTimeout(r.Recipes.Get(j.host)), func() { r.fail(j, "timed out") })
+	r.setTimer(j, "overall", replayTimeout(r.Recipes.Get(j.recipeKey())), func() { r.fail(j, "timed out") })
 	return true
 }
 
@@ -489,7 +489,7 @@ func (r *Resolver) budgetOut(j *job, index int, d time.Duration, why string) {
 }
 
 func (r *Resolver) steps(j *job) []Step {
-	if rec := r.Recipes.Get(j.host); rec != nil {
+	if rec := r.Recipes.Get(j.recipeKey()); rec != nil {
 		return rec.Steps
 	}
 	return nil
@@ -708,7 +708,7 @@ func (r *Resolver) captchaDone(j *job) {
 		r.d.Minimize(j.tab)
 		j.minimized = true
 	}
-	r.setTimer(j, "overall", replayTimeout(r.Recipes.Get(j.host)), func() { r.fail(j, "timed out") })
+	r.setTimer(j, "overall", replayTimeout(r.Recipes.Get(j.recipeKey())), func() { r.fail(j, "timed out") })
 	j.budgetFor = -1 // the step gets its budget afresh
 	r.sendStep(j)
 }
@@ -722,7 +722,7 @@ func (r *Resolver) sendStep(j *job) {
 	if j.step >= len(steps) {
 		// All clicks done: the site's timer runs, then the download should start.
 		var wait int64
-		if rec := r.Recipes.Get(j.host); rec != nil {
+		if rec := r.Recipes.Get(j.recipeKey()); rec != nil {
 			wait = rec.DownloadWait
 		}
 		r.armBudget(j, len(steps), budget(wait), "The download didn't start")
@@ -836,9 +836,9 @@ func (r *Resolver) finish(j *job, url, cookie string) {
 		}
 	}
 	if j.mode == "replay" {
-		if rec := r.Recipes.Get(j.host); rec != nil {
+		if rec := r.Recipes.Get(j.recipeKey()); rec != nil {
 			// The site's waits this time are the ones to expect next time.
-			if err := r.Recipes.Set(j.host, withMeasuredWaits(rec, j.measured, r.clock().Sub(j.lastClick).Milliseconds(), !j.lastClick.IsZero())); err != nil {
+			if err := r.Recipes.Set(j.recipeKey(), withMeasuredWaits(rec, j.measured, r.clock().Sub(j.lastClick).Milliseconds(), !j.lastClick.IsZero())); err != nil {
 				log.Printf("resolver: could not save the waits for %s: %v", j.host, err)
 			}
 		}
@@ -907,17 +907,23 @@ func (r *Resolver) correctPage(j *job) {
 	}
 }
 
+func (j *job) recipeKey() string { return RecipeKey(j.host, true) }
+
 func (r *Resolver) saveRecipe(j *job) {
 	if j.noRecorder && len(j.recorded) == 0 {
 		return // nothing was watched: the next connection records again
+	}
+	key := j.recipeKey()
+	if key == "" {
+		return
 	}
 	var wait int64
 	if !j.lastClick.IsZero() {
 		wait = r.clock().Sub(j.lastClick).Milliseconds()
 	}
-	rec := recorded(r.Recipes.Get(j.host), j.recordFrom, j.recorded, wait, r.clock())
+	rec := recorded(r.Recipes.Get(key), j.recordFrom, j.recorded, wait, r.clock())
 	rec.From = j.from
-	if err := r.Recipes.Set(j.host, rec); err != nil {
+	if err := r.Recipes.Set(key, rec); err != nil {
 		// The recipe still works until DMS² restarts, so say so.
 		log.Printf("resolver: could not save the recipe for %s: %v", j.host, err)
 		r.notify("DMS² could not save the clicks", "DMS² could not save the clicks for "+j.host+". They work until DMS² restarts.")

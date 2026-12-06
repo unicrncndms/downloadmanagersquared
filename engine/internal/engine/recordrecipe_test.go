@@ -45,27 +45,39 @@ func call(t *testing.T, e *Engine, x *fakeExtension, method string, params any) 
 	}
 }
 
-func TestRecordRecipeIsOfferedOnlyWhenTheSiteHasNoRecipe(t *testing.T) {
+func TestRecordRecipeIsOfferedOnlyWhenTheResolverFamilyHasNoRecipe(t *testing.T) {
 	t.Parallel()
 	e, err := open(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer e.Shutdown()
+	e.own = &fakeOwn{}
 	firefox := fakeBrowserExe(t, "firefox.exe")
 	ff := connectExtension(t, e, firefox, "Firefox UA")
 	id := addPaused(t, e, ff)
+	no := false
+	chrome := connectExtensionWith(t, e, helloParams{Browser: fakeBrowserExe(t, "chrome.exe"), Resolves: &no})
+	chromeID := addPaused(t, e, chrome)
+	chromiumKey := "site.test~chromium"
 
-	if !recordOffered(t, e, id) {
+	if !recordOffered(t, e, id) || !recordOffered(t, e, chromeID) {
 		t.Fatal("not offered for a site without a recipe")
 	}
 	call(t, e, ff, "setRecipe", recipeParams{Host: "site.test", Recipe: &resolver.Recipe{Learned: 1}})
 	if recordOffered(t, e, id) {
 		t.Fatal("still offered once the site has a recipe")
 	}
+	if !recordOffered(t, e, chromeID) {
+		t.Fatal("a Firefox recipe prevented Chromium from learning")
+	}
+	call(t, e, chrome, "setRecipe", recipeParams{Host: chromiumKey, Recipe: &resolver.Recipe{Learned: 2}})
+	if recordOffered(t, e, chromeID) {
+		t.Fatal("still offered for Chromium once its recipe exists")
+	}
 	call(t, e, ff, "forgetRecipe", recipeParams{Host: "site.test"})
-	if !recordOffered(t, e, id) {
-		t.Fatal("not offered again once the recipe is forgotten")
+	if !recordOffered(t, e, id) || recordOffered(t, e, chromeID) {
+		t.Fatal("forgetting Firefox's recipe did not leave learning offered only for Firefox")
 	}
 	e.Disconnected(ff.conn)
 	if recordOffered(t, e, id) {

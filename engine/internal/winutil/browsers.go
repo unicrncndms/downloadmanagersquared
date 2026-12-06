@@ -100,6 +100,14 @@ func isFirefoxFamily(exe string) bool {
 	return exe != "" && slices.Contains(firefoxFamily, strings.ToLower(filepath.Base(exe)))
 }
 
+// IsFirefoxName recognizes the display and executable names saved in recipes.
+func IsFirefoxName(name string) bool {
+	name = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(name)), "mozilla ")
+	base, _, _ := strings.Cut(name, " ")
+	base = strings.TrimSuffix(base, ".exe")
+	return isFirefoxFamily(base+".exe") || base == "zen"
+}
+
 // IsChromium: exe is a Chrome-family browser's.
 func IsChromium(exe string) bool { return isChromiumFamily(exe) }
 

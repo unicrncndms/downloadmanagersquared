@@ -320,7 +320,7 @@ func TestARealReplay(t *testing.T) {
 	base := "http://dms.test:" + strings.Split(srv.Listener.Addr().String(), ":")[1]
 
 	recipes, _ := OpenRecipes(filepath.Join(t.TempDir(), "recipes.json"))
-	recipes.Set("dms.test", &Recipe{Steps: []Step{
+	recipes.Set(RecipeKey("dms.test", true), &Recipe{Steps: []Step{
 		{Tag: "a", ID: "go", Text: "Free download", Selector: "#go", Wait: 500},
 		{Tag: "a", ID: "get", Text: "Get it now", Selector: "#get", Wait: 500},
 	}, DownloadWait: 500})
@@ -351,7 +351,7 @@ func TestARealReplay(t *testing.T) {
 	case <-time.After(60 * time.Second):
 		t.Fatal("no end in 60 s")
 	}
-	rec := recipes.Get("dms.test")
+	rec := recipes.Get(RecipeKey("dms.test", true))
 	t.Logf("measured waits: %d %d, download %d", rec.Steps[0].Wait, rec.Steps[1].Wait, rec.DownloadWait)
 }
 
@@ -467,7 +467,7 @@ func TestARealRecording(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("no end in 30 s")
 	}
-	rec := recipes.Get("dms.test")
+	rec := recipes.Get(RecipeKey("dms.test", true))
 	if rec == nil || len(rec.Steps) != 1 || rec.Steps[0].ID != "go" {
 		t.Fatalf("recipe %+v, want the one click on #go", rec)
 	}

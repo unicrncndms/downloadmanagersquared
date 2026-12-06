@@ -224,7 +224,7 @@ const Resolver = {
   },
 
   startOrQueue(job) {
-    const choice = startChoice(job, !!this.recipes[job.host], this.jobs.values());
+    const choice = startChoice(job, !!this.recipeAt(job.host), this.jobs.values());
     if (choice === "waiting") {
       job.mode = "waiting"; // first visit to this site (one job records, the others wait), or the site's window cap is reached
       return;
@@ -295,7 +295,7 @@ const Resolver = {
         `Click through ${job.host} for ${job.ifaceName} as you normally would. Your clicks are remembered for next time.`);
     }
     if (visible) this.touch(job);
-    else this.setTimer(job, "overall", replayTimeout(this.recipes[job.host]), "fail", "timed out");
+    else this.setTimer(job, "overall", replayTimeout(this.recipeAt(job.host)), "fail", "timed out");
   },
 
   addTab(job, tabId) {
@@ -323,7 +323,7 @@ const Resolver = {
     if (!win || win.state !== "minimized") return false;
     job.retried.push(index);
     await browser.windows.update(job.windowId, { ...this.shownBounds(), focused: false }).catch(() => {});
-    this.setTimer(job, "overall", replayTimeout(this.recipes[job.host]), "fail", "timed out");
+    this.setTimer(job, "overall", replayTimeout(this.recipeAt(job.host)), "fail", "timed out");
     return true;
   },
 
@@ -339,7 +339,7 @@ const Resolver = {
   },
 
   steps(job) {
-    return stepsOf(this.recipes[job.host]);
+    return stepsOf(this.recipeAt(job.host));
   },
 
   // A tab opened from a job's tab, or in its window, is the job's too.
@@ -458,7 +458,7 @@ const Resolver = {
     }
     // Back out of the way; the page's script carries on with the next click by itself.
     browser.windows.update(job.windowId, { state: "minimized" }).catch(() => {});
-    this.setTimer(job, "overall", replayTimeout(this.recipes[job.host]), "fail", "timed out");
+    this.setTimer(job, "overall", replayTimeout(this.recipeAt(job.host)), "fail", "timed out");
     job.budgetFor = -1; // the step gets its budget afresh
     this.sendStep(job);
   },
@@ -466,7 +466,7 @@ const Resolver = {
   // Sends the step to click, with its budget: twice its recorded wait plus 15 s
   // to be clicked, counted from the page load or the previous click.
   sendStep(job) {
-    const recipe = this.recipes[job.host] || {};
+    const recipe = this.recipeAt(job.host) || {};
     const steps = this.steps(job);
     if (job.captcha) return; // continued once the captcha is solved
     if (job.step >= steps.length) {
@@ -568,10 +568,11 @@ const Resolver = {
     if (job.mode === "record") this.saveRecipe(job);
     // Where the first click was is where to start on this site from now on.
     if (job.mode === "record" && job.recordFrom === 0 && job.startUrl) Capture.learnStepBack(job.id, job.startUrl);
-    if (job.mode === "replay" && this.recipes[job.host]) {
+    const recipe = this.recipeAt(job.host);
+    if (job.mode === "replay" && recipe) {
       // The site's waits this time are the ones to expect next time.
       if (job.lastClick) job.measured.download = Date.now() - job.lastClick; // a replay without clicks has no wait to measure
-      this.putRecipe(job.host, withMeasuredWaits(this.recipes[job.host], job.measured));
+      this.putRecipe(job.host, withMeasuredWaits(recipe, job.measured));
     }
     // A learn job's link is thrown away: the download keeps its own.
     if (job.learn) return this.endLearn(job);
@@ -619,11 +620,17 @@ const Resolver = {
 
   saveRecipe(job) {
     const downloadWait = job.lastClick ? Date.now() - job.lastClick : 0;
-    this.putRecipe(job.host, recorded(this.recipes[job.host], job.recordFrom, job.recorded, downloadWait, Date.now()));
+    this.putRecipe(job.host, recorded(this.recipeAt(job.host), job.recordFrom, job.recorded, downloadWait, Date.now()));
+  },
+
+  // A page host cannot use the suffix reserved for the engine's Chromium recipes.
+  recipeAt(host) {
+    return host.includes("~") ? undefined : this.recipes[host];
   },
 
   // A recipe recorded or re-timed here: kept now, and sent to the engine, which keeps every browser's.
   putRecipe(host, recipe) {
+    if (host.includes("~")) return;
     this.recipes[host] = recipe;
     browser.storage.local.set({ recipes: this.recipes });
     if (Engine.connected) Engine.call("setRecipe", { host, recipe }).catch(() => {});

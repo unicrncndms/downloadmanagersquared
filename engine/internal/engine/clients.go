@@ -13,6 +13,7 @@ import (
 	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/ipc"
 	"downloadmanagersquared/engine/internal/paths"
+	"downloadmanagersquared/engine/internal/resolver"
 	"downloadmanagersquared/engine/internal/winutil"
 )
 
@@ -205,7 +206,7 @@ func (e *Engine) checkRecordingDownload(id string) error {
 
 // canRecordLocked: the Record recipe button. An unfinished HTTP download with a
 // landing page, a browser to record in (its extension, or the engine's
-// browser) and no recipe for the page's host yet; with no resolve or
+// browser) and no recipe for that host in the resolver's family; with no resolve or
 // recording running for it. resolving is resolvingIDsLocked, built once per tick.
 func (e *Engine) canRecordLocked(s download.Summary, browser string, resolving map[string]bool) bool {
 	if s.Kind != "" || s.Status == download.StatusCompleted || s.PageURL == "" {
@@ -222,11 +223,16 @@ func (e *Engine) canRecordLocked(s download.Summary, browser string, resolving m
 			return false
 		}
 	}
-	if !e.ownsLocked(browser) && e.extensionForLocked(browser) == nil {
+	own := e.ownsLocked(browser)
+	if !own && e.extensionForLocked(browser) == nil {
 		return false // no browser to record in
 	}
 	u, err := url.Parse(s.PageURL)
-	return err == nil && u.Hostname() != "" && e.recipes.Get(u.Hostname()) == nil
+	if err != nil {
+		return false
+	}
+	key := resolver.RecipeKey(u.Hostname(), own)
+	return key != "" && e.recipes.Get(key) == nil
 }
 
 // resolvingIDsLocked is the ids of the downloads with a resolve pending: the

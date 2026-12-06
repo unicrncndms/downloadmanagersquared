@@ -19,6 +19,47 @@ const jsFiles = (dir) => fs.readdirSync(path.join(root, dir)).filter((f) => f.en
 const pageScripts = [...jsFiles("ui"), ...jsFiles("lib"), ...jsFiles("background"), "content/magnet.js", "resolver-content.js"];
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 
+test("Settings shows both recipe families under the same site and forgets or restores the selected key", () => {
+  const firefox = { from: "Firefox", steps: [], learned: 1 };
+  const chromium = { from: "Google Chrome", steps: [], learned: 2 };
+  const recipes = { "site.test": firefox, "site.test~chromium": chromium };
+  const forgotten = [], restored = [];
+  let table, undo, message;
+  const boxes = {
+    recipes: { replaceChildren: (node) => { table = node.kids[0]; } },
+    toast: { append: (_, button) => { undo = button; }, classList: { remove() {} } },
+  };
+  const uiState = {
+    visibleRecipes: () => recipes,
+    forgetRecipe(key, forget, redraw) {
+      const recipe = recipes[key];
+      delete recipes[key];
+      forget(key);
+      redraw();
+      return recipe;
+    },
+  };
+  const source = read("ui/settings.js");
+  vm.runInNewContext(source.slice(source.indexOf("function recipeSite"), source.indexOf("// speedTile")) + "\nrenderRecipes();", {
+    recipesSig: "", uiState, $: (id) => boxes[id],
+    el: (tag, attrs, ...kids) => ({ tag, attrs, kids }),
+    Host: { forgetRecipe: (key) => forgotten.push(key) },
+    act: (method, params) => restored.push([method, params.host, params.recipe]),
+    toast: (text) => { message = text; },
+    clearTimeout() {}, setTimeout() {},
+  });
+  const rows = table.kids[1].kids[0];
+  assert.deepEqual(Array.from(rows, (row) => row.kids[0].kids[0]), ["site.test", "site.test"]);
+  assert.deepEqual(Array.from(rows, (row) => row.kids[2].kids[0]), ["Firefox", "Google Chrome"]);
+  rows[1].kids[4].kids[0].attrs.onclick();
+  assert.deepEqual(forgotten, ["site.test~chromium"]);
+  assert.equal(table.kids[1].kids[0].length, 1);
+  assert.equal(table.kids[1].kids[0][0].kids[2].kids[0], "Firefox");
+  assert.equal(message, "Forgot site.test");
+  undo.attrs.onclick();
+  assert.deepEqual(restored, [["setRecipe", "site.test~chromium", chromium]]);
+});
+
 test("no page script turns a string into markup, a script or a navigation", () => {
   const sinks = /\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|\.srcdoc|createContextualFragment|DOMParser|setTimeout\(\s*["'`]|setInterval\(\s*["'`]|\.insertAdjacentText\b.*<|location\s*=[^=]|window\.open\(/;
   for (const f of pageScripts) {

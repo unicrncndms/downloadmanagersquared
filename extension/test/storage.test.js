@@ -198,21 +198,25 @@ test("X-NAV: restored tabHistory with values that are not arrays of strings is i
 });
 
 // ---- P-XFER-RECIPE ----
-test("P-XFER-RECIPE: the sharing rule: recipes are shared between browsers through the engine; the newest copy of a host wins", async () => {
+test("P-XFER-RECIPE: the engine syncs both families, and Firefox uses its own key for replay", async () => {
   const shared = fresh();
   const a = load({ shared });
   await a.settle();
   a.connect();
   await a.Resolver.putRecipe("site.test", { steps: [{ tag: "a", text: "Go" }], downloadWait: 0, learned: 5 });
   await a.settle();
+  shared.engineRecipes["site.test~chromium"] = { steps: [{ tag: "button", text: "Chrome" }], learned: 7 };
   // Another browser's background on the same engine sees it on connect.
   const other = load({ shared: { ...fresh(), engineRecipes: shared.engineRecipes } });
   await other.settle();
   other.connect();
   await other.Resolver.syncRecipes();
   await other.settle();
-  assert.deepEqual(Object.keys(other.Resolver.recipes), ["site.test"]);
-  assert.equal(other.Resolver.recipes["site.test"].learned, 5);
+  assert.deepEqual(Object.keys(other.Resolver.recipes), ["site.test", "site.test~chromium"]);
+  assert.equal(other.Resolver.steps({ host: "site.test" })[0].text, "Go");
+  assert.equal(other.Resolver.steps({ host: "site.test~chromium" }).length, 0);
+  other.Resolver.putRecipe("site.test~chromium", { steps: [], learned: 10 });
+  assert.equal(shared.engineRecipes["site.test~chromium"].learned, 7);
   // And a recipe the engine does not hold is not invented from this browser's old copy: the engine's list is the one used.
   assert.equal(JSON.stringify(a.shared.engineRecipes["site.test"].steps), JSON.stringify([{ tag: "a", text: "Go" }]));
 });
