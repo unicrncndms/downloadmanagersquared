@@ -483,6 +483,7 @@ func (p *piaProvider) extraServer(ctx context.Context, a *account, te *entry, b 
 		if region.ID == requested {
 			if srv, ok := p.freeServerLocked(te, region, skip); ok {
 				p.holdLocked(te, region, srv)
+				te.failedServer = ""
 				p.t.mu.Unlock()
 				return token, srv, nil
 			}
@@ -513,6 +514,7 @@ func (p *piaProvider) extraServer(ctx context.Context, a *account, te *entry, b 
 	if region, ok := pickExtraRegion(eligible, lat, taken, requested == AutoRegion); ok {
 		srv, _ := p.freeServerLocked(te, region, skip)
 		p.holdLocked(te, region, srv)
+		te.failedServer = ""
 		return token, srv, nil
 	}
 	// Give a failed server a chance again on the next backed-off attempt.

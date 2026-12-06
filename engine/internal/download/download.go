@@ -177,6 +177,8 @@ type Download struct {
 	mu  sync.Mutex
 	st  State
 
+	resolveAgain map[string]func() bool // extra paths waiting for another start, in memory only
+
 	renameFails  int       // keepPart failures in a row
 	driveChecked time.Time // DriveBack's last look for the drive
 	durable      []Range   // the plan's Remaining at the last flush: what State saves while running
@@ -429,13 +431,17 @@ func (d *Download) Stop(as Status) {
 // SetResolved stores a link the browser fetched through the given interface.
 func (d *Download) SetResolved(ifaceID, url, cookie, referer string) {
 	d.mu.Lock()
+	d.setResolvedLocked(ifaceID, url, cookie, referer)
+	d.mu.Unlock()
+	d.changed()
+}
+
+func (d *Download) setResolvedLocked(ifaceID, url, cookie, referer string) {
 	l := d.st.Links[ifaceID]
 	if d.st.SingleMirror && url != d.st.URL {
 		if l != nil {
 			l.resolveFailed("the download is pinned to its original mirror")
 		}
-		d.mu.Unlock()
-		d.changed()
 		return
 	}
 	if l == nil {
@@ -443,14 +449,46 @@ func (d *Download) SetResolved(ifaceID, url, cookie, referer string) {
 		d.st.Links[ifaceID] = l
 	}
 	l.resolved(url, cookie, referer)
-	d.mu.Unlock()
-	d.changed()
 }
 
 func (d *Download) ResolveFailed(ifaceID, msg string) {
 	d.mu.Lock()
 	if l := d.st.Links[ifaceID]; l != nil {
 		l.resolveFailed(msg)
+	}
+	d.mu.Unlock()
+	d.changed()
+}
+
+// ResolveRun identifies the download run that asked for a resolve.
+func (d *Download) ResolveRun() <-chan struct{} {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.done
+}
+
+// FinishExtraResolve checks that the original download run still wants the
+// result before allowing it to affect the tunnel. A retry leaves the saved
+// link untouched and asks again when the path returns.
+func (d *Download) FinishExtraResolve(ifaceID string, run <-chan struct{}, url, cookie, referer, why string, failed bool, outcome func() bool, wanted func() bool) {
+	d.mu.Lock()
+	l := d.st.Links[ifaceID]
+	if l == nil || l.Status != LinkResolving {
+		d.mu.Unlock()
+		return
+	}
+	if d.running && d.done == run && d.stopAs == "" && d.st.VPN != paths.Off && outcome() {
+		if d.resolveAgain == nil {
+			d.resolveAgain = make(map[string]func() bool)
+		}
+		d.resolveAgain[ifaceID] = wanted
+		d.mu.Unlock()
+		return
+	}
+	if failed {
+		l.resolveFailed(why)
+	} else {
+		d.setResolvedLocked(ifaceID, url, cookie, referer)
 	}
 	d.mu.Unlock()
 	d.changed()
@@ -657,6 +695,12 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 			changed = true
 		}
 		l.wake(now)
+		if d.resolveAgain[ifc.ID] != nil && !d.mainOnlyLocked(ifc.ID, mainID) {
+			delete(d.resolveAgain, ifc.ID)
+			if l.Status == LinkResolving {
+				d.requestResolveLocked(ifc.ID)
+			}
+		}
 		if l.Status != LinkPending || d.probing[ifc.ID] != nil {
 			continue
 		}
@@ -756,6 +800,12 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 func (d *Download) nothingLeftLocked(usable map[string]Iface, mainID string) bool {
 	if len(d.workers) > 0 || len(d.probing) > 0 {
 		return false
+	}
+	for id, wanted := range d.resolveAgain {
+		if l := d.st.Links[id]; l != nil && l.Status == LinkResolving && d.st.VPN != paths.Off &&
+			!d.mainOnlyLocked(id, mainID) && wanted() {
+			return false
+		}
 	}
 	seen := false
 	for id := range usable {

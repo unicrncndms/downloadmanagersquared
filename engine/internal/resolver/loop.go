@@ -33,6 +33,7 @@ var fileNameRE = regexp.MustCompile(`(?i)\b[\w-]+(?:\.[\w-]+)*\.([a-z][a-z0-9]{0
 // Request is one resolve the engine asks for.
 type Request struct {
 	ID, Iface, IfaceName, PageURL string
+	Attempt                       string
 	SocksPort                     int
 	Learn                         bool     // only record the recipe (Record recipe): no link is reported
 	Cookies                       []Cookie // the user's login for the landing page, from the download's browser
@@ -44,8 +45,8 @@ type Request struct {
 // Hooks tell the engine how resolves end. They run after the resolver's lock
 // is released, in order, so they may call the Resolver.
 type Hooks struct {
-	Resolved      func(id, iface, url, cookie, referer string)
-	Failed        func(id, iface, why string)
+	Resolved      func(id, iface, attempt, url, cookie, referer string)
+	Failed        func(id, iface, attempt, why string)
 	LearnEnded    func(id, iface string)
 	SetPageURL    func(id, pageURL string) // the landing page the user really started from
 	LearnStepBack func(id, startURL string)
@@ -86,6 +87,7 @@ type Resolver struct {
 
 type job struct {
 	key, id, iface, ifaceName, pageURL, host string
+	attempt                                  string
 	socksPort                                int
 	cookies                                  []Cookie
 	pages                                    []string
@@ -212,7 +214,7 @@ func (r *Resolver) Request(req Request) {
 	if running := r.find(key); running != nil {
 		// The link expired while its recipe was being recorded: that link is wanted after all.
 		if !req.Learn && running.learn {
-			running.learn = false
+			running.learn, running.attempt = false, req.Attempt
 		}
 		return
 	}
@@ -222,6 +224,7 @@ func (r *Resolver) Request(req Request) {
 	}
 	j := &job{
 		key: key, id: req.ID, iface: req.Iface, ifaceName: name, pageURL: req.PageURL, host: hostOf(req.PageURL),
+		attempt:   req.Attempt,
 		socksPort: req.SocksPort, cookies: req.Cookies, pages: req.Pages, tokens: req.Tokens, from: req.From,
 		learn: req.Learn, mode: "new", timers: map[string]*timer{}, measured: map[int]int64{}, budgetFor: -1, retried: map[int]bool{},
 	}
@@ -840,8 +843,8 @@ func (r *Resolver) finish(j *job, url, cookie string) {
 		referer = j.pageURL
 	}
 	if r.Hooks.Resolved != nil {
-		id, iface := j.id, j.iface
-		r.later(func() { r.Hooks.Resolved(id, iface, url, cookie, referer) })
+		id, iface, attempt := j.id, j.iface, j.attempt
+		r.later(func() { r.Hooks.Resolved(id, iface, attempt, url, cookie, referer) })
 	}
 	r.cleanup(j)
 }
@@ -857,8 +860,8 @@ func (r *Resolver) fail(j *job, why string) {
 	j.done = true
 	r.clearTimers(j)
 	if r.Hooks.Failed != nil {
-		id, iface := j.id, j.iface
-		r.later(func() { r.Hooks.Failed(id, iface, why) })
+		id, iface, attempt := j.id, j.iface, j.attempt
+		r.later(func() { r.Hooks.Failed(id, iface, attempt, why) })
 	}
 	r.cleanup(j)
 }

@@ -216,14 +216,35 @@ test("a deadline that passed while the background was away still fires", async (
   const b = load();
   await b.settle();
   b.connect();
-  await recording(b);
+  await recording(b, { attempt: "original" });
   // Idle for longer than a recording may be, with no timer alive.
   const b2 = load({ shared: b.shared, now: b.clock.now + 6 * 60000 });
   await b2.settle();
   b2.connect();
   await b2.settle();
   assert.equal(engineCalls(b2, "resolveFailed")[0].id, "d1");
+  assert.equal(engineCalls(b2, "resolveFailed")[0].attempt, "original");
   assert.equal(b2.Resolver.jobs.size, 0);
+});
+
+test("a fresh resolve replaces a saved window from an earlier attempt", async () => {
+  const b = load();
+  await b.settle();
+  b.connect();
+  const old = await recording(b, { attempt: "old" });
+  const b2 = load({ shared: b.shared });
+  await b2.settle();
+  b2.connect();
+  const current = await recording(b2, { attempt: "new" });
+  assert.equal(current.attempt, "new");
+  assert.notEqual(current.windowId, old.windowId);
+  assert.equal(b2.shared.windows.has(old.windowId), false);
+  await Promise.all(b2.fire("downloads.onCreated", {
+    id: 3, url: "https://cdn.test/fresh", totalBytes: 5, cookieStoreId: b2.Resolver.containers.eth,
+  }));
+  await b2.settle();
+  assert.equal(engineCalls(b2, "resolved")[0].attempt, "new");
+  assert.deepEqual(engineCalls(b2, "resolveFailed"), []);
 });
 
 test("a job whose window closed while the background was away is not restored", async () => {

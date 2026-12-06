@@ -352,7 +352,11 @@ func (d *Download) retireExtraProbesLocked(usable map[string]Iface) bool {
 
 func (d *Download) needResolveLocked(ifaceID string, l *Link, reason string) {
 	if l.needResolve(d.st.PageURL != "", reason) {
-		id, page, browser := d.st.ID, d.st.PageURL, d.st.Browser
-		go d.env.RequestResolve(id, ifaceID, page, browser)
+		d.requestResolveLocked(ifaceID)
 	}
+}
+
+func (d *Download) requestResolveLocked(ifaceID string) {
+	id, page, browser := d.st.ID, d.st.PageURL, d.st.Browser
+	go d.env.RequestResolve(id, ifaceID, page, browser)
 }

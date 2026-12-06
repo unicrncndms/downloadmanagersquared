@@ -72,6 +72,7 @@ type resolvedParams struct {
 	Cookie  string `json:"cookie"`
 	Referer string `json:"referer"`
 	Error   string `json:"error"`
+	Attempt string `json:"attempt"`
 }
 
 // passwordParams carry an archive's password: never logged.
@@ -482,22 +483,10 @@ var methods = map[string]handler{
 	"stepBacks":    with(func(e *Engine, p stepBacksParams) (any, error) { return e.addStepBacks(p) }),
 	"forgetRecipe": ack(func(e *Engine, p recipeParams) error { return e.setRecipe(nil, recipeParams{Host: p.Host}) }),
 	"resolved": ack(func(e *Engine, p resolvedParams) error {
-		d, err := e.takeResolve(p)
-		if err != nil {
-			return err
-		}
-		log.Printf("resolved %s via %s", p.ID, p.Iface)
-		d.SetResolved(p.Iface, p.URL, p.Cookie, p.Referer)
-		return nil
+		return e.finishResolve(p, false, false)
 	}),
 	"resolveFailed": ack(func(e *Engine, p resolvedParams) error {
-		d, err := e.takeResolve(p)
-		if err != nil {
-			return err
-		}
-		log.Printf("resolve failed %s via %s: %s", p.ID, p.Iface, p.Error)
-		d.ResolveFailed(p.Iface, p.Error)
-		return nil
+		return e.finishResolve(p, false, true)
 	}),
 	"getSettings": bare(func(e *Engine) (any, error) {
 		e.mu.Lock()
@@ -609,14 +598,6 @@ func (e *Engine) fromExtension(c *ipc.Conn) bool {
 	return cl != nil && cl.extension
 }
 
-// takeResolve forgets the resolve an extension answers and finds its download.
-func (e *Engine) takeResolve(p resolvedParams) (*download.Download, error) {
-	e.mu.Lock()
-	delete(e.resolves, p.ID+"|"+p.Iface)
-	e.mu.Unlock()
-	return e.get(p.ID)
-}
-
 // Call runs one method of the protocol for client c.
 func (e *Engine) Call(c *ipc.Conn, method string, raw json.RawMessage) (any, error) {
 	select {
@@ -671,12 +652,6 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) any {
 	if p.Browser != "" {
 		e.browser = p.Browser
 	}
-	pending := make([]resolveReq, 0, len(e.resolves))
-	for _, r := range e.resolves {
-		if !r.Own && (r.Browser == "" || strings.EqualFold(r.Browser, p.Browser)) {
-			pending = append(pending, r)
-		}
-	}
 	e.mu.Unlock()
 	if first { // settingsMu comes before e.mu, so not under it; done before the answer, so a quit right after still has it
 		if _, err := e.applySettings(func(s *Settings) { s.ExtensionSeen = Version }); err != nil {
@@ -704,8 +679,14 @@ func (e *Engine) hello(c *ipc.Conn, p helloParams) any {
 		c.Emit("settings", s)
 		e.settingsMu.Unlock()
 
-		for _, r := range pending {
-			c.Emit("resolve", r)
+		// Read and queue pending requests together so a completed attempt
+		// cannot be replayed after its replacement was sent.
+		e.mu.Lock()
+		for _, r := range e.resolves {
+			if !r.Own && (r.Browser == "" || strings.EqualFold(r.Browser, p.Browser)) {
+				c.Emit("resolve", r)
+			}
 		}
+		e.mu.Unlock()
 	}}
 }
