@@ -685,3 +685,19 @@ test("two connections of one site: one records, the other waits and then replays
   await b.settle();
   assert.equal(vpn.mode, "replay");
 });
+
+test("the engine going away opens no window for a connection that was still waiting", async () => {
+  const b = load();
+  await b.settle();
+  b.connect([1, 2, 3].map((n) => ({ id: "i" + n, present: true, socksPort: 5000 + n })));
+  b.Resolver.recipes["site.test"] = { steps: [{ tag: "a", text: "Next", wait: 1000 }], downloadWait: 1000 };
+  for (const n of [1, 2, 3]) b.Engine.emit("resolve", { id: "d1", iface: "i" + n, ifaceName: "Line " + n, pageUrl: PAGE });
+  await b.settle();
+  const creates = () => b.calls.filter((c) => c[0] === "windows.create").length;
+  assert.equal(b.Resolver.jobs.get("d1|i3").mode, "waiting", "the cap of two windows holds the third");
+  const before = creates();
+  b.Engine.setConnected(false, "engine disconnected");
+  await b.settle();
+  assert.equal(creates(), before, "no window opened while every job failed");
+  assert.equal(b.Resolver.jobs.size, 0);
+});

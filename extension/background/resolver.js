@@ -256,6 +256,7 @@ const Resolver = {
     } catch (e) {
       return this.fail(job, "could not create a container: " + e.message);
     }
+    if (job.done) return; // failed meanwhile (the engine went away): no window for it
     job.mode = mode;
     job.step = 0;
     job.recordFrom = 0;
@@ -270,6 +271,10 @@ const Resolver = {
       win = await browser.windows.create({ url: job.pageUrl, cookieStoreId: store, ...(visible ? this.shownBounds() : { state: "minimized" }) });
     } catch (e) {
       return this.fail(job, "could not open the page: " + e.message);
+    }
+    if (job.done) { // it failed while the window opened: nothing is left to close it
+      browser.windows.remove(win.id).catch(() => {});
+      return;
     }
     if (!win.tabs || !win.tabs[0]) return this.fail(job, "could not open the page");
     job.windowId = win.id;
@@ -644,7 +649,8 @@ const Resolver = {
     // tabs with it: nothing of it is left for session restore.
     this.sweep();
     this.fence();
-    for (const j of [...this.jobs.values()]) {
+    // With the engine gone nothing can answer a window: the waiting ones fail with this one, not open.
+    if (Engine.connected) for (const j of [...this.jobs.values()]) {
       if (j.mode === "waiting" && j.host === job.host) quiet(this.startOrQueue(j));
     }
     this.save();
