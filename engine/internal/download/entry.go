@@ -256,3 +256,33 @@ func (d *Download) WaitingForVPN() bool {
 	defer d.mu.Unlock()
 	return d.st.Status == StatusPaused && d.st.WaitVPN
 }
+
+// ForgetTunnelLinks drops the links of extra tunnel paths that keep says are
+// gone, as when the user lowers a line's tunnel count: their requests stop and
+// they leave the card instead of showing failures under a bare ID. The first
+// tunnel's link is never dropped (its path is the line's own).
+func (d *Download) ForgetTunnelLinks(keep func(path string) bool) {
+	d.mu.Lock()
+	changed := false
+	for id := range d.st.Links {
+		if paths.TunnelSlotOf(id) <= 1 || keep(id) {
+			continue
+		}
+		for w := range d.workers {
+			if w.iface == id {
+				w.cancel()
+			}
+		}
+		if flight := d.probing[id]; flight != nil {
+			flight.cancel()
+			delete(d.probing, id)
+		}
+		delete(d.resolveAgain, id)
+		delete(d.st.Links, id)
+		changed = true
+	}
+	d.mu.Unlock()
+	if changed {
+		d.changed()
+	}
+}

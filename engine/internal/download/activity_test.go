@@ -111,3 +111,17 @@ func TestJoinSaysTheLabelOnce(t *testing.T) {
 		}
 	}
 }
+
+// A lowered tunnel count takes the extra tunnels' links off the download; the
+// first tunnel's and the plain paths' stay.
+func TestForgetTunnelLinksDropsOnlyTheGoneExtras(t *testing.T) {
+	t.Parallel()
+	d := New(&testEnv{}, State{ID: "a", URL: "https://x.example/f", Status: StatusQueued, Links: map[string]*Link{
+		"eth": {}, "eth~vpn": {}, "eth~vpn2": {}, "eth~vpn3": {}, "eth~vpn4": {},
+	}})
+	d.ForgetTunnelLinks(func(path string) bool { return path == "eth~vpn2" })
+	got := d.State().Links
+	if len(got) != 3 || got["eth"] == nil || got["eth~vpn"] == nil || got["eth~vpn2"] == nil {
+		t.Fatalf("links %v, want eth, eth~vpn, eth~vpn2", got)
+	}
+}

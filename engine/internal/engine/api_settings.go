@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"downloadmanagersquared/engine/internal/logprivacy"
+	"downloadmanagersquared/engine/internal/paths"
 )
 
 // setSettings changes the settings the patch names and applies what follows
@@ -198,7 +199,26 @@ func (e *Engine) settingsChanged(s Settings) {
 	if e.afterCommit != nil {
 		e.afterCommit() // test seam: a save held between commit and propagation
 	}
+	e.forgetRemovedTunnels(s)
 	e.tickVPN(time.Now()) // a tunnel follows its interface being switched off or on
 	e.syncTorrentIfaces() // enabled interfaces, upload or the main one may have changed
 	e.broadcast("settings", s)
+}
+
+// forgetRemovedTunnels takes the links of extra tunnels the settings no longer
+// have (a lowered piaTunnels) off every download.
+func (e *Engine) forgetRemovedTunnels(s Settings) {
+	keep := func(path string) bool {
+		iface, _ := paths.IfaceOf(path)
+		n := 1
+		if is := s.Interfaces[iface]; is != nil && is.PIATunnels > 1 {
+			n = is.PIATunnels
+		}
+		return paths.TunnelSlotOf(path) <= n
+	}
+	for _, d := range e.queue.List() {
+		if f, ok := d.(interface{ ForgetTunnelLinks(func(string) bool) }); ok {
+			f.ForgetTunnelLinks(keep)
+		}
+	}
 }
