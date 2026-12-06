@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"downloadmanagersquared/engine/internal/atomicfile"
+	"downloadmanagersquared/engine/internal/winutil"
 
 	"golang.org/x/net/publicsuffix"
 )
@@ -172,9 +173,27 @@ func (s Step) fits() bool {
 		s.Wait >= 0 && s.Wait <= maxWaitMS
 }
 
-// validRecipe: host is a plain host name and rec is within the limits.
-func validRecipe(host string, rec *Recipe) error {
-	if host == "" || len(host) > 253 || strings.ContainsAny(host, "/\\?#@ ") || strings.IndexFunc(host, unicode.IsControl) >= 0 {
+const chromiumRecipeSuffix = "~chromium"
+
+func validRecipeHost(host string) bool {
+	return host != "" && len(host) <= 253 && !strings.ContainsAny(host, "/\\?#@ ~") && strings.IndexFunc(host, unicode.IsControl) < 0
+}
+
+// RecipeKey returns the key for a landing-page host in the resolver's family,
+// or an empty key if the host cannot have a recipe.
+func RecipeKey(host string, chromium bool) string {
+	if !validRecipeHost(host) {
+		return ""
+	}
+	if chromium {
+		return host + chromiumRecipeSuffix
+	}
+	return host
+}
+
+// validRecipe: key names a host and optionally the Chromium family, and rec is within the limits.
+func validRecipe(key string, rec *Recipe) error {
+	if !validRecipeHost(strings.TrimSuffix(key, chromiumRecipeSuffix)) {
 		return errors.New("not a host name")
 	}
 	if len(rec.Steps) > 2*maxSteps || rec.DownloadWait < 0 || rec.DownloadWait > maxWaitMS {
@@ -190,10 +209,9 @@ func validRecipe(host string, rec *Recipe) error {
 
 func isHTTP(u string) bool { return strings.HasPrefix(u, "http:") || strings.HasPrefix(u, "https:") }
 
-// Recipes are the recipes of every browser, by landing-page host, kept in one
-// file: the engine's browser and Firefox's resolver record into it and replay
-// from it (the page script is the same, so a recipe works in either). Safe
-// for concurrent use.
+// Recipes are kept in one file. Firefox's resolver uses the landing-page host
+// as its key, and the engine's browser uses the host plus the Chromium suffix.
+// Safe for concurrent use.
 type Recipes struct {
 	path string
 	mu   sync.Mutex
@@ -222,26 +240,38 @@ func OpenRecipes(path string) (*Recipes, error) {
 			delete(r.by, h)
 		}
 	}
+	// Move older Chromium recipes in memory. The next Set saves the new keys
+	// along with the change, through the usual atomic write.
+	for h, rec := range r.by {
+		if strings.HasSuffix(h, chromiumRecipeSuffix) || winutil.IsFirefoxName(rec.From) {
+			continue
+		}
+		key := RecipeKey(h, true)
+		if r.by[key] == nil {
+			r.by[key] = rec
+			delete(r.by, h)
+		}
+	}
 	return r, nil
 }
 
-// Get is host's recipe, nil when there is none. The caller must not change it.
-func (r *Recipes) Get(host string) *Recipe {
+// Get is the recipe at key, nil when there is none. The caller must not change it.
+func (r *Recipes) Get(key string) *Recipe {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.by[host]
+	return r.by[key]
 }
 
-// Set keeps host's recipe, nil removes it.
-func (r *Recipes) Set(host string, rec *Recipe) error {
+// Set keeps the recipe at key, nil removes it.
+func (r *Recipes) Set(key string, rec *Recipe) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if rec == nil {
-		delete(r.by, host)
-	} else if err := validRecipe(host, rec); err != nil {
+		delete(r.by, key)
+	} else if err := validRecipe(key, rec); err != nil {
 		return err
 	} else {
-		r.by[host] = rec
+		r.by[key] = rec
 	}
 	if r.path == "" {
 		return nil
@@ -249,7 +279,7 @@ func (r *Recipes) Set(host string, rec *Recipe) error {
 	return atomicfile.WriteJSON(r.path, r.by)
 }
 
-// All is a copy of every recipe, by host.
+// All is a copy of every recipe, by key.
 func (r *Recipes) All() map[string]*Recipe {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -260,7 +290,7 @@ func (r *Recipes) All() map[string]*Recipe {
 	return out
 }
 
-// Hosts are the hosts with a recipe, sorted.
+// Hosts returns the sorted recipe keys.
 func (r *Recipes) Hosts() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -133,7 +133,7 @@ func TestRecordedStepsAreCappedBeforeTheyReachTheRecipe(t *testing.T) {
 	}
 	g.ev.Caught("tab1", Catch{URL: "https://cdn.example/f.zip"})
 	g.sync()
-	if rec := g.r.Recipes.Get("host.example"); rec == nil || len(rec.Steps) != maxSteps {
+	if rec := g.r.Recipes.Get(RecipeKey("host.example", true)); rec == nil || len(rec.Steps) != maxSteps {
 		t.Fatalf("recipe %+v", rec)
 	}
 }
@@ -157,7 +157,7 @@ func TestRecordedInReplayModeIsIgnored(t *testing.T) {
 func TestAReplayedSelectorIsDataNotCode(t *testing.T) {
 	g := newRig(t)
 	hostile := `"));alert(1);//` + "\u2028" + `'</script>`
-	g.r.Recipes.Set("host.example", &Recipe{DownloadWait: 5000, Steps: []Step{{Tag: "button", Selector: hostile, Wait: 1000}}})
+	g.r.Recipes.Set(RecipeKey("host.example", true), &Recipe{DownloadWait: 5000, Steps: []Step{{Tag: "button", Selector: hostile, Wait: 1000}}})
 	g.r.Request(req("d1", "wifi", "https://host.example/f"))
 	g.load("tab1", "ctx1", "https://host.example/f")
 	e := g.f.last("Runtime.evaluate")
@@ -175,7 +175,7 @@ func TestAReplayedSelectorIsDataNotCode(t *testing.T) {
 func TestARecipeFileWithNullOrHugeEntriesOpensClean(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "recipes.json")
-	os.WriteFile(path, []byte(`{"null.example":null,"good.example":{"steps":[{"tag":"a","wait":5}],"downloadWait":1},
+	os.WriteFile(path, []byte(`{"null.example":null,"good.example":{"steps":[{"tag":"a","wait":5}],"downloadWait":1,"from":"Firefox"},
 	"huge.example":{"steps":[{"tag":"a","wait":4611686018427387904}],"downloadWait":1},"":{"steps":[]},"a/b":{"steps":[]}}`), 0o600)
 	r, err := OpenRecipes(path)
 	if err != nil {
@@ -209,6 +209,9 @@ func TestSetRefusesWhatIsHostileOrHuge(t *testing.T) {
 		{"empty host", "", &Recipe{}},
 		{"host with a slash", "h.example/x", &Recipe{}},
 		{"host with a newline", "h.example\n", &Recipe{}},
+		{"host with an embedded tilde", "h~chromium.example", &Recipe{}},
+		{"host with two suffixes", "h.example~chromium~chromium", &Recipe{}},
+		{"suffix without a host", "~chromium", &Recipe{}},
 	} {
 		if err := r.Set(c.host, c.rec); err == nil {
 			t.Errorf("%s: kept", c.name)

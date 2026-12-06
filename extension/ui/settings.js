@@ -579,8 +579,11 @@ $("piaClear").onclick = () => act("clearPia", {}, "Signed out of PIA");
 
 // --- learned sites ---
 
-// Learned sites are the engine's, one list for every browser: a site learned in
-// one is used for downloads from the others too. Each says where it was learned.
+// The engine's list has both recipe families. Each row says where it was learned.
+function recipeSite(key) {
+  return key.replace(/~chromium$/, "");
+}
+
 function renderRecipes() {
   const box = $("recipes");
   const recipes = uiState.visibleRecipes();
@@ -595,7 +598,7 @@ function renderRecipes() {
   box.replaceChildren(el("div", { class: "conn-scroll" }, el("table", { class: "recipes" },
     el("thead", {}, el("tr", {}, ["Site", "Clicks", "Learned in", "Learned"].map((t) => el("th", {}, t)), el("th", {}, el("span", { class: "sr-only" }, "Forget")))),
     el("tbody", {}, hosts.map((h) => el("tr", {},
-      el("td", {}, h),
+      el("td", {}, recipeSite(h)),
       el("td", { class: "muted" }, recipes[h].steps.map((s) => s.text || s.tag).join(" → ") || "no clicks (the download starts by itself)"),
       el("td", { class: "muted" }, recipes[h].from || ""),
       el("td", { class: "muted when" }, new Date(recipes[h].learned).toLocaleDateString()),
@@ -607,7 +610,7 @@ function renderRecipes() {
 function forgetSite(h) {
   const recipe = uiState.forgetRecipe(h, (host) => Host.forgetRecipe(host), renderRecipes, (e) => toast(e.message, true));
   const t = $("toast");
-  toast(`Forgot ${h}`);
+  toast(`Forgot ${recipeSite(h)}`);
   const end = () => t.classList.remove("show");
   t.append(" ", el("button", { class: "small", onclick: () => { end(); if (recipe) act("setRecipe", { host: h, recipe }); } }, "Undo"));
   clearTimeout(toast.timer); // toast() would close it sooner

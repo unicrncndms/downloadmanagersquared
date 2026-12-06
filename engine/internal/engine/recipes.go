@@ -18,8 +18,8 @@ import (
 )
 
 // The recipes of every browser, kept by the engine (ticket 37): the engine's
-// browser and Firefox's resolver record into one store and replay from it,
-// and every settings page and the Downloads window list it. Each change goes
+// browser and Firefox's resolver each keep their own keys in one store,
+// and every settings page and the Downloads window list both. Each change goes
 // to every client as a "recipes" event.
 
 // openRecipes reads dir's recipes.json; one that can't be read is set aside as

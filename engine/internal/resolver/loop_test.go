@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -212,6 +213,10 @@ func req(id, iface, page string) Request {
 
 func TestAFirstVisitRecordsTheRecipeAndReportsTheLink(t *testing.T) {
 	g := newRig(t)
+	firefox := &Recipe{From: "Firefox", Steps: []Step{{ID: "firefox"}}}
+	if err := g.r.Recipes.Set("host.example", firefox); err != nil {
+		t.Fatal(err)
+	}
 	g.r.Request(Request{ID: "d1", Iface: "wifi", IfaceName: "Wi-Fi", PageURL: "https://host.example/file/1", SocksPort: 4001,
 		Cookies: []Cookie{{Name: "login", Value: "me", Domain: "host.example"}}, Pages: []string{"https://host.example/", "https://host.example/file/1"}})
 	if c := g.f.last("Target.createTarget"); c.params["windowState"] != "normal" || c.params["url"] != "about:blank" {
@@ -235,10 +240,13 @@ func TestAFirstVisitRecordsTheRecipeAndReportsTheLink(t *testing.T) {
 	g.advance(10 * time.Second)
 	g.ev.Caught("tab1", Catch{URL: "https://cdn.example/f.zip", Cookie: "s=1"})
 	g.sync()
-	g.want(t, "hosts host.example\nstepBack d1 https://host.example/file/1\nresolved d1 wifi https://cdn.example/f.zip cookie=s=1 referer=https://host.example/file/1")
-	rec := g.r.Recipes.Get("host.example")
+	g.want(t, "hosts host.example,host.example~chromium\nstepBack d1 https://host.example/file/1\nresolved d1 wifi https://cdn.example/f.zip cookie=s=1 referer=https://host.example/file/1")
+	rec := g.r.Recipes.Get(RecipeKey("host.example", true))
 	if rec == nil || len(rec.Steps) != 2 || rec.Steps[0].Wait != 3000 || rec.Steps[1].Wait != 30000 || rec.DownloadWait != 10000 {
 		t.Fatalf("recipe %+v", rec)
+	}
+	if g.r.Recipes.Get("host.example") != firefox {
+		t.Fatal("Chromium recording replaced the Firefox recipe")
 	}
 	if g.f.last("Target.closeTarget") == nil || g.f.last("Target.disposeBrowserContext") == nil {
 		t.Fatal("the window and the context were left")
@@ -281,7 +289,7 @@ func TestRecordingWithoutAnAccentAndWithABrokenPageScript(t *testing.T) {
 	if !strings.Contains(g2.said(), "resolved d1") {
 		t.Fatal("the link was lost")
 	}
-	if rec := g2.r.Recipes.Get("host.example"); rec != nil {
+	if rec := g2.r.Recipes.Get(RecipeKey("host.example", true)); rec != nil {
 		t.Fatalf("saved %+v from a recording that never watched", rec)
 	}
 }
@@ -291,11 +299,15 @@ func recipeFor(g *rig, host string, waits ...int64) {
 	for i, w := range waits {
 		rec.Steps = append(rec.Steps, Step{Tag: "button", ID: fmt.Sprintf("b%d", i), Wait: w})
 	}
-	g.r.Recipes.Set(host, rec)
+	g.r.Recipes.Set(RecipeKey(host, true), rec)
 }
 
 func TestAReplayClicksStepByStepMinimizedAndKeepsTheWaitsItSaw(t *testing.T) {
 	g := newRig(t)
+	firefox := &Recipe{From: "Firefox", Steps: []Step{{ID: "different", Wait: 9000}}, DownloadWait: 8000}
+	if err := g.r.Recipes.Set("host.example", firefox); err != nil {
+		t.Fatal(err)
+	}
 	recipeFor(g, "host.example", 1000, 2000)
 	g.r.Request(req("d1", "wifi", "https://host.example/f"))
 	if c := g.f.last("Target.createTarget"); c.params["left"] != float64(hidden.Left) && c.params["left"] != hidden.Left {
@@ -318,9 +330,12 @@ func TestAReplayClicksStepByStepMinimizedAndKeepsTheWaitsItSaw(t *testing.T) {
 	g.ev.Caught("tab1", Catch{URL: "https://cdn/f.zip"})
 	g.sync()
 	g.want(t, "resolved d1 wifi https://cdn/f.zip cookie= referer=https://host.example/f/2")
-	rec := g.r.Recipes.Get("host.example")
+	rec := g.r.Recipes.Get(RecipeKey("host.example", true))
 	if rec.Steps[0].Wait != 1500 || rec.Steps[1].Wait != 2500 || rec.DownloadWait != 4000 {
 		t.Fatalf("measured waits %+v", rec)
+	}
+	if got := g.r.Recipes.Get("host.example"); got != firefox || got.Steps[0].Wait != 9000 || got.DownloadWait != 8000 {
+		t.Fatalf("Firefox recipe changed: %+v", got)
 	}
 }
 
@@ -470,7 +485,7 @@ func TestAClickWithNoEffectIsRetriedThenTheRecipeIsRecordedAgainFromThatStep(t *
 	g.ev.Caught("tab1", Catch{URL: "https://cdn/f"})
 	g.sync()
 	g.said()
-	rec := g.r.Recipes.Get("host.example")
+	rec := g.r.Recipes.Get(RecipeKey("host.example", true))
 	if len(rec.Steps) != 1 || rec.Steps[0].ID != "new" {
 		t.Fatalf("recipe after recording from step 0: %+v", rec.Steps)
 	}
@@ -483,7 +498,7 @@ func TestALearnJobSavesTheRecipeAndReportsNoLink(t *testing.T) {
 	g.msg("tab1", map[string]any{"type": "recorded", "step": map[string]any{"tag": "a"}})
 	g.ev.Caught("tab1", Catch{URL: "https://cdn/f"})
 	g.sync()
-	g.want(t, "notify Show DMS² how to get the link\nhosts host.example\nstepBack d1 https://host.example/f\nlearnEnded d1 wifi")
+	g.want(t, "notify Show DMS² how to get the link\nhosts host.example~chromium\nstepBack d1 https://host.example/f\nlearnEnded d1 wifi")
 	starts := g.starts
 	g.r.Request(Request{ID: "d2", Iface: "wifi", PageURL: "https://host.example/g", SocksPort: 4001, Learn: true})
 	g.want(t, "learnEnded d2 wifi")
@@ -702,24 +717,84 @@ func TestARecipeThatCantBeWrittenIsSaidSo(t *testing.T) {
 	if got := g.said(); !strings.Contains(got, "notify DMS² could not save the clicks") {
 		t.Fatalf("no word that the clicks were not saved:\n%s", got)
 	}
-	if g.r.Recipes.Get("host.example") == nil {
+	if g.r.Recipes.Get(RecipeKey("host.example", true)) == nil {
 		t.Fatal("the recipe works until restart, so it is kept in memory")
 	}
 }
 
-func TestRecipesSurviveAReopen(t *testing.T) {
+func TestRecipeFamiliesAreIndependentAcrossReopens(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "r.json")
-	a, _ := OpenRecipes(path)
-	a.Set("h", &Recipe{Steps: []Step{{ID: "x", Wait: 9}}})
-	b, err := OpenRecipes(path)
-	if err != nil || b.Get("h") == nil || b.Get("h").Steps[0].Wait != 9 {
-		t.Fatalf("reopened %v %v", b.Get("h"), err)
+	reopen := func() *Recipes {
+		t.Helper()
+		r, err := OpenRecipes(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
 	}
-	b.Set("h", nil)
-	c, _ := OpenRecipes(path)
-	if len(c.Hosts()) != 0 {
-		t.Fatal("a forgotten recipe came back")
+	set := func(r *Recipes, key string, rec *Recipe) {
+		t.Helper()
+		if err := r.Set(key, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, forgotten := range []string{"h", "h~chromium"} {
+		r := reopen()
+		set(r, "h", &Recipe{From: "Firefox", Steps: []Step{{ID: "ff", Wait: 9}}})
+		set(r, "h~chromium", &Recipe{From: "Google Chrome", Steps: []Step{{ID: "chrome", Wait: 12}}})
+		r = reopen()
+		if ff, chrome := r.Get("h"), r.Get("h~chromium"); ff == nil || chrome == nil || ff.Steps[0].ID != "ff" || chrome.Steps[0].ID != "chrome" {
+			t.Fatalf("reopened Firefox %+v, Chromium %+v", ff, chrome)
+		}
+		set(r, forgotten, nil)
+		r = reopen()
+		if got := r.Hosts(); len(got) != 1 || got[0] == forgotten {
+			t.Fatalf("forget %q left keys %v", forgotten, got)
+		}
+	}
+}
+
+func TestLegacyRecipesMoveOnlyWhenTheyHaveNoChromiumTwin(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "recipes.json")
+	if err := os.WriteFile(path, []byte(`{
+		"firefox.test":{"from":"Mozilla Firefox Developer Edition"},
+		"librewolf.test":{"from":"librewolf"},
+		"floorp.test":{"from":"Floorp Browser"},
+		"waterfox.test":{"from":"Waterfox.exe"},
+		"zen.test":{"from":"Zen Browser"},
+		"chrome.test":{"from":"Google Chrome"},
+		"edge.test":{"from":"Microsoft Edge"},
+		"unknown.test":{},
+		"both.test":{"from":"Chrome","learned":1},
+		"both.test~chromium":{"from":"Edge","learned":2},
+		"invalid-twin.test":{"from":"Chromium","learned":3},
+		"invalid-twin.test~chromium":null
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenRecipes(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"both.test", "both.test~chromium", "chrome.test~chromium", "edge.test~chromium",
+		"firefox.test", "floorp.test", "invalid-twin.test~chromium", "librewolf.test", "unknown.test~chromium", "waterfox.test", "zen.test"}
+	if got := r.Hosts(); !slices.Equal(got, want) {
+		t.Fatalf("migrated keys %v, want %v", got, want)
+	}
+	if r.Get("both.test").Learned != 1 || r.Get("both.test~chromium").Learned != 2 || r.Get("invalid-twin.test~chromium").Learned != 3 {
+		t.Fatal("migration lost a recipe or overwrote its Chromium twin")
+	}
+	if err := r.Set("chrome.test~chromium", nil); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenRecipes(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reopened.Get("chrome.test~chromium") != nil || reopened.Get("edge.test~chromium") == nil {
+		t.Fatal("forget after migration did not persist independently")
 	}
 }
 
