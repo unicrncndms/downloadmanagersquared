@@ -191,7 +191,7 @@ Everything that arrives from a server, a peer, a router or the LAN, and the pars
 ### E-CAPTIVE-MITM: captive portals, hostile hotspots and plain-HTTP tampering on the line
 - Attackers: 1, 3, 4
 - Entry: No code of its own. The paths are E-HTTP (http_fetcher.go `httpFetcher.probe`, `isPageAnswer`; worker.go), E-REDIRECT-MIRROR, E-FTP (cleartext unless FTPS), E-DNS, E-PORTMAP, E-PIA and E-UPDATE (TLS only), run against a hotspot, router or portal on each line type.
-- Checks that must hold: TLS verification with the system roots. An HTML answer is not written as the file unless the server sends `Content-Disposition: attachment`. Ranges must be 206 with the right start. Whole-file hashes verify when the server or the user gives one. A link the user gave as HTTPS is never fetched over HTTP.
+- Checks that must hold: TLS verification with the system roots. An HTML answer is not written as the file unless the server sends `Content-Disposition: attachment`. Ranges must be 206 with the right start. Whole-file hashes verify when the server or the user gives one. A link the user gave as HTTPS can still be redirected by its server to plain HTTP: that hop is followed (decided 2026-12-08, many hosts send files from http CDNs), with Cookie, Authorization and Referer dropped (`netif` `CheckRedirect`, pinned in redirect_test.go). The body of such a hop can be changed on the wire, so only a checksum from the server or the user protects it.
 - Covered now: download/range_test.go (version and range switches); probe tests for `isPageAnswer`.
 - Tests: must cover
   - A local server per case: 302 to a portal page on one connection of three
@@ -1399,10 +1399,10 @@ Scripts, workflows, dependencies and the release pipeline.
 ### S-SIGNKEY: where the release signing key lives and how the build embeds the public half
 - Attackers: 11
 - Entry: build.ps1 (`-ldflags` with Version and Repo); .github/workflows/release.yml and release-signed.yml; .github/scripts/attach.ps1.
-- Checks that must hold: The release signing key is an environment secret of `release`, used in a job that needs the reviewer approval and has `contents: read`. The public half is a committed file that the build embeds into the engine, never a workflow input. The built `dms-engine.exe` contains that key.
+- Checks that must hold: The release signing key is an environment secret of `release`, used in a job that needs the reviewer approval. That job also builds and holds `contents: write` (release.yml `release`; accepted 2026-12-08): a compromised build step there holds both the key and write access, and the reviewer gate is the control. The public half is a committed file that the build embeds into the engine, never a workflow input. The built `dms-engine.exe` contains that key.
 - Tests: must cover
   - The public key enters the engine only from a committed file (embed or ldflags from a committed constant), never from a workflow input
-  - The signing step lives in a job that needs the `release` environment (reviewer approval) and `contents: read`
+  - The signing step lives in a job that needs the `release` environment (reviewer approval); that job has `contents: write` and also builds (see above)
   - A CI check that the built `dms-engine.exe` contains the committed public key
   - A rotation plan test: an engine with key A accepts a release signed by key A only, and a release that ships key B is verified by A
 
