@@ -17,6 +17,9 @@ func FuzzScrub(f *testing.F) {
 			Scrub(s, `C:\data`, l)
 		}
 		const secret = "Xq9zSECRETvalue"
+		if strings.Contains(s, secret) {
+			return // the input itself holds the marker: a leak could not be told from it
+		}
 		for _, l := range []Level{Standard, Strict} {
 			if out := Scrub("password="+secret+" "+strings.ToValidUTF8(s, ""), `C:\data`, l); strings.Contains(out, secret) {
 				t.Fatalf("level %d kept the password: %q", l, out)

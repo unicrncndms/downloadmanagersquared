@@ -1,6 +1,7 @@
 package download
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -21,16 +22,19 @@ func FuzzSanitizeFilename(f *testing.F) {
 }
 
 // FuzzSplitLogin: a link with or without a login: no panic, and the clean
-// link never carries the password the login had.
+// link carries no userinfo.
 // Run: go test -run=^$ -fuzz=FuzzSplitLogin
 func FuzzSplitLogin(f *testing.F) {
 	for _, s := range []string{"", "ftp://u:pw@h/x", "sftp://u@h:22/x", "ftp://:@h", "http://u:p@h/", "%zz"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		clean, login, err := SplitLogin(s)
-		if err == nil && login.String() != "" && strings.Contains(clean, "@") && strings.Contains(clean, login.String()) {
-			t.Fatalf("%q: clean link %q keeps the login", s, clean)
+		clean, _, err := SplitLogin(s)
+		if err != nil {
+			return
+		}
+		if u, perr := url.Parse(clean); perr == nil && u.User != nil {
+			t.Fatalf("%q: clean link %q keeps userinfo", s, clean)
 		}
 	})
 }
