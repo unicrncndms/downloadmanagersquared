@@ -434,5 +434,6 @@ window.fixture = () => FIXTURES[new URLSearchParams(location.search).get("fixtur
     tunnelSlot: n + 1, provider: "pia", tunnelState: "up", speed: 1.2e6 + n * 1e5, enabled: true, present: true })));
   const links = Object.fromEntries(tunnels.map((t) => [t.id, { status: "ready", conns: 4, speed: 1e6, label: "Downloading", tone: "ok" }]));
   const downloads = STATE.downloads.map((d) => d.status === "running" ? { ...d, links: { ...d.links, ...links }, mapBy: [...(d.mapBy || []), ...Object.keys(links).slice(0, 8)] } : d);
+  FIXTURES.windowTunnels = { ...FIXTURES.window, state: { ...STATE, downloads, interfaces: [...lines, ...tunnels] } };
   FIXTURES.tunnels32 = { ...FIXTURES.downloads, state: { ...STATE, downloads, interfaces: [...lines, ...tunnels] } };
 }
