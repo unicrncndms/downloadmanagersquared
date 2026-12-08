@@ -160,3 +160,25 @@ func TestRPCRejectsProtectedDestinationThroughJunction(t *testing.T) {
 		t.Fatalf("unexpected filesystem change: %v", err)
 	}
 }
+
+// \\localhost\C$\... is this PC's C:\...: the share route does not skip the
+// protected folders. A share of another PC is still not resolved.
+func TestALocalAdministrativeShareIsCheckedAsTheDriveItIs(t *testing.T) {
+	old := protectedFolders
+	protectedFolders = func() []string { return []string{`C:\Users\u\Start Menu\Startup`} }
+	defer func() { protectedFolders = old }()
+	own, _ := os.Hostname()
+	for _, d := range []string{
+		`\\localhost\C$\Users\u\Start Menu\Startup`, `\\127.0.0.1\c$\Users\u\Start Menu\Startup\x`,
+		`\\` + own + `\C$\Users\u\Start Menu\Startup`,
+	} {
+		if err := refuseDir(d); err == nil {
+			t.Errorf("refuseDir(%q) passed", d)
+		}
+	}
+	for _, d := range []string{`\\nas.example\C$\Users\u\Start Menu\Startup`, `\\localhost\media\Startup`, `\\localhost\C$\Users\u\Documents`} {
+		if err := refuseDir(d); err != nil {
+			t.Errorf("refuseDir(%q) = %v", d, err)
+		}
+	}
+}
