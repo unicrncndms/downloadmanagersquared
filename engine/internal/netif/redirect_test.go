@@ -95,3 +95,27 @@ func TestRedirectWithinOneHostKeepsTheReferer(t *testing.T) {
 		t.Errorf("Referer = %q", got)
 	}
 }
+
+// After a hop to another host, a later hop on that host does not bring the page's Referer back.
+func TestRefererStaysOffForTheRestOfTheChain(t *testing.T) {
+	t.Parallel()
+	var got string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/a", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/file", http.StatusFound) })
+	mux.HandleFunc("/file", func(w http.ResponseWriter, r *http.Request) { got = r.Header.Get("Referer") })
+	cdn := httptest.NewServer(mux)
+	defer cdn.Close()
+	first := httptest.NewServer(http.RedirectHandler(strings.Replace(cdn.URL, "127.0.0.1", "localhost", 1)+"/a", http.StatusFound))
+	defer first.Close()
+	c := NewHTTPClient((&net.Dialer{}).DialContext)
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", first.URL+"/dl", nil)
+	req.Header.Set("Referer", "https://site.test/page?x=1")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if got != "" {
+		t.Errorf("Referer %q came back on the second hop", got)
+	}
+}

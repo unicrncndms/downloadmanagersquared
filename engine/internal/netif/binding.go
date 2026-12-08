@@ -103,7 +103,9 @@ func NewHTTPClient(dial func(ctx context.Context, network, addr string) (net.Con
 			// Go keeps Referer for another host as well, and sets the previous hop's own
 			// address (query and all) when there is none: the page that sent us to a CDN,
 			// or a signed link, would be told to the next host. Cookie is dropped there too.
-			if req.URL.Hostname() != via[len(via)-1].URL.Hostname() {
+			// Go copies the first request's headers on every hop, so a same-host hop on the CDN
+			// would bring the page's Referer back: it stays off once the chain left the first host.
+			if h := req.URL.Hostname(); h != via[len(via)-1].URL.Hostname() || h != via[0].URL.Hostname() {
 				req.Header.Del("Referer")
 			}
 			return nil
