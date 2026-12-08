@@ -278,3 +278,33 @@ func TestRecordingCheckClearsRemovedDownload(t *testing.T) {
 		t.Fatal("removed download retained a recording")
 	}
 }
+
+// setInterface keeps a map that is saved and sent to every client: an id that is
+// no id, or the 257th connection, is refused.
+func TestSetInterfaceRefusesWhatIsNoConnectionAndStopsGrowing(t *testing.T) {
+	t.Parallel()
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	on := true
+	for _, id := range []string{"", strings.Repeat("x", maxIfaceID+1)} {
+		if _, err := e.setInterface(ifacePatch{ID: id, Enabled: &on}); err == nil {
+			t.Fatalf("id of %d bytes was kept", len(id))
+		}
+	}
+	var refused error
+	for i := 0; i < maxIfaces+10 && refused == nil; i++ {
+		_, refused = e.setInterface(ifacePatch{ID: fmt.Sprintf("{id-%d}", i), Enabled: &on})
+	}
+	if refused == nil {
+		t.Fatal("the map grew without a limit")
+	}
+	e.mu.Lock()
+	n := len(e.settings.Interfaces)
+	e.mu.Unlock()
+	if n > maxIfaces+len(e.ifaces)+1 {
+		t.Fatalf("%d entries", n)
+	}
+}
