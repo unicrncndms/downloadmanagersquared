@@ -131,7 +131,7 @@ The named pipe, the host relay and every RPC method. The engine treats every arg
 ### E-RPC-PROMPTS: calls that put prompts or system changes in front of the user
 - Attackers: 8
 - Entry: engine/internal/engine/api.go: `keepAllConnections`, `installUpdate`, `setAutostart`, `quit`, `restartCost`, `openManager`, `answerAsk`, `trustHostKey`, `chooseVpn`, `setForwardedPort`, `setSettings`, `importTunnel`, `setPia`; asks.go; download/download.go: `TrustHostKey`.
-- Checks that must hold: UAC gates `keepAllConnections`. `trustHostKey` needs a download whose host-key question is pending. `answerAsk` needs an open question. A caller that is not the user must not be able to answer a question meant for the user, loop a UAC prompt, or quit the engine.
+- Checks that must hold: UAC gates `keepAllConnections`. `trustHostKey` needs a download whose host-key question is pending. `answerAsk` needs an open question, but any connection may answer it (accepted in ADR 0009: the popup answers through the extension's connection, so a compromised extension can answer "Replace it" itself and overwrite an existing file). A caller must not be able to loop a UAC prompt or quit the engine.
 - Covered now: files_test.go:TestQuitSavesStateBeforeThePipeCloses; asks_test.go:TestExistingFileFollowsTheSetting.
 - Tests: must cover
   - `keepAllConnections` 20 times in a second (stubbed `RunElevated`): expect one prompt at a time and a rate limit
