@@ -33,7 +33,9 @@ foreach ($d in $drafts) {
     if (([datetime]::UtcNow - [datetime]$d.createdAt).TotalDays -gt 25) { echo "::warning::$tag has waited over 25 days: a staged Chrome Web Store version expires after 30." }
     if ($firefox -ne 'approved' -or $chrome -notin 'staged', 'published') { continue }
 
-    $runs = @((gh run list --repo $repo --workflow release-signed.yml --branch $tag --json status,conclusion | ConvertFrom-Json) | Where-Object { $_.conclusion -ne 'cancelled' })
+    $runList = gh run list --repo $repo --workflow release-signed.yml --branch $tag --json status,conclusion
+    if ($LASTEXITCODE) { echo "::warning::could not list release-signed.yml runs on $tag; not starting another."; continue }
+    $runs = @(($runList | ConvertFrom-Json) | Where-Object { $_.conclusion -ne 'cancelled' })
     if ($runs) { echo "::notice::$tag has a release-signed.yml run already ($($runs[0].status) $($runs[0].conclusion)); re-run it by hand if it failed."; continue }
     gh workflow run release-signed.yml --repo $repo --ref $tag -f tag=$tag
     if ($LASTEXITCODE) { throw "starting release-signed.yml on $tag failed" }

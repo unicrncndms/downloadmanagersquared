@@ -26,6 +26,7 @@ elseif ($goFiles.Count) {
     Push-Location (Join-Path $root 'engine')
     $lines = @(go list -f '{{.ImportPath}}|{{.Dir}}|{{range .Deps}}{{.}},{{end}}{{range .TestImports}}{{.}},{{end}}{{range .XTestImports}}{{.}},{{end}}' ./...)
     Pop-Location
+    if ($LASTEXITCODE) { Write-Host 'go list failed: cannot tell which packages changed'; Pop-Location; exit 1 }
     $pkgs = @($lines | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ Path = $p[0]; Dir = $p[1]; Deps = @($p[2].Split(',') | Where-Object { $_ }) } })
     $dirs = @($goFiles | ForEach-Object { Split-Path (Join-Path $root ($_ -replace '/', '\')) -Parent })
     $changed = @($pkgs | Where-Object { $dirs -contains $_.Dir } | ForEach-Object { $_.Path })
