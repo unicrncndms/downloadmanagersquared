@@ -161,8 +161,8 @@ func TestRPCRejectsProtectedDestinationThroughJunction(t *testing.T) {
 	}
 }
 
-// \\localhost\C$\... is this PC's C:\...: the share route does not skip the
-// protected folders. A share of another PC is still not resolved.
+// \\host\C$\... is checked as C:\...: a name cannot tell this PC from another
+// (DNS aliases), so the share route does not skip the protected folders.
 func TestALocalAdministrativeShareIsCheckedAsTheDriveItIs(t *testing.T) {
 	old := protectedFolders
 	protectedFolders = func() []string { return []string{`C:\Users\u\Start Menu\Startup`} }
@@ -170,13 +170,13 @@ func TestALocalAdministrativeShareIsCheckedAsTheDriveItIs(t *testing.T) {
 	own, _ := os.Hostname()
 	for _, d := range []string{
 		`\\localhost\C$\Users\u\Start Menu\Startup`, `\\127.0.0.1\c$\Users\u\Start Menu\Startup\x`,
-		`\\` + own + `\C$\Users\u\Start Menu\Startup`,
+		`\\` + own + `\C$\Users\u\Start Menu\Startup`, `\\nas.example\C$\Users\u\Start Menu\Startup`,
 	} {
 		if err := refuseDir(d); err == nil {
 			t.Errorf("refuseDir(%q) passed", d)
 		}
 	}
-	for _, d := range []string{`\\nas.example\C$\Users\u\Start Menu\Startup`, `\\localhost\media\Startup`, `\\localhost\C$\Users\u\Documents`} {
+	for _, d := range []string{`\\localhost\media\Startup`, `\\localhost\C$\Users\u\Documents`, `\\localhost\C$`, `\\localhost\C$\`} {
 		if err := refuseDir(d); err != nil {
 			t.Errorf("refuseDir(%q) = %v", d, err)
 		}

@@ -103,21 +103,22 @@ func isShare(p string) bool {
 	return strings.HasPrefix(v, `\\`) && !strings.HasPrefix(v, `\\?`) && !strings.HasPrefix(v, `\\.`)
 }
 
-// localAdminShare is the drive path of an administrative share of this machine
-// (\\localhost\C$\rest is C:\rest), named by localhost, a loopback address, "." or
-// the PC's own name. Nothing connects: the name decides.
+// localAdminShare is the drive path of an administrative share (\\host\C$\rest is
+// C:\rest), whatever the host is called: this PC answers to localhost, a loopback
+// address, its own name and any DNS alias Windows accepts for itself, and a name
+// cannot tell which. So every X$ share gets the drive's protected-folder check,
+// which also refuses a few folders of another PC's drive; nothing connects.
 func localAdminShare(p string) (string, bool) {
 	v := filepath.VolumeName(p) // \\host\share
 	parts := strings.Split(strings.TrimPrefix(v, `\\`), `\`)
 	if len(parts) != 2 || len(parts[1]) != 2 || parts[1][1] != '$' || !isLetter(parts[1][0]) {
 		return "", false
 	}
-	host := strings.ToLower(strings.Trim(parts[0], "[]"))
-	own, _ := os.Hostname()
-	if host != "localhost" && host != "127.0.0.1" && host != "::1" && host != "." && (own == "" || host != strings.ToLower(own)) {
-		return "", false
+	rest := p[len(v):]
+	if rest == "" {
+		rest = `\` // the share's root is the drive's root, not the drive-relative C:
 	}
-	return string(parts[1][0]) + ":" + p[len(v):], true
+	return string(parts[1][0]) + ":" + rest, true
 }
 
 func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
