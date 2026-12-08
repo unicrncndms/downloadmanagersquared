@@ -3,6 +3,7 @@ package engine
 import (
 	"downloadmanagersquared/engine/internal/download"
 	"downloadmanagersquared/engine/internal/resolver"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -279,5 +280,22 @@ func TestAStateThatPointsDeletionAtItsOwnFolderIsNotTaken(t *testing.T) {
 	}
 	if why := unsafeState([]byte(`{"id":"a1","dir":"D:\\dl","folder":{"out":"D:\\dl\\x","moveOut":"E:\\dl\\x"}}`)); why != "" {
 		t.Errorf("a move to another drive refused: %s", why)
+	}
+}
+
+// A junction made since a move was cut short can make its two folders one.
+func TestAMoveFolderThatNowLeadsToTheSourceIsNotTaken(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	link := filepath.Join(root, "link")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, src).CombinedOutput(); err != nil {
+		t.Skipf("no junction: %v %s", err, out)
+	}
+	state, _ := json.Marshal(map[string]any{"id": "a1", "folder": map[string]string{"out": src, "moveOut": link}})
+	if unsafeState(state) == "" {
+		t.Fatal("a move folder that is the source by a junction was taken")
 	}
 }

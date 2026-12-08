@@ -267,9 +267,24 @@ func unsafeState(b []byte) string {
 	// download or its extraction lives in or under (a user folder written there).
 	// shortcut: no check that it carries the engine's name; a state file can still point it at an empty-looking folder of its own.
 	if m.Folder != nil && m.Folder.MoveOut != "" {
-		mo := strings.ToLower(filepath.Clean(m.Folder.MoveOut))
+		// Also as the folders really are: a junction on the destination drive may have been
+		// pointed at the source since the move was cut short.
+		real := func(p string) string {
+			p = filepath.Clean(p)
+			if isDrivePath(p) && !isRemoteDrive(p) {
+				p = resolved(p)
+			}
+			return strings.ToLower(p)
+		}
+		mo, mr := strings.ToLower(filepath.Clean(m.Folder.MoveOut)), real(m.Folder.MoveOut)
+		holds := func(d, moveOut string) bool {
+			return d != "." && (d == moveOut || strings.HasPrefix(d, moveOut+`\`))
+		}
 		for _, d := range []string{m.Dir, m.Folder.Into, m.Folder.Out} {
-			if d = strings.ToLower(filepath.Clean(d)); d != "." && (d == mo || strings.HasPrefix(d, mo+`\`)) {
+			if d == "" {
+				continue
+			}
+			if holds(strings.ToLower(filepath.Clean(d)), mo) || holds(real(d), mr) {
 				return "its move folder holds its own files"
 			}
 		}
