@@ -433,3 +433,32 @@ func TestSFTPChangedFileIsCaughtInALaterChunk(t *testing.T) {
 		t.Fatalf("status %s: %q", s.Status, s.Error)
 	}
 }
+
+// A file that is there but not usable is never taken for "no logins" and then
+// written over: a corrupt one is kept as .broken, one that can't be read is left.
+func TestSFTPStoreKeepsAFileItCouldNotUse(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "sftp.json")
+	os.WriteFile(bad, []byte("{not json"), 0o600)
+	s := OpenSFTPStore(bad)
+	if err := s.SaveLogin("h:22", "bob", Secret("pw")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(bad + ".broken"); err != nil || string(b) != "{not json" {
+		t.Fatalf("the corrupt file was not kept: %v %q", err, b)
+	}
+	if OpenSFTPStore(bad).Login("h:22", "bob") != "pw" {
+		t.Fatal("the new store did not save")
+	}
+	// Unreadable: a folder in the file's place stands for a locked file.
+	locked := filepath.Join(dir, "locked", "sftp.json")
+	os.MkdirAll(locked, 0o700)
+	l := OpenSFTPStore(locked)
+	if err := l.SaveLogin("h:22", "bob", Secret("pw")); err == nil {
+		t.Fatal("wrote over a file that could not be read")
+	}
+	if fi, err := os.Stat(locked); err != nil || !fi.IsDir() {
+		t.Fatal("what was there is gone")
+	}
+}
