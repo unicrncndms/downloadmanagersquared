@@ -52,7 +52,11 @@ func OpenSFTPStore(path string) *SFTPStore {
 		var d sftpData
 		if err := json.Unmarshal(b, &d); err != nil {
 			log.Printf("sftp.json is not readable (%v): kept as sftp.json.broken, starting without saved logins and host keys", err)
-			os.Rename(path, path+".broken")
+			// Not set aside: writing now would replace what is still there to recover.
+			if err := os.Rename(path, path+".broken"); err != nil {
+				log.Printf("sftp.json.broken can't be written (%v): the saved logins and host keys stay as they are", err)
+				s.unreadable = err
+			}
 			break
 		}
 		if d.Logins != nil {
@@ -68,9 +72,18 @@ func OpenSFTPStore(path string) *SFTPStore {
 	return s
 }
 
-func (s *SFTPStore) saveLocked() error {
+// canWrite is checked before the map changes, so a refused save leaves what
+// Login and HostKey show as it was.
+func (s *SFTPStore) canWrite() error {
 	if s.unreadable != nil {
 		return fmt.Errorf("the saved SFTP logins can't be read, so nothing is written over them: %w", s.unreadable)
+	}
+	return nil
+}
+
+func (s *SFTPStore) saveLocked() error {
+	if err := s.canWrite(); err != nil {
+		return err
 	}
 	b, err := json.MarshalIndent(s.data, "", " ")
 	if err != nil {
@@ -95,6 +108,9 @@ func (s *SFTPStore) Login(host, user string) Secret {
 func (s *SFTPStore) SaveLogin(host, user string, login Secret) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	s.data.Logins[user+"@"+host] = login
 	return s.saveLocked()
 }
@@ -102,6 +118,9 @@ func (s *SFTPStore) SaveLogin(host, user string, login Secret) error {
 func (s *SFTPStore) RemoveLogin(host, user string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	delete(s.data.Logins, user+"@"+host)
 	return s.saveLocked()
 }
@@ -155,6 +174,9 @@ func (s *SFTPStore) HostKeys() []TrustedKey {
 func (s *SFTPStore) ForgetHostKey(host string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	delete(s.data.HostKeys, host)
 	return s.saveLocked()
 }
@@ -162,6 +184,9 @@ func (s *SFTPStore) ForgetHostKey(host string) error {
 func (s *SFTPStore) TrustHostKey(host string, key []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	s.data.HostKeys[host] = base64.StdEncoding.EncodeToString(key)
 	return s.saveLocked()
 }

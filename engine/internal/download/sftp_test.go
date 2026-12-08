@@ -461,4 +461,18 @@ func TestSFTPStoreKeepsAFileItCouldNotUse(t *testing.T) {
 	if fi, err := os.Stat(locked); err != nil || !fi.IsDir() {
 		t.Fatal("what was there is gone")
 	}
+	if l.Login("h:22", "bob") != "" {
+		t.Fatal("a refused save shows in the store")
+	}
+	// A corrupt file whose .broken place is taken: it can't be set aside, so it is not written over.
+	taken := filepath.Join(dir, "taken", "sftp.json")
+	os.MkdirAll(taken+".broken", 0o700)
+	os.WriteFile(taken, []byte("{not json"), 0o600)
+	k := OpenSFTPStore(taken)
+	if err := k.SaveLogin("h:22", "bob", Secret("pw")); err == nil {
+		t.Fatal("wrote over a file that could not be set aside")
+	}
+	if b, _ := os.ReadFile(taken); string(b) != "{not json" {
+		t.Fatal("what was there is gone")
+	}
 }
