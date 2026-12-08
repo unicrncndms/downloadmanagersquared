@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -486,5 +487,28 @@ func TestAMoveThatCantBeSavedKeepsTheOldCopies(t *testing.T) {
 	}
 	if left := names(t, from); len(left) == 0 {
 		t.Fatal("the old copies went though the move could not be saved")
+	}
+}
+
+// A junction in moveOut's parents that leads into the source: RemoveAll would delete the source through it.
+func TestHoldsSourceSeesAJunctionInTheParents(t *testing.T) {
+	root := t.TempDir()
+	a := filepath.Join(root, "a")
+	src := filepath.Join(a, "Folder")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := filepath.Join(root, "b")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", b, a).CombinedOutput(); err != nil {
+		t.Skipf("no junction: %v %s", err, out)
+	}
+	if !holdsSource(filepath.Join(b, "Folder"), src) {
+		t.Error("moveOut under a junction to the source's parent was not seen")
+	}
+	if !holdsSource(filepath.Join(b, "Folder", "sub", "gone"), src) {
+		t.Error("a missing path under it was not seen")
+	}
+	if holdsSource(filepath.Join(root, "elsewhere", "Folder"), src) || holdsSource(filepath.Join(root, "x"), "") {
+		t.Error("an unrelated folder was taken for the source")
 	}
 }
