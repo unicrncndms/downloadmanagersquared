@@ -48,7 +48,7 @@ PIA has no such file. Its own scripts ([pia-foss/manual-connections](https://git
 
 PIA gives one account one tunnel per server: a second key registered on a server takes the traffic from the first. So DMS² puts each connection's tunnel on a server of its own, which also gives each its own exit IP. When every server of the region already carries one of your tunnels, the next connection waits and says so, rather than knock the other off. Under **VPN** → **Tunnels**, give each connection a **Region** of its own (by default it follows PIA's region), or pick *Spread automatically* to give each the nearest region no other tunnel is in: connections in different regions always get different servers and IPs.
 
-That's why PIA needs your login and every other provider doesn't. DMS² stores the PIA login encrypted for your Windows user (DPAPI, see [ADR 0005](adr/0005-secrets-at-rest-use-dpapi.md)), never shows it again, and only sends it to PIA. Picking **None** as the provider means PIA code never runs and nothing is stored.
+That's why PIA needs your login and every other provider doesn't. DMS² stores the PIA login encrypted for your Windows user (DPAPI, see [ADR 0005](adr/0005-secrets-at-rest-use-dpapi.md)), never shows it again, and only sends it to PIA. Picking **None** as the provider signs the PIA login out of the UI and stores nothing new; the engine does not itself gate PIA code on the provider.
 
 ## Port forwarding, by provider type
 

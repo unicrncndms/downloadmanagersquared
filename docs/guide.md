@@ -19,7 +19,7 @@ DMS² splits each download across every internet connection your PC has (Etherne
 
 - **As usual.** Download a file in the browser: files of 100 MB or more (Settings → Browser) go to DMS² by themselves, and so do `.torrent` and Metalink (`.meta4`) files. Smaller files stay in the browser. Sites under *Never from* stay in the browser. *Always from* takes downloads whatever their size, unless *Never from* applies.
 - **The right-click menu.** *Download with DMS²* on a link sends it whatever its size. *Download this page's file with DMS²* on a page sends the page's own address, for a page that is the download.
-- **Paste.** Copy one or more links (http, https, ftp, ftps, sftp, magnet) and press **Ctrl+V** anywhere in the list, or use *Add link from clipboard* in the tray icon's menu. Links already in the list are skipped.
+- **Paste.** Copy one or more links (http, https, ftp, ftps, sftp, magnet) and press **Ctrl+V** anywhere in the list, or use *Add link from clipboard* in the tray icon's menu. The links open the Add box with them in it, and nothing is added until you confirm; a link already in the list is asked about, not skipped.
 - **The Add box.** **+ Add** in the list takes links, a save folder, *Download as folder* for archives, and Options (a checksum, an SFTP key file). *Or add a .torrent or Metalink file from this PC…* there opens Windows' file picker.
 
 In Firefox, choose **DMS² (Firefox extension)** if asked what opens a magnet link. To change it later, find **Applications** in Firefox Settings (under **Downloads** in newer versions). In Chrome and Edge, turn on *Magnet and ftp links in pages* under Settings → Browser to catch clicks on those links. You can paste a magnet link into **+ Add** in any browser.
