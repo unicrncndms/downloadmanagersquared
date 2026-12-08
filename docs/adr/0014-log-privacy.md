@@ -12,7 +12,7 @@ Fixing each `log.Printf` doesn't hold: most of this comes from error strings the
 ## Decision
 
 - **The log writer scrubs every line** (`cmd/dms-engine/logfile.go` calls `logprivacy.Scrub`), so every call, now and later, is covered. The few lines the writer can't tell apart are worded at their call: a Set is logged as a hash of its name (`Set.LogName`), an archive's Entry by its file type, the resolver's step text with file names as `x.ext` (`stepText`).
-- **Three levels, a setting** (*Settings → About → Log privacy*, `internal/logprivacy`):
+- **Three levels, a setting** (*Settings → Help and privacy → Log privacy*, `internal/logprivacy`):
   - *Off*: lines as written, as before.
   - *Standard*, the default: a URL keeps its scheme and host; values that look like secrets (password, cookie, token, key…) go; a path keeps its drive and file type (`F:\…\x.part7.rar.dms.part`, `\\…\x.mkv`), a name inside an archive's folders too (`…/x.bin`); public IPv4 and IPv6 addresses go, private, VPN and link-local ones stay to tell lines apart. The data folder is written as `%DATA%`.
   - *Increased*: Standard, and the hosts and every remaining name with a file type or a host's ending (`x.rar`, `x.com`).
