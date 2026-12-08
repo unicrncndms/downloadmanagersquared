@@ -50,7 +50,7 @@ function Save($test, $tool, $lines, $size, $secs, $peak, $file = $csv) {
   $row = [pscustomobject]@{
     date = (Get-Date -Format 'yyyy-MM-dd HH:mm'); dms_version = $Version; test = $test; tool = $tool
     lines = $lines; size_bytes = $size; seconds = [math]::Round($secs, 1); mbit_s = $mbit
-    peak_disk_bytes = $peak; url = $Url; note = $Note
+    peak_disk_bytes = $peak; url = ($Url -replace '^([a-z][a-z0-9+.-]*://)[^/?#]*@', '$1' -replace '[?#].*$', ''); note = $Note # no login or query: the CSV is committed
   }
   $row | Export-Csv $file -Append -NoTypeInformation -Encoding UTF8
   Write-Host ("  saved: {0} | {1} | {2} s | {3} Mbit/s {4}" -f $tool, $lines, $row.seconds, $mbit, $peak)

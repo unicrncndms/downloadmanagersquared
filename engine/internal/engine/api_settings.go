@@ -51,9 +51,29 @@ func (e *Engine) SpeedUnit() string {
 	return e.settings.SpeedUnit
 }
 
+// What setInterface keeps: a Windows adapter id is a GUID and a PC has a few dozen
+// adapters and tunnels at most; the map is saved and sent to every client on each change.
+const (
+	maxIfaceID = 200
+	maxIfaces  = 256
+)
+
 // setInterface changes the settings of one interface.
 func (e *Engine) setInterface(p ifacePatch) (Settings, error) {
-	return e.applySettings(func(s *Settings) {
+	if p.ID == "" || len(p.ID) > maxIfaceID {
+		return Settings{}, errors.New("not a connection id")
+	}
+	// The count is read under the lock the commit holds, so two new ids cannot both find room.
+	e.settingsMu.Lock()
+	defer e.settingsMu.Unlock()
+	e.mu.Lock()
+	_, known := e.settings.Interfaces[p.ID]
+	full := len(e.settings.Interfaces) >= maxIfaces
+	e.mu.Unlock()
+	if !known && full {
+		return Settings{}, errors.New("too many connections are saved")
+	}
+	return e.commitSettings(func(s *Settings) {
 		is := s.Interfaces[p.ID]
 		if is == nil {
 			is = &IfaceSettings{}

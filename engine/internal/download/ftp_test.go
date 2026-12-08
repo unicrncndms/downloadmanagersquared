@@ -604,3 +604,37 @@ func TestFTPDroppedControlConnectionRecovers(t *testing.T) {
 		t.Errorf("%d logins", f.logins)
 	}
 }
+
+// A server that keeps answering after QUIT does not hold the session open: quit
+// is over in about 3 s however many lines it sends, one every 100 ms.
+func TestFTPQuitEndsWhenTheServerKeepsTalking(t *testing.T) {
+	t.Parallel()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		for {
+			if _, err := c.Write([]byte("200 still here\r\n")); err != nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}()
+	raw, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &ftpConn{raw: raw, ctl: raw, rd: bufio.NewReaderSize(raw, 4096), stop: func() bool { return true }}
+	start := time.Now()
+	c.quit()
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("quit took %v", d)
+	}
+}

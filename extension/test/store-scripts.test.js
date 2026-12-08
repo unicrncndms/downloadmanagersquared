@@ -18,6 +18,9 @@ function amo({ url = "https://addons.mozilla.org/firefox/downloads/file/1/x.xpi"
   const xpi = path.join(dir, "fixture.xpi");
   if (zip) makeZip(xpi, files); else fs.writeFileSync(xpi, "not a zip");
   const out = path.join(dir, "signed.xpi");
+  // AMO's own hash is required now: the default is the right one, hash: null leaves it out.
+  const sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(xpi)).digest("hex");
+  if (hash === undefined) hash = `sha256:${sha}`;
   const version = { version: "1.2.3", file: { status, url, ...(hash ? { hash } : {}) } };
   const r = runScript(script("amo-fetch.ps1"), ["-Version", "1.2.3", "-Out", out], {
     fakes: `function FakeRest($m, $u, $b) { [pscustomobject]@{ results = @(($env:FAKE_V | ConvertFrom-Json)) } }
@@ -25,7 +28,7 @@ function FakeWeb($u, $h, $o) { Copy-Item $env:FAKE_XPI $o }`,
     env: { AMO_JWT_ISSUER: "iss", AMO_JWT_SECRET: "sec", FAKE_V: JSON.stringify(version), FAKE_XPI: xpi },
   });
   r.written = fs.existsSync(out);
-  r.sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(xpi)).digest("hex");
+  r.sha = sha;
   fs.rmSync(dir, { recursive: true, force: true });
   return r;
 }
@@ -51,6 +54,7 @@ test("amo-fetch.ps1 keeps only a zip with the add-on id, the version and the has
     "wrong version": { files: { "manifest.json": manifest({ version: "1.2.4" }) } },
     "no manifest": { files: { "a.txt": "x" } },
     "wrong hash": { hash: "sha256:" + "0".repeat(64) },
+    "no hash": { hash: null },
   })) {
     const x = amo(over);
     assert.notEqual(x.status, 0, name);

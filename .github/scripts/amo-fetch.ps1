@@ -34,5 +34,6 @@ Invoke-WebRequest -Uri $u.AbsoluteUri -Headers @{ Authorization = (AmoToken) } -
 
 # What came down is the version asked for, and what AMO said it is.
 try { & (Join-Path $PSScriptRoot 'xpi-check.ps1') -Xpi $Out -Version $Version } catch { Remove-Item $Out -ErrorAction SilentlyContinue; throw }
-if ($v.file.hash -match '^sha256:(\w+)$' -and (Get-FileHash $Out -Algorithm SHA256).Hash -ne $Matches[1]) { throw "the signed file's SHA-256 is not the $($Matches[1]) AMO gave" }
+if ($v.file.hash -notmatch '^sha256:(\w+)$') { Remove-Item $Out -ErrorAction SilentlyContinue; throw "AMO gave no sha256 for the signed file (got '$($v.file.hash)'): not checked, so not taken" }
+if ((Get-FileHash $Out -Algorithm SHA256).Hash -ne $Matches[1]) { throw "the signed file's SHA-256 is not the $($Matches[1]) AMO gave" }
 Write-Host "Fetched the signed $Version to $Out"

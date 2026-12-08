@@ -37,8 +37,11 @@ if ($Xpi) {
     [IO.File]::WriteAllText($json, ($updates | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
 } elseif ($version -ne $last) {
     # No previous updates.json (or no release) is not an error: nothing to carry.
-    & { $ErrorActionPreference = 'Continue'; gh release download --pattern updates.json --dir $Dir --clobber --repo $env:GITHUB_REPOSITORY 2>$null }
+    $why = & { $ErrorActionPreference = 'Continue'; gh release download --pattern updates.json --dir $Dir --clobber --repo $env:GITHUB_REPOSITORY 2>&1 | Out-String }
+    # Only GitHub saying there is no such release or file is "nothing to carry"; any other failure stops the release.
+    $failed = $LASTEXITCODE
     $global:LASTEXITCODE = 0
+    if ($failed -and $why -notmatch 'no assets match|release not found|Not Found') { throw "could not fetch the previous updates.json: $why" }
     # What came from the previous release is copied into the new one: only if it is what it should be.
     if (Test-Path $json) {
         try {

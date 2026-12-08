@@ -2,6 +2,8 @@ package engine
 
 import (
 	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/resolver"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -244,5 +246,56 @@ func TestDataFolderIsOwnerOnly(t *testing.T) {
 	f := filepath.Join(dir, "x.json")
 	if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
 		t.Fatalf("the user can't write in it: %v", err)
+	}
+}
+
+// When the unreadable recipes.json can't be set aside either, the engine still
+// gets a store (in memory): a nil one would panic every recipes call.
+func TestRecipesThatCannotBeSetAsideStillGiveAStore(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "recipes.json"), 0o700)                // read fails: not a file
+	os.MkdirAll(filepath.Join(dir, "recipes.json.broken", "keep"), 0o700) // rename onto it fails
+	r := openRecipes(dir)
+	if r == nil {
+		t.Fatal("no recipe store")
+	}
+	if err := r.Set("a.test", &resolver.Recipe{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.All()) != 1 {
+		t.Fatal("the store does not keep a recipe")
+	}
+}
+
+func TestAStateThatPointsDeletionAtItsOwnFolderIsNotTaken(t *testing.T) {
+	for name, state := range map[string]string{
+		"dot as file name":       `{"id":"a1","filename":"."}`,
+		"move folder over dir":   `{"id":"a1","dir":"C:\\Users\\u\\Documents\\dl","folder":{"moveOut":"C:\\Users\\u\\Documents"}}`,
+		"move folder is the out": `{"id":"a1","folder":{"out":"D:\\x\\y","moveOut":"D:\\X\\Y"}}`,
+	} {
+		if unsafeState([]byte(state)) == "" {
+			t.Errorf("%s: taken", name)
+		}
+	}
+	if why := unsafeState([]byte(`{"id":"a1","dir":"D:\\dl","folder":{"out":"D:\\dl\\x","moveOut":"E:\\dl\\x"}}`)); why != "" {
+		t.Errorf("a move to another drive refused: %s", why)
+	}
+}
+
+// A junction made since a move was cut short can make its two folders one.
+func TestAMoveFolderThatNowLeadsToTheSourceIsNotTaken(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	link := filepath.Join(root, "link")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, src).CombinedOutput(); err != nil {
+		t.Skipf("no junction: %v %s", err, out)
+	}
+	state, _ := json.Marshal(map[string]any{"id": "a1", "folder": map[string]string{"out": src, "moveOut": link}})
+	if unsafeState(state) == "" {
+		t.Fatal("a move folder that is the source by a junction was taken")
 	}
 }

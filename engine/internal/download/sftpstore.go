@@ -6,6 +6,10 @@ package download
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,6 +23,9 @@ type SFTPStore struct {
 	path string
 	mu   sync.Mutex
 	data sftpData
+	// unreadable is why the file could not be read at open: saving would replace
+	// logins and trusted host keys that are only out of reach for now.
+	unreadable error
 }
 
 type sftpData struct {
@@ -33,24 +40,51 @@ type SavedLogin struct {
 	Key  bool   `json:"key"` // a key file, not a password
 }
 
-// OpenSFTPStore reads the file at path (none yet is fine).
+// OpenSFTPStore reads the file at path (none yet is fine). A file that is there
+// but can't be read is not "no logins": one that is not JSON is set aside as
+// .broken, one that can't be read at all (a lock, a share violation) is left
+// alone and the store refuses to write over it.
 func OpenSFTPStore(path string) *SFTPStore {
 	s := &SFTPStore{path: path, data: sftpData{Logins: map[string]Secret{}, HostKeys: map[string]string{}}}
-	if b, err := os.ReadFile(path); err == nil {
+	b, err := os.ReadFile(path)
+	switch {
+	case err == nil:
 		var d sftpData
-		if json.Unmarshal(b, &d) == nil {
-			if d.Logins != nil {
-				s.data.Logins = d.Logins
+		if err := json.Unmarshal(b, &d); err != nil {
+			log.Printf("sftp.json is not readable (%v): kept as sftp.json.broken, starting without saved logins and host keys", err)
+			// Not set aside: writing now would replace what is still there to recover.
+			if err := os.Rename(path, path+".broken"); err != nil {
+				log.Printf("sftp.json.broken can't be written (%v): the saved logins and host keys stay as they are", err)
+				s.unreadable = err
 			}
-			if d.HostKeys != nil {
-				s.data.HostKeys = d.HostKeys
-			}
+			break
 		}
+		if d.Logins != nil {
+			s.data.Logins = d.Logins
+		}
+		if d.HostKeys != nil {
+			s.data.HostKeys = d.HostKeys
+		}
+	case !errors.Is(err, fs.ErrNotExist):
+		log.Printf("sftp.json can't be read (%v): the saved logins and host keys stay as they are", err)
+		s.unreadable = err
 	}
 	return s
 }
 
+// canWrite is checked before the map changes, so a refused save leaves what
+// Login and HostKey show as it was.
+func (s *SFTPStore) canWrite() error {
+	if s.unreadable != nil {
+		return fmt.Errorf("the saved SFTP logins can't be read, so nothing is written over them: %w", s.unreadable)
+	}
+	return nil
+}
+
 func (s *SFTPStore) saveLocked() error {
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	b, err := json.MarshalIndent(s.data, "", " ")
 	if err != nil {
 		return err // a login that can't be sealed is never written readable
@@ -74,6 +108,9 @@ func (s *SFTPStore) Login(host, user string) Secret {
 func (s *SFTPStore) SaveLogin(host, user string, login Secret) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	s.data.Logins[user+"@"+host] = login
 	return s.saveLocked()
 }
@@ -81,6 +118,9 @@ func (s *SFTPStore) SaveLogin(host, user string, login Secret) error {
 func (s *SFTPStore) RemoveLogin(host, user string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	delete(s.data.Logins, user+"@"+host)
 	return s.saveLocked()
 }
@@ -134,6 +174,9 @@ func (s *SFTPStore) HostKeys() []TrustedKey {
 func (s *SFTPStore) ForgetHostKey(host string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	delete(s.data.HostKeys, host)
 	return s.saveLocked()
 }
@@ -141,6 +184,9 @@ func (s *SFTPStore) ForgetHostKey(host string) error {
 func (s *SFTPStore) TrustHostKey(host string, key []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.canWrite(); err != nil {
+		return err
+	}
 	s.data.HostKeys[host] = base64.StdEncoding.EncodeToString(key)
 	return s.saveLocked()
 }

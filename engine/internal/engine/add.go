@@ -103,6 +103,26 @@ func isShare(p string) bool {
 	return strings.HasPrefix(v, `\\`) && !strings.HasPrefix(v, `\\?`) && !strings.HasPrefix(v, `\\.`)
 }
 
+// localAdminShare is the drive path of an administrative share (\\host\C$\rest is
+// C:\rest), whatever the host is called: this PC answers to localhost, a loopback
+// address, its own name and any DNS alias Windows accepts for itself, and a name
+// cannot tell which. So every X$ share gets the drive's protected-folder check,
+// which also refuses a few folders of another PC's drive; nothing connects.
+func localAdminShare(p string) (string, bool) {
+	v := filepath.VolumeName(p) // \\host\share
+	parts := strings.Split(strings.TrimPrefix(v, `\\`), `\`)
+	if len(parts) != 2 || len(parts[1]) != 2 || parts[1][1] != '$' || !isLetter(parts[1][0]) {
+		return "", false
+	}
+	rest := p[len(v):]
+	if rest == "" {
+		rest = `\` // the share's root is the drive's root, not the drive-relative C:
+	}
+	return string(parts[1][0]) + ":" + rest, true
+}
+
+func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+
 // protectedFolders are the places a download must not go: a file there runs by
 // itself (Startup) or belongs to the programs. A variable so a test can stub it.
 var protectedFolders = func() []string {
@@ -182,7 +202,11 @@ func refuseDir(dir string) error {
 		return nil
 	}
 	if isShare(dir) {
-		return nil // not resolved: that would connect to it, and a link on a share cannot reach a local folder
+		local, ok := localAdminShare(dir)
+		if !ok {
+			return nil // not resolved: that would connect to it, and a link on a share cannot reach a local folder
+		}
+		dir = local // \\localhost\C$\... is this PC's C:\..., Startup folder and all
 	}
 	if !isDrivePath(dir) {
 		return errors.New("not a folder: " + dir)

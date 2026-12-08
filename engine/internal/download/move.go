@@ -229,12 +229,41 @@ func movePartNoReplace(src, dst string) error {
 	return windows.MoveFileEx(from, to, 0)
 }
 
+// holdsSource is whether moveOut, as the folders really are (junctions followed
+// through its existing parents), is oldOut or lies under it.
+func holdsSource(moveOut, oldOut string) bool {
+	if oldOut == "" || !exists(oldOut) {
+		return false
+	}
+	real := func(p string) string {
+		p = filepath.Clean(p)
+		rest := ""
+		for {
+			if r, err := winutil.RealPath(p); err == nil {
+				return strings.ToLower(filepath.Join(r, rest))
+			}
+			parent := filepath.Dir(p)
+			if parent == p {
+				return strings.ToLower(filepath.Join(p, rest))
+			}
+			rest, p = filepath.Join(filepath.Base(p), rest), parent
+		}
+	}
+	mo, src := real(moveOut), real(oldOut)
+	return mo == src || strings.HasPrefix(mo, src+`\`)
+}
+
 func (d *Download) doMove(ctx context.Context, m *move) error {
 	if m.adopt() {
 		return nil
 	}
 	// What an earlier try left half-copied.
 	if m.moveOut != "" {
+		// RemoveAll follows a junction in the path's parents: a saved path that now
+		// leads into the folder being moved would delete it. Checked here, at the delete.
+		if holdsSource(m.moveOut, m.oldOut) {
+			return moveError(errors.New("the folder an earlier try copied to is the folder being moved: not cleared"))
+		}
 		os.RemoveAll(m.moveOut)
 	}
 	if m.movePart != "" {
