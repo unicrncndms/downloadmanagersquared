@@ -426,3 +426,13 @@ for (const f of Object.values(FIXTURES)) {
 }
 
 window.fixture = () => FIXTURES[new URLSearchParams(location.search).get("fixture") || "downloads"] || FIXTURES.downloads;
+// Two lines with 16 PIA tunnels each, for checking the connection strip and the cards with many connections.
+{
+  const lines = IFACES.filter((i) => !i.tunnel).slice(0, 2);
+  const tunnels = lines.flatMap((l, k) => Array.from({ length: 16 }, (_, n) => ({
+    ...l, id: n ? `${l.id}~vpn${n + 1}` : `${l.id}~vpn`, color: (k * 16 + n) % 8, name: n ? `VPN ${n + 1} via ${l.name}` : `VPN via ${l.name}`, tunnel: true, of: l.id,
+    tunnelSlot: n + 1, provider: "pia", tunnelState: "up", speed: 1.2e6 + n * 1e5, enabled: true, present: true })));
+  const links = Object.fromEntries(tunnels.map((t) => [t.id, { status: "ready", conns: 4, speed: 1e6, label: "Downloading", tone: "ok" }]));
+  const downloads = STATE.downloads.map((d) => d.status === "running" ? { ...d, links: { ...d.links, ...links }, mapBy: [...(d.mapBy || []), ...Object.keys(links).slice(0, 8)] } : d);
+  FIXTURES.tunnels32 = { ...FIXTURES.downloads, state: { ...STATE, downloads, interfaces: [...lines, ...tunnels] } };
+}
