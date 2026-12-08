@@ -505,16 +505,32 @@ function addView(text) {
   return { count: n, bad: bad.length, page: web, vpn: n > 0, label: n > 1 ? `Add ${n} downloads` : "Add" };
 }
 
+// finishedAt is when a download finished, short: "today 19:04", "yesterday
+// 19:04", else "6 Dec 19:04". "" without a time.
+function finishedAt(iso, now = new Date()) {
+  const t = new Date(iso);
+  if (!iso || isNaN(t) || t.getFullYear() < 2000) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const ago = Math.round((day(now) - day(t)) / 864e5);
+  const hm = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+  if (ago === 0) return `today ${hm}`;
+  if (ago === 1) return `yesterday ${hm}`;
+  return `${t.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][t.getMonth()]} ${hm}`;
+}
+
 // finishedSummary is a finished download's one line: "3.0 GB in 4m 10s · 12 MB/s
-// · Ethernet 62%, Wi-Fi 38%". The time is what the download ran (d.active, from
+// · finished today 19:04 · Ethernet 62%, Wi-Fi 38%". The time is what the download ran (d.active, from
 // the engine), not the time since it was added: queued and paused time is no
 // speed. Without it (an old download) only the size; shares only when more
 // than one interface fetched bytes. "" when it can't say.
-function finishedSummary(d, nameOf) {
+function finishedSummary(d, nameOf, now) {
   const secs = d.active;
   const parts = [];
   if (d.size > 0) parts.push(secs > 0 ? `${fmtBytes(d.size)} in ${fmtETA(secs)}` : fmtBytes(d.size));
   if (d.size > 0 && secs > 0) parts.push(fmtSpeed(d.size / secs));
+  const at = finishedAt(d.finished, now);
+  if (at) parts.push(`finished ${at}`);
   const by = Object.keys(d.links || {}).filter((id) => d.links[id].bytes > 0).sort((a, b) => d.links[b].bytes - d.links[a].bytes);
   const total = by.reduce((n, id) => n + d.links[id].bytes, 0);
   if (by.length > 1) parts.push(by.map((id) => `${nameOf(id)} ${Math.round((d.links[id].bytes / total) * 100)}%`).join(", "));
@@ -617,5 +633,5 @@ function pickTotal(sizes, ticked) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { hostOf, fileFolders, fileKind, pickTotal, addSubmits, linesNote, finishedVerdict, finishedSummary, badgeOf, seenAfter, addLines, addPageProblem, addView, plainFtpNote, withLogin, stepIndex, addFileCheck, matchesSearch, parseQuery, errorSource, logLines, announcements, fmtBytes, fmtSpeed, setSpeedUnit, speedUnitLabel, speedToUnit, speedFromUnit, fmtETA, percent, progressText, finished, collapsed, groupView, extractView, predict, viaLinks, group, SECTIONS, SECTION_KEYS, tileOf, rowNums, mirrorRows, moveBefore, statusLine, problemLinks, seedLine, bulkActions, routerWarnings, routerGroups, lineResults, familyText, ipv6Hints };
+  module.exports = { hostOf, fileFolders, fileKind, pickTotal, addSubmits, linesNote, finishedVerdict, finishedSummary, finishedAt, badgeOf, seenAfter, addLines, addPageProblem, addView, plainFtpNote, withLogin, stepIndex, addFileCheck, matchesSearch, parseQuery, errorSource, logLines, announcements, fmtBytes, fmtSpeed, setSpeedUnit, speedUnitLabel, speedToUnit, speedFromUnit, fmtETA, percent, progressText, finished, collapsed, groupView, extractView, predict, viaLinks, group, SECTIONS, SECTION_KEYS, tileOf, rowNums, mirrorRows, moveBefore, statusLine, problemLinks, seedLine, bulkActions, routerWarnings, routerGroups, lineResults, familyText, ipv6Hints };
 }

@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { linesNote, finishedVerdict, moveBefore, statusLine, extractView, problemLinks, viaLinks, seedLine, bulkActions, addSubmits, finished, collapsed, finishedSummary, badgeOf, seenAfter } = require("../lib/list.js");
+const { linesNote, finishedVerdict, moveBefore, statusLine, extractView, problemLinks, viaLinks, seedLine, bulkActions, addSubmits, finished, collapsed, finishedSummary, finishedAt, badgeOf, seenAfter } = require("../lib/list.js");
 
 // The engine's section for a status; a test of what needs the user says "needs".
 const SECTION = { running: "active", verifying: "active", metadata: "active", checking: "active", seeding: "seeding", queued: "queued",
@@ -385,11 +385,21 @@ test("the tiles of a download's connections keep their places as the counts chan
 test("finishedSummary: size, time, speed and each connection's share when several fetched", () => {
   const nameOf = (id) => ({ eth: "Ethernet", wifi: "Wi-Fi" })[id];
   const base = { size: 3e9, added: "2026-11-03T10:00:00Z", finished: "2026-11-03T19:04:10Z", active: 250 }; // queued for hours: only the 250 s it ran count
-  assert.equal(finishedSummary({ ...base, links: { eth: { bytes: 1.86e9 }, wifi: { bytes: 1.14e9 } } }, nameOf),
-    "3.0 GB in 4m 10s · 12.0\u00a0MB/s · Ethernet 62%, Wi-Fi 38%");
-  assert.equal(finishedSummary({ ...base, links: { eth: { bytes: 3e9 }, wifi: {} } }, nameOf), "3.0 GB in 4m 10s · 12.0\u00a0MB/s");
+  const at = new Date(base.finished), hm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  assert.equal(finishedSummary({ ...base, links: { eth: { bytes: 1.86e9 }, wifi: { bytes: 1.14e9 } } }, nameOf, at),
+    `3.0 GB in 4m 10s · 12.0 MB/s · finished today ${hm} · Ethernet 62%, Wi-Fi 38%`);
+  assert.equal(finishedSummary({ ...base, links: { eth: { bytes: 3e9 }, wifi: {} } }, nameOf, at), `3.0 GB in 4m 10s · 12.0 MB/s · finished today ${hm}`);
+  assert.equal(finishedSummary({ size: 5, added: "2026-11-03T19:00:00Z", finished: "2026-11-03T19:04:10Z", links: {} }, nameOf, at), `5 B · finished today ${hm}`); // no active time recorded: no time or speed
   assert.equal(finishedSummary({ size: 5, links: {} }, nameOf), "5 B");
-  assert.equal(finishedSummary({ size: 5, added: "2026-11-03T19:00:00Z", finished: "2026-11-03T19:04:10Z", links: {} }, nameOf), "5 B"); // no active time recorded: no time or speed
+});
+
+test("finishedAt: today and yesterday by name, older with the date, nothing without a time", () => {
+  const now = new Date(2026, 11, 8, 9, 30);
+  assert.equal(finishedAt(new Date(2026, 11, 8, 7, 5).toISOString(), now), "today 07:05");
+  assert.equal(finishedAt(new Date(2026, 11, 7, 23, 59).toISOString(), now), "yesterday 23:59");
+  assert.equal(finishedAt(new Date(2026, 10, 3, 19, 4).toISOString(), now), "3 Nov 19:04");
+  assert.equal(finishedAt("0001-01-01T00:00:00Z", now), "");
+  assert.equal(finishedAt(undefined, now), "");
 });
 
 test("badgeOf: ! for a download that needs you or failed, else the running count", () => {
