@@ -69,6 +69,7 @@
 | `setInterface` | Persists line settings and changes live routing | Updated settings | [E-RPC](security/attack-surface.md#e-rpc-rpc-dispatch-every-method) |
 | `importTunnel` | Parses supplied text, stores encrypted config and starts tunnel | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
 | `setPia` | Persists region or protected credentials and updates tunnels | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
+| `setPiaRules` | Saves the avoid and prefer region lists; a tunnel that picks its own region uses them from its next connect | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
 | `clearPia` | Clears PIA credentials and updates tunnels | — | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
 | `piaTunnelLimit` | Reads the supported per-interface tunnel count | Constant | |
 | `piaRegions` | Reads or fetches region list | Provider and region metadata | [E-VPN-CONF](security/attack-surface.md#e-vpn-conf-wireguard-conf-import-and-saved-tunnel-configs) |
