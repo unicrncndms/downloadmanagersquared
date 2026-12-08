@@ -224,3 +224,28 @@ func TestSetRefusesWhatIsHostileOrHuge(t *testing.T) {
 		t.Errorf("a real recipe: %v", err)
 	}
 }
+
+// The file must stay under what OpenRecipes reads: a caller that adds recipes
+// until it is over would make the engine start with none.
+func TestRecipesStayWithinWhatTheNextStartReads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recipes.json")
+	r, err := OpenRecipes(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := Step{Tag: "a", ID: strings.Repeat("i", maxField), Text: strings.Repeat("x", maxField), Selector: strings.Repeat("y", maxField)}
+	rec := &Recipe{Steps: make([]Step, 2*maxSteps)} // the biggest a recipe may be: a few Sets fill the file
+	for i := range rec.Steps {
+		rec.Steps[i] = step
+	}
+	var refused error
+	for i := 0; i < 100 && refused == nil; i++ {
+		refused = r.Set(fmt.Sprintf("h%d.test", i), rec)
+	}
+	if refused == nil {
+		t.Fatal("recipes grew without a limit")
+	}
+	if _, err := OpenRecipes(path); err != nil {
+		t.Fatalf("the file the store wrote can't be read back: %v", err)
+	}
+}

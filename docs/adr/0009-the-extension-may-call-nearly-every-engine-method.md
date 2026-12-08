@@ -21,6 +21,7 @@ Two limits that cost nothing:
 ## Consequences
 
 - A compromised extension can still change settings, add a login item, import a tunnel or change the PIA login, as the settings page can. Its install is the user's trust decision; Firefox's review of the extension is the protection.
+- A compromised extension can also answer a question the engine put to the user (`answerAsk`), because the popup answers through the same connection and the engine cannot tell the user's click from a script's call. With "when the file exists" set to ask or replace, an `add` into an existing file of the user's followed by the answer "Replace it" overwrites that file without a click. This is accepted (decided 2026-12-08): the same caller can already add into any folder the checks allow, and a second confirmation would only stand in front of the popup's normal use. The checks that do not depend on the caller (protected folders, share approval, Mark of the Web) still apply.
 - A new method needs no entry in a list to work for the extension. `protocol.test.js` fails when the extension calls a name the engine does not have, and when the engine has a method nothing calls and that is not listed there as one for other clients.
 
 ## Addendum: watch and unwatch

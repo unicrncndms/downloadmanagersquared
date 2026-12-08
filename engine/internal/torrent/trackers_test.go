@@ -43,6 +43,32 @@ func TestUDPTrackersAreAnnouncedToAddressesResolvedThroughTheInterface(t *testin
 	}
 }
 
+// A udp:// tracker on this machine or a private network is dropped, named by
+// address or by a name that resolves to one: the HTTP trackers refuse them too.
+func TestUDPTrackersOnOurOwnNetworkAreDropped(t *testing.T) {
+	t.Parallel()
+	lookup := func(_ context.Context, host string) ([]net.IP, error) {
+		switch host {
+		case "lan.example":
+			return []net.IP{net.IPv4(192, 168, 1, 1), net.IPv4(203, 0, 113, 7)}, nil
+		case "rebind.example":
+			return []net.IP{net.IPv4(127, 0, 0, 1)}, nil
+		}
+		return nil, errors.New("no such host")
+	}
+	got, missed := resolveUDPTrackers(context.Background(), [][]string{
+		{"udp://127.0.0.1:1900", "udp://192.168.1.1:80", "udp://[::1]:80", "udp://169.254.169.254:80"},
+		{"udp://lan.example:80", "udp://rebind.example:80"},
+	}, lookup)
+	want := [][]string{{"udp://203.0.113.7:80"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if len(missed) != 0 { // an address we refuse is not tried again later
+		t.Fatalf("missed %q", missed)
+	}
+}
+
 // A tracker that didn't resolve when the torrent joined (the tunnel had only
 // just come up) is added once it does.
 func TestATrackerThatDidntResolveIsAddedOnceItDoes(t *testing.T) {
