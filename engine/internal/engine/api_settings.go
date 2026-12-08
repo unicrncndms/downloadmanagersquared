@@ -63,6 +63,9 @@ func (e *Engine) setInterface(p ifacePatch) (Settings, error) {
 	if p.ID == "" || len(p.ID) > maxIfaceID {
 		return Settings{}, errors.New("not a connection id")
 	}
+	// The count is read under the lock the commit holds, so two new ids cannot both find room.
+	e.settingsMu.Lock()
+	defer e.settingsMu.Unlock()
 	e.mu.Lock()
 	_, known := e.settings.Interfaces[p.ID]
 	full := len(e.settings.Interfaces) >= maxIfaces
@@ -70,7 +73,7 @@ func (e *Engine) setInterface(p ifacePatch) (Settings, error) {
 	if !known && full {
 		return Settings{}, errors.New("too many connections are saved")
 	}
-	return e.applySettings(func(s *Settings) {
+	return e.commitSettings(func(s *Settings) {
 		is := s.Interfaces[p.ID]
 		if is == nil {
 			is = &IfaceSettings{}

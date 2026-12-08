@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -306,5 +307,42 @@ func TestSetInterfaceRefusesWhatIsNoConnectionAndStopsGrowing(t *testing.T) {
 	e.mu.Unlock()
 	if n > maxIfaces+len(e.ifaces)+1 {
 		t.Fatalf("%d entries", n)
+	}
+}
+
+// Two requests for new ids that both fit one place: only one is kept.
+func TestSetInterfaceCapHoldsForRequestsAtOnce(t *testing.T) {
+	t.Parallel()
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	on := true
+	for i := 0; ; i++ {
+		e.mu.Lock()
+		n := len(e.settings.Interfaces)
+		e.mu.Unlock()
+		if n >= maxIfaces-1 {
+			break
+		}
+		if _, err := e.setInterface(ifacePatch{ID: fmt.Sprintf("{fill-%d}", i), Enabled: &on}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e.setInterface(ifacePatch{ID: fmt.Sprintf("{race-%d}", i), Enabled: &on})
+		}()
+	}
+	wg.Wait()
+	e.mu.Lock()
+	n := len(e.settings.Interfaces)
+	e.mu.Unlock()
+	if n > maxIfaces {
+		t.Fatalf("%d entries, cap %d", n, maxIfaces)
 	}
 }
