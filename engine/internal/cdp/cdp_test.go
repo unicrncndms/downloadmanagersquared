@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -221,4 +222,29 @@ func TestFlagsSwitchOffTheBrowsersOwnNetworking(t *testing.T) {
 			t.Errorf("flags lack %s", want)
 		}
 	}
+}
+
+// Bytes with no NUL are not held without end: the message is refused past the cap.
+func TestAMessageWithoutANULIsRefusedPastTheCap(t *testing.T) {
+	t.Parallel()
+	br := bufio.NewReaderSize(io.MultiReader(strings.NewReader(strings.Repeat("x", 5000)), neverEnding{}), 1024)
+	if _, err := readMessage(br, 1<<16); !errors.Is(err, errTooLong) {
+		t.Fatalf("err = %v", err)
+	}
+	// A long message under the cap, over the buffer, comes whole.
+	long := strings.Repeat("y", 5000) + "\x00next"
+	br = bufio.NewReaderSize(strings.NewReader(long), 1024)
+	got, err := readMessage(br, 1<<16)
+	if err != nil || len(got) != 5001 || got[5000] != 0 {
+		t.Fatalf("got %d bytes, err %v", len(got), err)
+	}
+}
+
+type neverEnding struct{}
+
+func (neverEnding) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'z'
+	}
+	return len(p), nil
 }

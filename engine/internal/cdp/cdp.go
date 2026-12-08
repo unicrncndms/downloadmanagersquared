@@ -74,10 +74,32 @@ func newBrowser(r io.Reader, w io.WriteCloser, onEvent func(Event)) *Browser {
 	return b
 }
 
+// maxMessage is the longest message from the browser the engine holds. The
+// browser is the engine's own Chromium, but a bufio buffer size is only where
+// ReadBytes starts: without a cap, endless bytes with no NUL are endless memory.
+const maxMessage = 32 << 20
+
+var errTooLong = errors.New("a message from the browser is too long")
+
+// readMessage is the bytes up to and with the next NUL, or errTooLong past max.
+func readMessage(br *bufio.Reader, max int) ([]byte, error) {
+	var out []byte
+	for {
+		chunk, err := br.ReadSlice(0)
+		out = append(out, chunk...)
+		if len(out) > max {
+			return nil, errTooLong
+		}
+		if err != bufio.ErrBufferFull {
+			return out, err
+		}
+	}
+}
+
 func (b *Browser) read(r io.Reader) {
 	br := bufio.NewReaderSize(r, 1<<20)
 	for {
-		line, err := br.ReadBytes(0) // each message ends in a NUL
+		line, err := readMessage(br, maxMessage) // each message ends in a NUL
 		if err != nil {
 			b.end(fmt.Errorf("%w: %v", ErrClosed, err))
 			return
