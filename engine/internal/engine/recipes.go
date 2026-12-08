@@ -95,9 +95,11 @@ type stepBacksParams struct {
 	Set       bool           `json:"set"` // overwrite; else only hosts not known yet are added
 }
 
+const maxStepBacksFile = 4 << 20
+
 func openStepBacks(dir string) *stepBacks {
 	s := &stepBacks{path: filepath.Join(dir, "stepbacks.json"), m: map[string]int{}}
-	b, err := atomicfile.ReadCapped(s.path, 4<<20) // planted files are bounded; real ones are a line per host
+	b, err := atomicfile.ReadCapped(s.path, maxStepBacksFile) // planted files are bounded; real ones are a line per host
 	if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && json.Unmarshal(b, &s.m) != nil {
 		log.Printf("stepbacks.json can't be read: starting without it")
 		s.m = map[string]int{}
@@ -114,7 +116,7 @@ func (e *Engine) addStepBacks(p stepBacksParams) (map[string]int, error) {
 	maps.Copy(next, s.m)
 	changed := false
 	for host, n := range p.StepBacks {
-		if host == "" || n < 0 {
+		if !resolver.ValidRecipeKey(host) || n < 0 {
 			continue
 		}
 		if have, ok := s.m[host]; ok && (have == n || !p.Set) {
@@ -124,6 +126,10 @@ func (e *Engine) addStepBacks(p stepBacksParams) (map[string]int, error) {
 	}
 	if !changed {
 		return next, nil
+	}
+	// openStepBacks reads at most maxStepBacksFile: a bigger file would be dropped at the next start.
+	if b, err := json.Marshal(next); err != nil || len(b) > maxStepBacksFile {
+		return nil, errors.New("too many sites learned")
 	}
 	if err := atomicfile.WriteJSON(s.path, next); err != nil {
 		return nil, err

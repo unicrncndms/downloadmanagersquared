@@ -2,7 +2,9 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -226,6 +228,34 @@ func TestStepBacksAreSharedByEveryBrowser(t *testing.T) {
 	defer e2.Shutdown()
 	if n, ok := e2.stepBacks.m["b.test"]; !ok || n != 2 {
 		t.Fatal("step-backs lost across a restart")
+	}
+}
+
+// What the store writes, openStepBacks can read back: a caller can't grow the
+// file past the read cap and so make the next start drop every learned site.
+func TestStepBacksStayWithinWhatTheNextStartReads(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	e, err := open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	if _, err := e.addStepBacks(stepBacksParams{StepBacks: map[string]int{"keep.test": 1, "a b": 1, "": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.stepBacks.m["a b"]; ok || len(e.stepBacks.m) != 1 {
+		t.Fatalf("a key that is no host was kept: %v", e.stepBacks.m)
+	}
+	big := map[string]int{}
+	for i := 0; len(big) < 20000; i++ {
+		big[fmt.Sprintf("%s%d.test", strings.Repeat("a", 240), i)] = 1
+	}
+	if _, err := e.addStepBacks(stepBacksParams{StepBacks: big}); err == nil {
+		t.Fatal("a store over the read cap was written")
+	}
+	if got := openStepBacks(dir); got.m["keep.test"] != 1 {
+		t.Fatal("the learned sites are gone after the refused write")
 	}
 }
 

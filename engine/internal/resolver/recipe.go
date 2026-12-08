@@ -266,17 +266,33 @@ func (r *Recipes) Get(key string) *Recipe {
 func (r *Recipes) Set(key string, rec *Recipe) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	old, had := r.by[key]
 	if rec == nil {
 		delete(r.by, key)
 	} else if err := validRecipe(key, rec); err != nil {
 		return err
 	} else {
 		r.by[key] = rec
+		// The file must stay readable: OpenRecipes refuses one over maxRecipesFile
+		// and the engine would start without any recipe.
+		if b, err := json.Marshal(r.by); err != nil || len(b) > maxRecipesFile {
+			if had {
+				r.by[key] = old
+			} else {
+				delete(r.by, key)
+			}
+			return errors.New("too many recipes")
+		}
 	}
 	if r.path == "" {
 		return nil
 	}
 	return atomicfile.WriteJSON(r.path, r.by)
+}
+
+// ValidRecipeKey is whether key names a host (and optionally the Chromium family).
+func ValidRecipeKey(key string) bool {
+	return validRecipeHost(strings.TrimSuffix(key, chromiumRecipeSuffix))
 }
 
 // All is a copy of every recipe, by key.
