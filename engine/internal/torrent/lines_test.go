@@ -107,10 +107,11 @@ func TestTwoLinesAreTwoPeersOfOneRemoteAndBothGetPieces(t *testing.T) {
 }
 
 // No piece is fetched by two lines: what the remote sent in all is the torrent,
-// and less than a piece more. A piece moved to the other line while a block of
-// it was on its way still costs that block (see assignPieces): the library
-// doesn't show requests in flight, so the move can't wait for them. Two lines
-// both wanting a piece would cost a whole piece.
+// and little more. A piece moved to the other line after its line asked for it
+// still costs the blocks on their way (see assignPieces): the library pipelines
+// requests for several pieces ahead and shows none in flight, so the move can't
+// wait for them, and a moved piece can cost a whole piece. Two lines both wanting
+// every piece would cost the whole torrent (32 pieces here).
 func TestNoPieceIsDownloadedTwice(t *testing.T) {
 	t.Parallel()
 	sw := newSwarm(t, 1, 8<<20)
@@ -121,7 +122,7 @@ func TestNoPieceIsDownloadedTwice(t *testing.T) {
 	waitFor(t, "the torrent to seed", 40*time.Second, func() bool { return tor.Status() == StatusSeeding })
 	seederStats := sw.clients[0].Torrents()[0].Stats()
 	sent := seederStats.BytesWrittenData.Int64()
-	if extra := sent - int64(len(sw.data)); extra >= sw.info.PieceLength {
+	if extra := sent - int64(len(sw.data)); extra >= 4*sw.info.PieceLength {
 		t.Fatalf("the remote sent %d bytes for a %d byte torrent: %d too many", sent, len(sw.data), extra)
 	}
 	tor.dupMu.Lock() // the hook saw every piece arrive
