@@ -848,3 +848,22 @@ func TestStepTextLeavesOutFileNames(t *testing.T) {
 		}
 	}
 }
+
+// A notFound for a step other than the current one (stale, or forged by the
+// page) is ignored: a negative index used to move the replay before its first
+// step, and sendStep indexed the recipe there and panicked the engine.
+func TestANotFoundForAnotherStepIsIgnored(t *testing.T) {
+	g := newRig(t)
+	recipeFor(g, "host.example", 1000)
+	g.r.Request(req("d1", "wifi", "https://host.example/f"))
+	g.load("tab1", "ctx1", "https://host.example/f")
+	for _, i := range []int{-5, -1, 7, 1 << 40} {
+		g.msg("tab1", map[string]any{"type": "notFound", "index": i})
+	}
+	if m := g.sent(); m["cmd"] != "replay" {
+		t.Fatalf("a forged notFound moved the replay: %v", m)
+	}
+	if g.said() != "" {
+		t.Fatal("a forged notFound ended the job")
+	}
+}

@@ -1040,7 +1040,9 @@ func (r *Resolver) onMessage(tab, payload string) {
 			r.clickEffect(j, m.Kind)
 		}
 	case "notFound":
-		if j.mode != "replay" || j.captcha { // behind a captcha: the step is sent again once it's solved
+		// Behind a captcha the step is sent again once it's solved. An index that isn't the
+		// current step is stale or forged: it must not move j.step (a negative one would panic sendStep).
+		if j.mode != "replay" || j.captcha || m.Index != j.step {
 			return
 		}
 		steps := r.steps(j)
