@@ -2,6 +2,7 @@ package download
 
 import (
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,7 +72,12 @@ func (d *Download) Discard(deleteFile bool) {
 		removeOutputs(out, true, written, os.Remove)
 	}
 	if moveOut != "" {
-		os.RemoveAll(moveOut) // the engine's own half-copy of the folder
+		// The engine's own half-copy of the folder: not when its path now leads into the folder it was copied from.
+		if holdsSource(moveOut, out) {
+			log.Printf("the folder an earlier move copied to is the download's own folder: not cleared")
+		} else {
+			os.RemoveAll(moveOut)
+		}
 	}
 }
 
