@@ -251,10 +251,13 @@ func (c *ftpConn) want(class int, format string, a ...any) (*ftpReply, error) {
 // the login it held is free again for the next connection.
 func (c *ftpConn) quit() {
 	c.stop()
-	c.ctl.SetDeadline(time.Now().Add(3 * time.Second))
+	end := time.Now().Add(3 * time.Second)
+	c.ctl.SetDeadline(end)
 	if _, err := io.WriteString(c.ctl, "QUIT\r\n"); err == nil {
-		for {
-			if r, err := c.reply(); err != nil || r.code == 221 {
+		// reply() gives every line a fresh 30 s: a server that keeps talking after QUIT
+		// would keep this goroutine and the login it holds. 3 s and a few lines in all.
+		for i := 0; i < 8; i++ {
+			if r, err := c.replyWithin(time.Until(end)); err != nil || r.code == 221 {
 				break
 			}
 		}
