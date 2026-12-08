@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/url"
 	"time"
+
+	"downloadmanagersquared/engine/internal/netif"
 )
 
 // maxTrackers is how many trackers a torrent keeps: a magnet or .torrent may
@@ -41,8 +43,10 @@ func resolveUDPTrackers(ctx context.Context, tiers [][]string, lookup func(conte
 				next = append(next, tr)
 				continue
 			}
-			if net.ParseIP(u.Hostname()) != nil {
-				next = append(next, tr)
+			if lit := net.ParseIP(u.Hostname()); lit != nil {
+				if !netif.InternalIP(lit) { // like the HTTP trackers (publicOnly): never our own network
+					next = append(next, tr)
+				}
 				continue
 			}
 			ips, err := lookup(ctx, u.Hostname())
@@ -51,6 +55,9 @@ func resolveUDPTrackers(ctx context.Context, tiers [][]string, lookup func(conte
 				continue
 			}
 			for _, ip := range ips {
+				if netif.InternalIP(ip) {
+					continue
+				}
 				r := *u
 				r.Host = net.JoinHostPort(ip.String(), u.Port())
 				next = append(next, r.String())
