@@ -262,6 +262,9 @@ func (r *Recipes) Get(key string) *Recipe {
 	return r.by[key]
 }
 
+// ErrTooManyRecipes is Set refusing a recipe that would make the file bigger than OpenRecipes reads.
+var ErrTooManyRecipes = errors.New("too many recipes")
+
 // Set keeps the recipe at key, nil removes it.
 func (r *Recipes) Set(key string, rec *Recipe) error {
 	r.mu.Lock()
@@ -281,7 +284,7 @@ func (r *Recipes) Set(key string, rec *Recipe) error {
 			} else {
 				delete(r.by, key)
 			}
-			return errors.New("too many recipes")
+			return ErrTooManyRecipes
 		}
 	}
 	if r.path == "" {

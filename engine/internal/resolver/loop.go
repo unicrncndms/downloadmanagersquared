@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"regexp"
 	"slices"
@@ -924,9 +925,12 @@ func (r *Resolver) saveRecipe(j *job) {
 	rec := recorded(r.Recipes.Get(key), j.recordFrom, j.recorded, wait, r.clock())
 	rec.From = j.from
 	if err := r.Recipes.Set(key, rec); err != nil {
-		// The recipe still works until DMS² restarts, so say so.
 		log.Printf("resolver: could not save the recipe for %s: %v", j.host, err)
-		r.notify("DMS² could not save the clicks", "DMS² could not save the clicks for "+j.host+". They work until DMS² restarts.")
+		if errors.Is(err, ErrTooManyRecipes) { // not kept at all: the store is full
+			r.notify("DMS² could not save the clicks", "DMS² could not keep the clicks for "+j.host+": too many sites are saved. Forget some in Settings.")
+		} else { // the file write failed: the recipe still works until DMS² restarts, so say so
+			r.notify("DMS² could not save the clicks", "DMS² could not save the clicks for "+j.host+". They work until DMS² restarts.")
+		}
 	}
 	r.sendRecipeHosts()
 }
