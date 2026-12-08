@@ -2,6 +2,7 @@ package engine
 
 import (
 	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/resolver"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -244,5 +245,24 @@ func TestDataFolderIsOwnerOnly(t *testing.T) {
 	f := filepath.Join(dir, "x.json")
 	if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
 		t.Fatalf("the user can't write in it: %v", err)
+	}
+}
+
+// When the unreadable recipes.json can't be set aside either, the engine still
+// gets a store (in memory): a nil one would panic every recipes call.
+func TestRecipesThatCannotBeSetAsideStillGiveAStore(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "recipes.json"), 0o700)                // read fails: not a file
+	os.MkdirAll(filepath.Join(dir, "recipes.json.broken", "keep"), 0o700) // rename onto it fails
+	r := openRecipes(dir)
+	if r == nil {
+		t.Fatal("no recipe store")
+	}
+	if err := r.Set("a.test", &resolver.Recipe{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.All()) != 1 {
+		t.Fatal("the store does not keep a recipe")
 	}
 }

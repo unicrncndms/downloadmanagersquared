@@ -30,7 +30,12 @@ func openRecipes(dir string) *resolver.Recipes {
 	if err != nil {
 		log.Printf("the recipes can't be read (%v): kept as recipes.json.broken, starting without them", err)
 		os.Rename(path, path+".broken")
-		r, _ = resolver.OpenRecipes(path)
+		if r, err = resolver.OpenRecipes(path); err != nil {
+			// The file stays where it is (locked, or too big and not movable): start with
+			// recipes in memory only, as a nil store would panic every recipes call.
+			log.Printf("the recipes still can't be read (%v): they are kept in memory only until DMS² restarts", err)
+			r, _ = resolver.OpenRecipes("")
+		}
 	}
 	return r
 }
