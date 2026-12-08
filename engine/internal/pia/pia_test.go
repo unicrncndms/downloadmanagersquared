@@ -284,3 +284,18 @@ func TestSpreadGivesEachTunnelItsOwnNearbyRegion(t *testing.T) {
 		t.Error("no region answered, yet one was given")
 	}
 }
+
+func TestRulesAvoidAndPreferByRegionOrCountry(t *testing.T) {
+	de1, de2, us, nl := Region{ID: "de_a", Country: "DE"}, Region{ID: "de_b", Country: "DE"}, Region{ID: "us_a", Country: "US"}, Region{ID: "nl_a", Country: "NL"}
+	all := []Region{de1, de2, us, nl}
+	ru := Rules{Avoid: []string{"US", "de_b"}, Prefer: []string{"de", "NL_A", "us_a"}}
+	if got := ru.Allowed(all); len(got) != 2 || got[0].ID != "de_a" || got[1].ID != "nl_a" {
+		t.Errorf("allowed %v", got)
+	}
+	if got := ru.Preferred(all); len(got) != 2 { // the avoided US region is not preferred even though listed
+		t.Errorf("preferred %v", got)
+	}
+	if got := (Rules{}).Allowed(all); len(got) != 4 || len((Rules{}).Preferred(all)) != 0 {
+		t.Error("no rules must change nothing")
+	}
+}

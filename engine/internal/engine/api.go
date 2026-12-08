@@ -15,6 +15,7 @@ import (
 	"downloadmanagersquared/engine/internal/ipc"
 	"downloadmanagersquared/engine/internal/netif"
 	"downloadmanagersquared/engine/internal/paths"
+	"downloadmanagersquared/engine/internal/pia"
 	"downloadmanagersquared/engine/internal/queue"
 	"downloadmanagersquared/engine/internal/relver"
 	"downloadmanagersquared/engine/internal/torrent"
@@ -185,6 +186,10 @@ type (
 		User   string  `json:"user"`
 		Pass   string  `json:"pass"`
 		Region *string `json:"region"`
+	}
+	piaRulesParams struct {
+		Avoid  []string `json:"avoid"`
+		Prefer []string `json:"prefer"`
 	}
 	portParams struct {
 		Iface string `json:"iface"`
@@ -519,6 +524,21 @@ var methods = map[string]handler{
 		if p.User != "" {
 			return e.vpn.SetPIA(strings.TrimSpace(p.User), p.Pass)
 		}
+		return nil
+	}),
+	"setPiaRules": ack(func(e *Engine, p piaRulesParams) error {
+		avoid, err := cleanRegionList(p.Avoid)
+		if err != nil {
+			return err
+		}
+		prefer, err := cleanRegionList(p.Prefer)
+		if err != nil {
+			return err
+		}
+		if _, err := e.applySettings(func(s *Settings) { s.PIAAvoid, s.PIAPrefer = avoid, prefer }); err != nil {
+			return err
+		}
+		e.vpn.SetPIARules(pia.Rules{Avoid: avoid, Prefer: prefer})
 		return nil
 	}),
 	"clearPia":         bare(func(e *Engine) (any, error) { return nil, e.vpn.SetPIA("", "") }),

@@ -538,6 +538,46 @@ function countryName(code) {
   try { return (countryNames && countryNames.of(code.toUpperCase())) || code; } catch { return code; }
 }
 
+// countryName and a region's name make a rule's label: "Germany (all)", "DE Frankfurt".
+function ruleLabel(entry) {
+  if (entry.length === 2) return `${countryName(entry)} (all regions)`;
+  const r = piaRegionList.find((x) => x.id.toLowerCase() === entry);
+  return r ? r.name : entry;
+}
+
+// The Prefer and Avoid lists: a chip each with a remove button, and a picker to
+// add a country or a region. A region is in one list only. Not repainted while
+// a picker is open, nor when nothing changed.
+let rulesSig = "";
+function renderRules(settings) {
+  const lists = { piaPrefer: settings.piaPrefer || [], piaAvoid: settings.piaAvoid || [] };
+  const sig = JSON.stringify([lists, piaRegionList.length]);
+  if (sig === rulesSig || !piaRegionList.length || ($("servers").contains(document.activeElement) && document.activeElement.tagName === "SELECT")) return;
+  rulesSig = sig;
+  const save = (next, msg) => act("setPiaRules", { prefer: next.piaPrefer, avoid: next.piaAvoid }, msg);
+  for (const key of ["piaPrefer", "piaAvoid"]) {
+    const other = key === "piaPrefer" ? "piaAvoid" : "piaPrefer";
+    const list = lists[key];
+    const picker = el("select", { "aria-label": key === "piaPrefer" ? "Prefer a region" : "Avoid a region" },
+      el("option", { value: "" }, "Add a country or region…"),
+      el("optgroup", { label: "Whole country" }, [...new Set(piaRegionList.map((r) => r.country).filter(Boolean))]
+        .sort((a, b) => countryName(a).localeCompare(countryName(b))).map((c) => el("option", { value: c.toLowerCase() }, countryName(c)))),
+      el("optgroup", { label: "Region" }, piaRegionList.map((r) => el("option", { value: r.id.toLowerCase() }, (r.name.startsWith(countryName(r.country)) ? r.name : `${countryName(r.country)} · ${r.name}`)))));
+    picker.addEventListener("change", () => {
+      const v = picker.value;
+      if (!v) return;
+      const next = { piaPrefer: [...lists.piaPrefer], piaAvoid: [...lists.piaAvoid] };
+      next[other] = next[other].filter((e) => e !== v);
+      if (!next[key].includes(v)) next[key].push(v);
+      save(next, key === "piaPrefer" ? "Preferred" : "Avoided");
+    });
+    $(key).replaceChildren(
+      ...list.map((e) => el("span", { class: "rule" }, ruleLabel(e),
+        el("button", { "aria-label": `Remove ${ruleLabel(e)}`, title: "Remove", onclick: () => save({ ...lists, [key]: list.filter((x) => x !== e) }, "Removed") }, "×"))),
+      picker);
+  }
+}
+
 function renderPIA(p, settings) {
   piaSignedIn = !!p.configured;
   if (piaSignedIn && piaTunnelLimit === undefined && !piaTunnelLimitPending) {
@@ -555,6 +595,7 @@ function renderPIA(p, settings) {
   $("piaState").textContent = text + (p.state === "ok" && p.region ? ` · ${p.region}` : "");
   $("piaState").className = "badge " + cls;
   $("piaError").textContent = p.state === "error" ? p.error || "" : "";
+  renderRules(settings);
   $("piaClear").hidden = !p.configured;
   $("piaSave").hidden = !!p.configured; // signed in: the region saves itself, a new login needs signing out first
   if (!piaRegionsLoaded) {
@@ -563,6 +604,7 @@ function renderPIA(p, settings) {
       piaRegionList = regions.sort((a, b) => a.name.localeCompare(b.name));
       $("piaRegion").replaceChildren(...regionOptions("Lowest latency"));
       $("piaRegion").value = settings.piaRegion || "";
+      renderRules(settings);
       renderIfaces(uiState.settingsView, settings); // the tunnels' pickers, without waiting for the next state
     }).catch(() => { piaRegionsLoaded = false; });
   }

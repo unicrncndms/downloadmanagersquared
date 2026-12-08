@@ -21,7 +21,7 @@ func testSettingsPatch(t *testing.T, data string) settingsPatch {
 
 func TestSettingsPatchCoversWritableFields(t *testing.T) {
 	engineOnly := map[string]bool{
-		"Interfaces": true, "PIARegion": true, "NetworkShares": true,
+		"Interfaces": true, "PIARegion": true, "PIAAvoid": true, "PIAPrefer": true, "NetworkShares": true,
 		"FolderDirs": true, "ExtensionSeen": true,
 	}
 	for field := range reflect.TypeFor[Settings]().Fields() {

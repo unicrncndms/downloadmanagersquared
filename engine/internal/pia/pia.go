@@ -271,6 +271,46 @@ func Spread(regions []Region, lat map[string]time.Duration, taken map[string]boo
 	return ranked[0], true
 }
 
+// Rules are the user's choice of servers. An entry is a region ID ("de_frankfurt")
+// or a country's two letters ("DE"), either case. Avoid is never used by a tunnel
+// that picks its own region; Prefer comes first, and the rest follow when no
+// preferred region has a free place.
+type Rules struct {
+	Avoid  []string `json:"avoid,omitempty"`
+	Prefer []string `json:"prefer,omitempty"`
+}
+
+func (ru Rules) in(list []string, r Region) bool {
+	for _, e := range list {
+		if strings.EqualFold(e, r.ID) || (len(e) == 2 && strings.EqualFold(e, r.Country)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Allowed is regions without the avoided ones.
+func (ru Rules) Allowed(regions []Region) []Region {
+	var out []Region
+	for _, r := range regions {
+		if !ru.in(ru.Avoid, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Preferred is the allowed regions the user prefers.
+func (ru Rules) Preferred(regions []Region) []Region {
+	var out []Region
+	for _, r := range ru.Allowed(regions) {
+		if ru.in(ru.Prefer, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // Nearest returns the lowest-latency eligible region that answered.
 func Nearest(eligible []Region, lat map[string]time.Duration) (Region, bool) {
 	ranked := rankedRegions(eligible, lat, false)

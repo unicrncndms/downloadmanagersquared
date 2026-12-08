@@ -37,6 +37,7 @@ type piaProvider struct {
 	t             *Tunnels
 	api           pia.API
 	region        string                             // the one the user picked, "" = the lowest latency
+	rules         pia.Rules                          // the user's avoid and prefer lists, under t.mu
 	acct          *account                           // nil: not signed in
 	servers       map[*entry]pia.Server              // held through start and device retirement, even after removal
 	uncertain     map[string]unconfirmedRegistration // by server CN
@@ -243,6 +244,30 @@ func (t *Tunnels) SetPIARegion(region string) {
 		te.failedServer = ""
 	}
 	t.mu.Unlock()
+}
+
+// SetPIARules sets which regions a tunnel that picks its own avoids or prefers.
+// Tunnels already connected stay where they are: it counts at their next connect.
+func (t *Tunnels) SetPIARules(r pia.Rules) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.pia.rules = r
+	if t.pia.acct != nil {
+		t.pia.acct.region = pia.Region{} // the region the first tunnel measured fastest is chosen again
+	}
+}
+
+// pickRegion is the region for a tunnel that picks its own, in the order of the
+// rules: a preferred region with a free place first, else any allowed one.
+// pick chooses from one set of regions; preferred says it is the preferred set,
+// which the pick may refuse (ok false) to let the allowed regions have a go.
+func pickRegion(ru pia.Rules, regions []pia.Region, pick func(set []pia.Region, preferred bool) (pia.Region, bool)) (pia.Region, bool) {
+	if pref := ru.Preferred(regions); len(pref) > 0 {
+		if r, ok := pick(pref, true); ok {
+			return r, true
+		}
+	}
+	return pick(ru.Allowed(regions), false)
 }
 
 // config registers a new key for one interface, through that interface.
@@ -511,7 +536,11 @@ func (p *piaProvider) extraServer(ctx context.Context, a *account, te *entry, b 
 	for other := range p.servers {
 		taken[other.serverRegion] = true
 	}
-	if region, ok := pickExtraRegion(eligible, lat, taken, requested == AutoRegion); ok {
+	auto := requested == AutoRegion
+	if region, ok := pickRegion(p.rules, eligible, func(set []pia.Region, preferred bool) (pia.Region, bool) {
+		r, ok := pickExtraRegion(set, lat, taken, auto)
+		return r, ok && !(preferred && auto && taken[r.ID]) // every preferred region in use: an unused one beats a shared one
+	}); ok {
 		srv, _ := p.freeServerLocked(te, region, skip)
 		p.holdLocked(te, region, srv)
 		te.failedServer = ""
@@ -721,10 +750,21 @@ func (p *piaProvider) session(ctx context.Context, a *account, regionID string, 
 		picked = a.region.ID
 		t.mu.Unlock()
 		if region = find(picked); region.ID == "" {
-			r, err := p.api.Fastest(ctx, regions, b.DialContext)
-			if err != nil {
+			t.mu.Lock()
+			ru := p.rules
+			t.mu.Unlock()
+			var ferr error
+			r, ok := pickRegion(ru, regions, func(set []pia.Region, _ bool) (pia.Region, bool) {
+				r, err := p.api.Fastest(ctx, set, b.DialContext)
+				ferr = err
+				return r, err == nil
+			})
+			if !ok {
 				p.legacyLatency.Unlock()
-				return "", pia.Region{}, err
+				if ferr == nil {
+					ferr = errors.New("every PIA region is avoided")
+				}
+				return "", pia.Region{}, ferr
 			}
 			region = r
 		}
@@ -771,7 +811,10 @@ func (p *piaProvider) spread(ctx context.Context, a *account, regions []pia.Regi
 			taken[o.got] = true
 		}
 	}
-	r, ok := pia.Spread(regions, lat, taken)
+	r, ok := pickRegion(p.rules, regions, func(set []pia.Region, preferred bool) (pia.Region, bool) {
+		r, ok := pia.Spread(set, lat, taken)
+		return r, ok && !(preferred && taken[r.ID]) // every preferred region in use: an unused one beats a shared one
+	})
 	if !ok {
 		return pia.Region{}, errors.New("no PIA region answered")
 	}

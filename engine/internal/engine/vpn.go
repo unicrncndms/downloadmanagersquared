@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"downloadmanagersquared/engine/internal/paths"
+	"downloadmanagersquared/engine/internal/pia"
 	"downloadmanagersquared/engine/internal/vpn"
 )
 
@@ -15,7 +16,7 @@ var vpnOptions = func(*vpn.Options) {}
 // loadVPN reads the saved tunnel configs and PIA login, telling the user about
 // any that had to be set aside.
 func (e *Engine) loadVPN() {
-	o := vpn.Options{Dir: e.dir, PIARegion: e.settings.PIARegion}
+	o := vpn.Options{Dir: e.dir, PIARegion: e.settings.PIARegion, PIARules: pia.Rules{Avoid: e.settings.PIAAvoid, Prefer: e.settings.PIAPrefer}}
 	vpnOptions(&o)
 	e.vpn = vpn.New(o)
 	for _, p := range e.vpn.Load() {

@@ -52,6 +52,7 @@ type Options struct {
 	Dir       string                // the engine's folder: tunnels\ and pia.dat
 	PIA       pia.API               // zero: pia.Default
 	PIARegion string                // the region the user picked, "" = the lowest latency
+	PIARules  pia.Rules             // regions to avoid and to prefer
 	GatewayOK func(netip.Addr) bool // where NAT-PMP may be sent; nil: private and CGNAT addresses
 }
 
@@ -163,7 +164,7 @@ func New(o Options) *Tunnels {
 		tunnels: map[string]*entry{}, ifaces: map[string]Iface{},
 	}
 	t.imported = &imported{t: t, gatewayOK: o.GatewayOK, ports: map[string]int{}}
-	t.pia = &piaProvider{t: t, api: o.PIA, region: o.PIARegion, servers: map[*entry]pia.Server{}}
+	t.pia = &piaProvider{t: t, api: o.PIA, region: o.PIARegion, rules: o.PIARules, servers: map[*entry]pia.Server{}}
 	return t
 }
 

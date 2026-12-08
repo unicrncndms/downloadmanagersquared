@@ -42,7 +42,7 @@ window.onerror = (msg, src, line) => { window.errs.push(`${msg} @ ${src}:${line}
   window.Host = {
     // A fixture's `files` answers torrentFiles, by download id; its `lines` checkLines.
     call: (method, params) => record({ call: method, params })
-      .then(() => method === "setSettings" ? applySettings(params) : method === "setInterface" ? applyInterface(params) : method === "torrentFiles" ? (window.fixture().files || {})[params.id] || []
+      .then(() => method === "setSettings" ? applySettings(params) : method === "setInterface" ? applyInterface(params) : method === "setPiaRules" ? applySettings({ piaPrefer: params.prefer, piaAvoid: params.avoid }) : method === "torrentFiles" ? (window.fixture().files || {})[params.id] || []
         : method === "sftpHostKeys" || method === "sftpLogins" ? (window.fixture()[method] || [])
         : method === "installedBrowsers" ? window.fixture().browsers || []
         : method === "browseFolder" ? { dir: "D:\\Picked" }

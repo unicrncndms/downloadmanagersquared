@@ -24,6 +24,7 @@
     <h2>Network</h2>
     <a href="#connections"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h4.5l3 4H14M2 12h4.5l3-4"/></svg>Connections</a>
     <a href="#vpn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/></svg>VPN</a>
+    <a href="#servers"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11v3h-11zM2.5 9h11v3h-11zM4.5 5.5h.01M4.5 10.5h.01"/></svg>Server selection</a>
     <h2>Downloading</h2>
     <a href="#files"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/></svg>Files</a>
     <a href="#browser"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM2 6h12M4 4.5h.01M5.5 4.5h.01"/></svg>Browser</a>
@@ -97,8 +98,6 @@
             <input type="text" id="piaUser" placeholder="p1234567" autocomplete="off"></div>
           <div class="setting"><label for="piaPass">Password</label>
             <input type="password" id="piaPass" autocomplete="off"></div>
-          <div class="setting"><label for="piaRegion">Region</label>
-            <select id="piaRegion"><option value="">Lowest latency</option></select></div>
         </div>
         <div class="row-actions">
           <button class="primary" id="piaSave">Sign in</button>
@@ -123,6 +122,29 @@
         <h3>Tunnels
           <span class="info" tabindex="0" data-tip="Set the number of PIA tunnels under Connections. An imported WireGuard .conf gives a connection one tunnel."></span></h3>
         <div id="tunnelList" class="tunnel-list"></div>
+      </div>
+    </section>
+
+    <section id="servers" class="panel">
+      <h2 class="mk">Server selection</h2>
+      <p class="lead">Which PIA servers the tunnels use. This applies to every tunnel that picks its own; a region set on one connection under VPN overrides it. Tunnels already connected change at their next connect.</p>
+      <div class="group">
+        <h3>Region</h3>
+        <div class="fields">
+          <div class="setting"><label for="piaRegion">Default region
+            <span class="note">Lowest latency takes the region that answers quickest.</span></label>
+            <select id="piaRegion"><option value="">Lowest latency</option></select></div>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Prefer
+          <span class="info" tabindex="0" data-tip="Tried first. When none of them has a free server, or each already carries a tunnel, the other regions are used."></span></h3>
+        <div id="piaPrefer" class="rules"></div>
+      </div>
+      <div class="group">
+        <h3>Avoid
+          <span class="info" tabindex="0" data-tip="Never picked by a tunnel that chooses its own region. A region chosen for one connection is still used."></span></h3>
+        <div id="piaAvoid" class="rules"></div>
       </div>
     </section>
 

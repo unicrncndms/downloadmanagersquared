@@ -47,6 +47,10 @@ h2 { display: flex; align-items: center; margin: 28px 0 var(--s1); font-size: 20
 .group { margin-top: var(--s4); }
 h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .panel { margin-bottom: 40px; }
+.rules { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rules .rule { display: inline-flex; align-items: center; gap: var(--s1); padding: 2px var(--s1) 2px var(--s2); border-radius: var(--r); background: var(--panel-2, var(--line)); }
+.rules .rule button { border: 0; background: none; cursor: pointer; padding: 0 var(--s1); color: var(--muted); font-size: 15px; line-height: 1; }
+.rules .rule button:hover, .rules .rule button:focus-visible { color: var(--text, inherit); }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s3); }
 
 /* Settings: one per row, the label on the left, the control on the right, a line between rows. */

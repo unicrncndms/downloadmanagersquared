@@ -132,6 +132,8 @@ type Settings struct {
 	VPNHTTP            paths.Mode                `json:"vpnHttp" patch:"true"`                    // VPN mode an HTTP download gets unless chosen when added
 	VPNTorrent         paths.Mode                `json:"vpnTorrent" patch:"true"`                 // the same for a torrent; each new torrent asks first
 	PIARegion          string                    `json:"piaRegion"`                               // "" = the lowest latency
+	PIAAvoid           []string                  `json:"piaAvoid,omitempty"`                      // region IDs or countries (two letters) a tunnel never picks by itself
+	PIAPrefer          []string                  `json:"piaPrefer,omitempty"`                     // the ones it picks first, the rest when these have no free place
 	VPNProvider        string                    `json:"vpnProvider" patch:"true"`                // the settings page's provider choice: "", "conf" or "pia"
 	NotifyDone         bool                      `json:"notifyDone" patch:"true" default:"true"`  // a balloon when a download finishes or fails
 	KeepAwake          bool                      `json:"keepAwake" patch:"true" default:"true"`   // Windows stays awake while a download runs
@@ -560,6 +562,7 @@ func (s Settings) restored() Settings {
 	d := defaultSettings()
 	d.Interfaces, d.MainInterface = s.Interfaces, s.MainInterface
 	d.VPNHTTP, d.VPNTorrent, d.VPNProvider, d.PIARegion = s.VPNHTTP, s.VPNTorrent, s.VPNProvider, s.PIARegion
+	d.PIAAvoid, d.PIAPrefer = s.PIAAvoid, s.PIAPrefer
 	d.IPv6, d.TorrentPort = s.IPv6, s.TorrentPort
 	d.ThemeAccent, d.DismissedUpdate, d.SeenVersion, d.FoldedSections, d.NoExtension, d.ExtensionSeen = s.ThemeAccent, s.DismissedUpdate, s.SeenVersion, s.FoldedSections, s.NoExtension, s.ExtensionSeen
 	d.FolderDirs = s.FolderDirs

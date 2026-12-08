@@ -222,3 +222,28 @@ func (e *Engine) forgetRemovedTunnels(s Settings) {
 		}
 	}
 }
+
+// maxRegionRules bounds an avoid or prefer list: PIA has about a hundred regions.
+const maxRegionRules = 200
+
+// cleanRegionList is a list of region IDs and country codes, trimmed and without
+// repeats. An entry is a region ID (letters, digits, "_" and "-") or two letters.
+func cleanRegionList(in []string) ([]string, error) {
+	if len(in) > maxRegionRules {
+		return nil, errors.New("too many regions in the list")
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, e := range in {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" || seen[e] {
+			continue
+		}
+		if len(e) > 40 || strings.Trim(e, "abcdefghijklmnopqrstuvwxyz0123456789_-") != "" {
+			return nil, errors.New("not a PIA region: " + e)
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	return out, nil
+}

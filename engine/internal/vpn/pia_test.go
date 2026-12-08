@@ -630,3 +630,36 @@ func TestPickExtraRegionWithoutAnyLatencyStillTakesAFreeRegion(t *testing.T) {
 		t.Fatal("no eligible region must stay an error")
 	}
 }
+
+func TestPickRegionFollowsTheRules(t *testing.T) {
+	de, us, nl := pia.Region{ID: "de", Country: "DE"}, pia.Region{ID: "us", Country: "US"}, pia.Region{ID: "nl", Country: "NL"}
+	all := []pia.Region{us, de, nl}
+	first := func(set []pia.Region, _ bool) (pia.Region, bool) {
+		if len(set) == 0 {
+			return pia.Region{}, false
+		}
+		return set[0], true
+	}
+	if r, ok := pickRegion(pia.Rules{}, all, first); !ok || r.ID != "us" {
+		t.Fatalf("no rules: %v %v", r.ID, ok)
+	}
+	if r, ok := pickRegion(pia.Rules{Prefer: []string{"NL"}}, all, first); !ok || r.ID != "nl" {
+		t.Fatalf("prefer: %v %v", r.ID, ok)
+	}
+	if r, ok := pickRegion(pia.Rules{Avoid: []string{"us"}}, all, first); !ok || r.ID != "de" {
+		t.Fatalf("avoid: %v %v", r.ID, ok)
+	}
+	if _, ok := pickRegion(pia.Rules{Avoid: []string{"US", "DE", "NL"}}, all, first); ok {
+		t.Fatal("every region avoided must stay an error")
+	}
+	// A preferred set the pick refuses: the allowed regions are tried.
+	refuse := func(set []pia.Region, preferred bool) (pia.Region, bool) {
+		if preferred {
+			return pia.Region{}, false
+		}
+		return first(set, false)
+	}
+	if r, ok := pickRegion(pia.Rules{Prefer: []string{"NL"}}, all, refuse); !ok || r.ID != "us" {
+		t.Fatalf("preferred used up: %v %v", r.ID, ok)
+	}
+}

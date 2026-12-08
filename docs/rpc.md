@@ -161,6 +161,7 @@ Tunnel path IDs in state, saved download links and resolve requests are `<iface>
 | `clearPia` | none | nothing; forgets the PIA login | | pages |
 | `piaTunnelLimit` | none | maximum PIA count per interface | | pages |
 | `piaRegions` | none | a list of `{id, name, portForward, country, ms}`, `ms` being the latency when it was measured. Asked through the main interface | `no connection`; PIA's error | pages |
+| `setPiaRules` | `avoid`, `prefer` (lists of region ids or two-letter countries) | nothing; a tunnel that picks its own region skips the avoided and tries the preferred first, from its next connect | `not a PIA region`; `too many regions in the list` | pages |
 
 ## Resolver
 
