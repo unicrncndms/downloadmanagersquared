@@ -247,7 +247,7 @@ func unsafeState(b []byte) string {
 		return "its id is not a plain id"
 	}
 	for _, n := range []string{m.Filename, m.Name} {
-		if strings.ContainsAny(n, `/\:`) || n == ".." {
+		if strings.ContainsAny(n, `/\:`) || n == ".." || n == "." {
 			return "its file name is a path"
 		}
 	}
@@ -261,6 +261,17 @@ func unsafeState(b []byte) string {
 		}
 		if err := refuseDir(d); err != nil {
 			return err.Error()
+		}
+	}
+	// doMove clears moveOut with RemoveAll: it must not be a folder the
+	// download or its extraction lives in or under (a user folder written there).
+	// shortcut: no check that it carries the engine's name; a state file can still point it at an empty-looking folder of its own.
+	if m.Folder != nil && m.Folder.MoveOut != "" {
+		mo := strings.ToLower(filepath.Clean(m.Folder.MoveOut))
+		for _, d := range []string{m.Dir, m.Folder.Into, m.Folder.Out} {
+			if d = strings.ToLower(filepath.Clean(d)); d != "." && (d == mo || strings.HasPrefix(d, mo+`\`)) {
+				return "its move folder holds its own files"
+			}
 		}
 	}
 	return ""

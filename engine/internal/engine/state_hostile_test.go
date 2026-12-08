@@ -266,3 +266,18 @@ func TestRecipesThatCannotBeSetAsideStillGiveAStore(t *testing.T) {
 		t.Fatal("the store does not keep a recipe")
 	}
 }
+
+func TestAStateThatPointsDeletionAtItsOwnFolderIsNotTaken(t *testing.T) {
+	for name, state := range map[string]string{
+		"dot as file name":       `{"id":"a1","filename":"."}`,
+		"move folder over dir":   `{"id":"a1","dir":"C:\\Users\\u\\Documents\\dl","folder":{"moveOut":"C:\\Users\\u\\Documents"}}`,
+		"move folder is the out": `{"id":"a1","folder":{"out":"D:\\x\\y","moveOut":"D:\\X\\Y"}}`,
+	} {
+		if unsafeState([]byte(state)) == "" {
+			t.Errorf("%s: taken", name)
+		}
+	}
+	if why := unsafeState([]byte(`{"id":"a1","dir":"D:\\dl","folder":{"out":"D:\\dl\\x","moveOut":"E:\\dl\\x"}}`)); why != "" {
+		t.Errorf("a move to another drive refused: %s", why)
+	}
+}
