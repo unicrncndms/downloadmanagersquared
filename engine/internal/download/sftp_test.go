@@ -464,15 +464,19 @@ func TestSFTPStoreKeepsAFileItCouldNotUse(t *testing.T) {
 	if l.Login("h:22", "bob") != "" {
 		t.Fatal("a refused save shows in the store")
 	}
-	// A corrupt file whose .broken place is taken: it can't be set aside, so it is not written over.
+	// A corrupt file whose .broken name is taken: the older .broken stays, the new one is set aside under another name.
 	taken := filepath.Join(dir, "taken", "sftp.json")
-	os.MkdirAll(taken+".broken", 0o700)
+	os.MkdirAll(filepath.Dir(taken), 0o700)
+	os.WriteFile(taken+".broken", []byte("older good copy"), 0o600)
 	os.WriteFile(taken, []byte("{not json"), 0o600)
 	k := OpenSFTPStore(taken)
-	if err := k.SaveLogin("h:22", "bob", Secret("pw")); err == nil {
-		t.Fatal("wrote over a file that could not be set aside")
+	if err := k.SaveLogin("h:22", "bob", Secret("pw")); err != nil {
+		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(taken); string(b) != "{not json" {
-		t.Fatal("what was there is gone")
+	if b, _ := os.ReadFile(taken + ".broken"); string(b) != "older good copy" {
+		t.Fatalf("the older .broken was replaced: %q", b)
+	}
+	if m, _ := filepath.Glob(taken + ".broken-*"); len(m) != 1 {
+		t.Fatalf("the corrupt file was not kept: %v", m)
 	}
 }

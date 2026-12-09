@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // tmpSuffix marks a file being written; one left over is from an interrupted write.
@@ -68,4 +69,15 @@ func ReadCapped(path string, max int64) ([]byte, error) {
 		return nil, fmt.Errorf("%s is %d bytes, over the %d allowed", filepath.Base(path), fi.Size(), max)
 	}
 	return os.ReadFile(path)
+}
+
+// SetAside renames an unreadable file to <path>.broken without replacing an
+// earlier one: it goes to <path>.broken-<time> when that name is taken, so the
+// older copy, maybe the only good one, stays. It returns the new name.
+func SetAside(path string) (string, error) {
+	to := path + ".broken"
+	if _, err := os.Lstat(to); err == nil {
+		to = fmt.Sprintf("%s.broken-%d", path, time.Now().UnixNano())
+	}
+	return to, os.Rename(path, to)
 }

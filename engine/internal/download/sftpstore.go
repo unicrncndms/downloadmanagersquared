@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 
+	"downloadmanagersquared/engine/internal/atomicfile"
+
 	"golang.org/x/crypto/ssh"
 )
 
@@ -53,8 +55,8 @@ func OpenSFTPStore(path string) *SFTPStore {
 		if err := json.Unmarshal(b, &d); err != nil {
 			log.Printf("sftp.json is not readable (%v): kept as sftp.json.broken, starting without saved logins and host keys", err)
 			// Not set aside: writing now would replace what is still there to recover.
-			if err := os.Rename(path, path+".broken"); err != nil {
-				log.Printf("sftp.json.broken can't be written (%v): the saved logins and host keys stay as they are", err)
+			if _, err := atomicfile.SetAside(path); err != nil {
+				log.Printf("sftp.json can't be set aside (%v): the saved logins and host keys stay as they are", err)
 				s.unreadable = err
 			}
 			break
