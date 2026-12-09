@@ -772,6 +772,7 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 
 	d.trimLocked(byID)
 
+	starved := false
 	for _, ifc := range usable {
 		l := d.st.Links[ifc.ID]
 		if l.Status != LinkReady || !d.plan.splittable && ifc.ID != mainID {
@@ -785,6 +786,7 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 		for ir.active < ir.backoff.target() {
 			seg := d.claimLocked(ifc.ID)
 			if seg == nil {
+				starved = d.plan.remaining() > 0 // a line with nothing to do while bytes are still missing: the end
 				break
 			}
 			d.spawnLocked(ctx, ifc, *l, seg)
@@ -792,6 +794,9 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 	}
 
 	d.statsLocked(now)
+	if starved {
+		d.cutStalledLocked(now)
+	}
 
 	if now.Sub(d.lastSave) >= 5*time.Second {
 		d.lastSave = now
@@ -1020,6 +1025,21 @@ func (d *Download) doneLocked() int64 {
 	return d.st.Size - d.remainingLocked()
 }
 
+// endStall is how long a connection may send nothing while a line has no
+// work left to do: its chunk is then fetched by that line instead of after the
+// stall timeout. A line whose bytes still trickle is not cut.
+const endStall = 4 * time.Second
+
+// cutStalledLocked cancels the connections that have sent nothing for endStall:
+// run() puts their chunks back and the wake lets the idle line claim them.
+func (d *Download) cutStalledLocked(now time.Time) {
+	for w := range d.workers {
+		if !w.closing && now.Sub(w.lastMove) >= endStall {
+			w.cancel()
+		}
+	}
+}
+
 func (d *Download) statsLocked(now time.Time) {
 	dt := now.Sub(d.lastTick)
 	if dt < min(100*time.Millisecond, tickEvery/2) { // a woken tick between two timed ones: the speeds wait for the next
@@ -1028,6 +1048,9 @@ func (d *Download) statsLocked(now time.Time) {
 	d.lastTick = now
 	for w := range d.workers {
 		w.speed = w.ewma.Update(w.bytes.Load(), dt)
+		if b := w.bytes.Load(); b != w.lastBytes {
+			w.lastBytes, w.lastMove = b, now
+		}
 	}
 	for _, ir := range d.ifs {
 		ir.ewma.Update(ir.bytes.Load(), dt)

@@ -26,6 +26,9 @@ type worker struct {
 	bytes   atomic.Int64 // received, credited per read: feeds speed, not progress
 	ewma    rate.EWMA
 	speed   float64
+	// lastBytes and lastMove: when bytes last grew, as the tick saw it (under d.mu).
+	lastBytes int64
+	lastMove  time.Time
 }
 
 // claimLocked gets work from the plan, sized to how fast this interface's
@@ -41,7 +44,7 @@ func (d *Download) claimLocked(ifaceID string) *segment {
 
 func (d *Download) spawnLocked(ctx context.Context, ifc Iface, l Link, seg *segment) {
 	wctx, cancel := context.WithCancel(ctx)
-	w := &worker{d: d, iface: ifc.ID, gen: ifc.Gen, fetcher: fetcherFor(d, ifc, l), link: l, ir: d.ifRun(ifc.ID), cancel: cancel}
+	w := &worker{d: d, iface: ifc.ID, gen: ifc.Gen, fetcher: fetcherFor(d, ifc, l), link: l, ir: d.ifRun(ifc.ID), cancel: cancel, lastMove: time.Now()}
 	seg.owner = w
 	d.workers[w] = struct{}{}
 	w.ir.active++

@@ -2,8 +2,12 @@ package download
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -30,4 +34,40 @@ func TestADownloadDoesNotWaitForTheTickBetweenItsSteps(t *testing.T) {
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("took %v with a %v tick", took, tickEvery)
 	}
+}
+
+// The last bytes of a file do not wait for the stall timeout of a line that
+// went quiet: an idle line takes them after endStall.
+func TestAnIdleLineTakesTheLastBytesOfAStalledOne(t *testing.T) {
+	t.Parallel()
+	data := randomData(6 << 20)
+	var stalled atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") != "" && !strings.HasPrefix(r.Header.Get("Range"), "bytes=0-") && stalled.CompareAndSwap(false, true) {
+			var a, b int
+			fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &a, &b)
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", a, b, len(data)))
+			w.Header().Set("Content-Length", fmt.Sprint(b-a+1)) // headers out, then nothing
+			w.WriteHeader(http.StatusPartialContent)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+		http.ServeContent(w, r, "x.bin", time.Time{}, bytes.NewReader(data))
+	}))
+	defer srv.Close()
+	env := &testEnv{ifaces: []Iface{iface("eth", 2, 0)}, main: "eth"}
+	start := time.Now()
+	dir := t.TempDir()
+	d := runToEnd(t, env, State{ID: "w2", URL: srv.URL + "/x.bin", Dir: dir, Size: -1})
+	if d.Summary().Status != StatusCompleted {
+		t.Fatalf("status %s: %s", d.Summary().Status, d.Summary().Error)
+	}
+	if !stalled.Load() {
+		t.Skip("no request was stalled")
+	}
+	if took := time.Since(start); took > 15*time.Second {
+		t.Fatalf("took %v: the stalled line held the end until its stall timeout", took)
+	}
+	checkFile(t, filepath.Join(dir, "x.bin"), data)
 }
