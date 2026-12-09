@@ -133,6 +133,7 @@ type Engine struct {
 	// A call that changed the list asks for a state push soon (requestPush):
 	// the tick stays, but a click's result doesn't wait for it.
 	pushReq     chan struct{}
+	schedReq    chan struct{} // a download was added: start it now, not at the next tick
 	pushPending atomic.Bool
 	keeping     atomic.Value  // the archiveKeeping setting, a string, for ArchiveKeeping
 	ran         chan struct{} // closed when Run returns
@@ -281,6 +282,7 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 		ran:         make(chan struct{}),
 		quitReq:     make(chan struct{}),
 		pushReq:     make(chan struct{}, 1),
+		schedReq:    make(chan struct{}, 1),
 	}
 	e.updates = newUpdateState(dir, Version, updateAPI(), e.updateClient, e.requestPush)
 	e.recipes = openRecipes(dir)
@@ -392,6 +394,12 @@ func (e *Engine) Run() {
 		select {
 		case <-e.quit:
 			return
+		case <-e.schedReq:
+			e.schedule()
+			now := time.Now()
+			e.updateSnapshot(now.Sub(last))
+			last = now
+			e.push(&sent)
 		case <-e.pushReq:
 			now := time.Now()
 			e.updateSnapshot(now.Sub(last))
@@ -419,6 +427,15 @@ func (e *Engine) Run() {
 
 // pushDelay gathers the calls of a click or two into one push.
 const pushDelay = 75 * time.Millisecond
+
+// requestSchedule has Run give a slot to what was just added now: a link
+// otherwise waits for the next one-second tick before its probe starts.
+func (e *Engine) requestSchedule() {
+	select {
+	case e.schedReq <- struct{}{}:
+	default:
+	}
+}
 
 // requestPush has Run push the state in a moment instead of at the next tick.
 func (e *Engine) requestPush() {
