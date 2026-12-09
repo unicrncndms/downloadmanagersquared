@@ -91,6 +91,7 @@ type fetchError struct {
 	msg        string
 	retryAfter time.Duration
 	err        error // kindDisk: the write error, for drivePause
+	stalled    bool  // the server went quiet: not a reset, so it is no quick retry
 }
 
 func (e *fetchError) Error() string { return e.msg }

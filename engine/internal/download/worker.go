@@ -143,7 +143,7 @@ func (d *Download) workerFailedLocked(w *worker, err error) {
 		default:
 		}
 	default:
-		v := ir.backoff.failed(now, fe.kind, w.bytes.Load() > w.reqMark)
+		v := ir.backoff.failed(now, fe.kind, w.bytes.Load() > w.reqMark && !fe.stalled)
 		if l == nil || l.URL != w.link.URL || l.Status != LinkReady {
 			break
 		}
@@ -245,7 +245,7 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 			return ctx.Err()
 		}
 		if rctx.Err() != nil {
-			return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s"}
+			return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s", stalled: true}
 		}
 		return err
 	}
@@ -334,7 +334,7 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 				return ctx.Err()
 			}
 			if rctx.Err() != nil {
-				return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s"}
+				return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s", stalled: true}
 			}
 			if end == unknownEnd && rerr == io.EOF {
 				d.mu.Lock()
