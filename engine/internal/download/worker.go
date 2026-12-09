@@ -29,6 +29,7 @@ type worker struct {
 	// lastBytes and lastMove: when bytes last grew, as the tick saw it (under d.mu).
 	lastBytes int64
 	lastMove  time.Time
+	reqMark   int64 // bytes when the current request was sent: a silence is a stall only after it sent some
 }
 
 // claimLocked gets work from the plan, sized to how fast this interface's
@@ -206,6 +207,8 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 	seg := *segp
 	start, end, ranged := seg.pos, seg.end, d.plan.splittable
 	size, ver, login := d.st.Size, d.st.Version, string(d.st.Login)
+	w.reqMark = w.bytes.Load()
+	w.lastBytes, w.lastMove = w.reqMark, time.Now()
 	if !d.st.SingleMirror && d.mirrorLocked(w.link.URL) != nil {
 		ver = w.link.Version // each mirror's server has its own ETag and dates
 	}

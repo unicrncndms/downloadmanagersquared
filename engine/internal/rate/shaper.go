@@ -56,6 +56,9 @@ func (s *Shaper) wait(ctx context.Context, pick func(*Shaper) *lane, n int) erro
 	return nil
 }
 
+// Limited is whether a download limit holds this shaper or a parent back.
+func (s *Shaper) Limited() bool { return s.limited(pickDown) }
+
 // limited is whether s or a parent has a limit in the direction pick finds.
 func (s *Shaper) limited(pick func(*Shaper) *lane) bool {
 	for t := s; t != nil; t = t.parent {

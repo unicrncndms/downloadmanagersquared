@@ -247,7 +247,7 @@ func New(env Env, st State) *Download {
 		l.restored()
 	}
 	st.Limit = max(st.Limit, 0)
-	d := &Download{env: env, st: st, limit: rate.NewShaper()}
+	d := &Download{env: env, st: st, limit: rate.NewShaper(), wake: make(chan struct{}, 1)} // made once: a kick may come while a run starts
 	d.restoreDiscardedArchive()
 	if d.st.Status != StatusCompleted && d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
 		// Old states could already contain bytes from different mirrors.
@@ -391,7 +391,6 @@ func (d *Download) startLocked() {
 	d.running, d.cancel, d.done, d.stopAs = true, cancel, make(chan struct{}), ""
 	d.durable = nil
 	d.fatal = make(chan error, 1)
-	d.wake = make(chan struct{}, 1)
 	d.st.Status, d.st.Error = StatusRunning, ""
 	if d.st.Folder != nil {
 		d.st.Folder.ExtractFailed = false
@@ -786,7 +785,9 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 		for ir.active < ir.backoff.target() {
 			seg := d.claimLocked(ifc.ID)
 			if seg == nil {
-				starved = d.plan.remaining() > 0 // a line with nothing to do while bytes are still missing: the end
+				// A line with nothing to do while bytes are still missing: the end. Not a plan that
+				// cannot split (one request for the whole file) or one swept by a single connection.
+				starved = d.plan.splittable && d.plan.sweeper == nil && d.plan.remaining() > 0
 				break
 			}
 			d.spawnLocked(ctx, ifc, *l, seg)
@@ -1033,8 +1034,12 @@ const endStall = 4 * time.Second
 // cutStalledLocked cancels the connections that have sent nothing for endStall:
 // run() puts their chunks back and the wake lets the idle line claim them.
 func (d *Download) cutStalledLocked(now time.Time) {
+	if d.limit.Limited() {
+		return // a read waits in the limiter for as long as the limit says: that is not a stall
+	}
 	for w := range d.workers {
-		if !w.closing && now.Sub(w.lastMove) >= endStall {
+		// Only a request that sent bytes and then went quiet: a server that is slow to begin would be cut over and over.
+		if !w.closing && w.bytes.Load() > w.reqMark && now.Sub(w.lastMove) >= endStall {
 			w.cancel()
 		}
 	}
