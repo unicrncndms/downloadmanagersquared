@@ -182,3 +182,22 @@ func TestALocalAdministrativeShareIsCheckedAsTheDriveItIs(t *testing.T) {
 		}
 	}
 }
+
+// \\host\ADMIN$ is the Windows folder: protected like the folder itself. Other
+// hidden shares (a NAS's backup$) are not refused.
+func TestTheAdminShareIsTheWindowsFolder(t *testing.T) {
+	old := protectedFolders
+	win := os.Getenv("SystemRoot")
+	protectedFolders = func() []string { return []string{win} }
+	defer func() { protectedFolders = old }()
+	for _, d := range []string{`\\localhost\ADMIN$\System32`, `\\nas\admin$`, `\\127.0.0.1\Admin$\x\y`} {
+		if err := refuseDir(d); err == nil {
+			t.Errorf("refuseDir(%q) passed", d)
+		}
+	}
+	for _, d := range []string{`\\nas\backup$\x`, `\\nas\print$`} {
+		if err := refuseDir(d); err != nil {
+			t.Errorf("refuseDir(%q) = %v", d, err)
+		}
+	}
+}

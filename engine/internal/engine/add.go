@@ -111,10 +111,19 @@ func isShare(p string) bool {
 func localAdminShare(p string) (string, bool) {
 	v := filepath.VolumeName(p) // \\host\share
 	parts := strings.Split(strings.TrimPrefix(v, `\\`), `\`)
-	if len(parts) != 2 || len(parts[1]) != 2 || parts[1][1] != '$' || !isLetter(parts[1][0]) {
+	if len(parts) != 2 {
 		return "", false
 	}
 	rest := p[len(v):]
+	if strings.EqualFold(parts[1], "ADMIN$") { // the Windows folder itself
+		if root := os.Getenv("SystemRoot"); root != "" {
+			return root + rest, true
+		}
+		return "", false
+	}
+	if len(parts[1]) != 2 || parts[1][1] != '$' || !isLetter(parts[1][0]) {
+		return "", false
+	}
 	if rest == "" {
 		rest = `\` // the share's root is the drive's root, not the drive-relative C:
 	}
