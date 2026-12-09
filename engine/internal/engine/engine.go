@@ -666,6 +666,7 @@ func (e *Engine) SFTPStore() *download.SFTPStore { return e.sftp }
 // split archive's parts) say so once, when the last of them has ended: a
 // balloon per part would queue up for minutes.
 func (e *Engine) Finished(d *download.Download) {
+	e.requestSchedule() // its slot goes to the next one now
 	s := d.Summary()
 	if s.Group == "" {
 		e.notifyFinished(s, d.Path())

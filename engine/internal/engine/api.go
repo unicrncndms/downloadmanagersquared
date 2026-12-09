@@ -632,6 +632,7 @@ func (e *Engine) Call(c *ipc.Conn, method string, raw json.RawMessage) (any, err
 	}
 	res, err := h(e, c, raw)
 	if err == nil && changesList[method] {
+		e.requestSchedule() // a resume or a retry starts now, not at the next tick
 		e.requestPush()
 	}
 	return res, err
