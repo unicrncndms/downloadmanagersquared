@@ -417,6 +417,7 @@ func TestRemovingAfterACrashMidMoveDeletesTheCopies(t *testing.T) {
 		os.MkdirAll(dir, 0o755)
 		os.WriteFile(filepath.Join(dir, "x.txt"), []byte("x"), 0o644)
 	}
+	os.WriteFile(filepath.Join(newOut, moveMarker), nil, 0o600) // what the move put there
 	for _, p := range []string{oldPart, newPart} {
 		os.WriteFile(p, []byte("zip"), 0o644)
 	}
@@ -510,5 +511,38 @@ func TestHoldsSourceSeesAJunctionInTheParents(t *testing.T) {
 	}
 	if holdsSource(filepath.Join(root, "elsewhere", "Folder"), src) || holdsSource(filepath.Join(root, "x"), "") {
 		t.Error("an unrelated folder was taken for the source")
+	}
+}
+
+// Only a folder the move marked is deleted: a saved path that names a user's
+// folder, a drive's root, a relative path or the folder being moved is left.
+func TestAMoveFolderWithoutTheMarkerIsNotDeleted(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	src := filepath.Join(root, "a", "big")
+	os.MkdirAll(src, 0o755)
+	os.WriteFile(filepath.Join(src, "mine.txt"), []byte("x"), 0o644)
+	userDir := filepath.Join(root, "Documents")
+	os.MkdirAll(userDir, 0o755)
+	os.WriteFile(filepath.Join(userDir, "taxes.pdf"), []byte("x"), 0o644)
+	for _, p := range []string{userDir, filepath.VolumeName(root) + `\`, "relative", "", src, filepath.Dir(src)} {
+		if err := clearMoveOut(p, src); err == nil && p != "" {
+			t.Errorf("clearMoveOut(%q) went ahead", p)
+		}
+	}
+	if !exists(filepath.Join(userDir, "taxes.pdf")) || !exists(filepath.Join(src, "mine.txt")) {
+		t.Fatal("a user's file was deleted")
+	}
+	// Marked, and not the source: deleted. Marked but above the source: refused.
+	mine := filepath.Join(root, "b", "big")
+	os.MkdirAll(mine, 0o755)
+	os.WriteFile(filepath.Join(mine, moveMarker), nil, 0o600)
+	if err := clearMoveOut(mine, src); err != nil || exists(mine) {
+		t.Fatalf("the engine's own copy was not cleared: %v", err)
+	}
+	above := filepath.Join(root, "a")
+	os.WriteFile(filepath.Join(above, moveMarker), nil, 0o600)
+	if err := clearMoveOut(above, src); err == nil || !exists(src) {
+		t.Fatal("a marked folder above the source was cleared")
 	}
 }

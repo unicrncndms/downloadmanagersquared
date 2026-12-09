@@ -72,11 +72,9 @@ func (d *Download) Discard(deleteFile bool) {
 		removeOutputs(out, true, written, os.Remove)
 	}
 	if moveOut != "" {
-		// The engine's own half-copy of the folder: not when its path now leads into the folder it was copied from.
-		if holdsSource(moveOut, out) {
-			log.Printf("the folder an earlier move copied to is the download's own folder: not cleared")
-		} else {
-			os.RemoveAll(moveOut)
+		// The engine's own half-copy of the folder, if it still is: see clearMoveOut.
+		if err := clearMoveOut(moveOut, out); err != nil {
+			log.Print(err)
 		}
 	}
 }
