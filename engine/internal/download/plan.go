@@ -74,12 +74,23 @@ const stride = 10
 
 // A connection that has run out of work takes over part of a chunk another is
 // fetching only when that connection needs more than minSteal seconds for it,
-// and leaves each side at least minTake bytes: a few MiB on a slow connection
-// are seconds the end of the download would wait.
+// and leaves each side takeFloor bytes: what the slower side's connection
+// manages in minHold seconds, between minTakeLow and minTake. A fixed few MiB
+// would keep a slow line the last ten seconds of the download.
 const (
-	minSteal = 1.5
-	minTake  = 1 << 20
+	minSteal   = 0.6     // seconds a chunk must still need before another line takes part of it: about a request's cost
+	minHold    = 0.25    // seconds of its own speed a line keeps of what it is fetching
+	minTake    = 1 << 20 // the most it keeps, and what it keeps while its speed is not known
+	minTakeLow = 64 << 10
 )
+
+// takeFloor is how many bytes a split leaves the connection fetching chunk s.
+func takeFloor(s *segment) int64 {
+	if s.owner == nil || s.owner.speed <= 1 {
+		return minTake
+	}
+	return min(max(int64(s.owner.speed*minHold), minTakeLow), minTake)
+}
 
 // In an ordered plan a stride is at least orderedStride bytes however slow the
 // connection, so a big file at 1 MB/s makes tens of times fewer range requests.
@@ -182,7 +193,7 @@ func (p *plan) after(at int64) *segment {
 }
 
 // canSplit: a chunk is being fetched and big enough to split in two.
-func canSplit(s *segment) bool { return s.owner != nil && s.end-s.pos >= 2*minTake }
+func canSplit(s *segment) bool { return s.owner != nil && s.end-s.pos >= 2*takeFloor(s) }
 
 // timeLeft is how long a chunk's connection needs for the rest of it, in seconds.
 func timeLeft(s *segment) float64 { return float64(s.end-s.pos) / math.Max(s.owner.speed, 1) }
@@ -196,7 +207,8 @@ func balancedCut(s *segment, newSpeed float64) int64 {
 		vn = newSpeed
 	}
 	cut := s.pos + int64(float64(s.end-s.pos)*vs/(vs+vn))
-	return min(max(cut, s.pos+minTake), s.end-minTake)
+	f := takeFloor(s)
+	return min(max(cut, s.pos+f), s.end-f)
 }
 
 // split hands out the bytes of a chunk from at on, as a new chunk.
