@@ -171,6 +171,10 @@ func (d *Download) relocate(ctx context.Context) error {
 		if serr := d.save(); serr != nil {
 			log.Printf("download %s: leaving the old copy, as the move can't be saved: %v", d.ID(), serr)
 		} else {
+			// The state now says the copy is the folder: only now is it no longer ours to clear, so a crash before this finds the marker.
+			if m.copiedOut && m.newOut != "" {
+				os.Remove(filepath.Join(m.newOut, moveMarker))
+			}
 			m.removeOld()
 		}
 	}
@@ -230,6 +234,8 @@ func movePartNoReplace(src, dst string) error {
 	return windows.MoveFileEx(from, to, 0)
 }
 
+var errNotMarked = errors.New("the folder an earlier try copied to is not marked as the engine's, so it is not cleared")
+
 // clearMoveOut deletes the folder an earlier move copied to, when it is the
 // engine's own: an absolute folder that is not the one being moved (or above or
 // inside it, junctions followed) and that still holds the marker the move put
@@ -243,7 +249,7 @@ func clearMoveOut(moveOut, source string) error {
 		if os.IsNotExist(err) && !exists(moveOut) {
 			return nil // gone already
 		}
-		return errors.New("the folder an earlier try copied to is not marked as the engine's: not cleared")
+		return errNotMarked
 	}
 	if holdsSource(moveOut, source) || holdsSource(source, moveOut) {
 		return errors.New("the folder an earlier try copied to is the folder being moved: not cleared")
@@ -283,7 +289,11 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	// What an earlier try left half-copied.
 	if m.moveOut != "" {
 		if err := clearMoveOut(m.moveOut, m.oldOut); err != nil {
-			return moveError(err)
+			if errors.Is(err, errNotMarked) {
+				log.Printf("download %s: %v: left as it is", d.st.ID, err) // not ours: the copy goes to a new folder
+			} else {
+				return moveError(err)
+			}
 		}
 	}
 	if m.movePart != "" {
@@ -387,9 +397,6 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 		var err error
 		if m.copiedOut {
 			err = copyTree(ctx, m.oldOut, m.newOut)
-			if err == nil {
-				err = os.Remove(filepath.Join(m.newOut, moveMarker)) // the copy is the folder now
-			}
 		} else {
 			var path string
 			path, err = renameFree(m.oldOut, m.target, filepath.Base(m.oldOut), "", func(path string) error {

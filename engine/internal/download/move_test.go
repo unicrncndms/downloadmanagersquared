@@ -546,3 +546,27 @@ func TestAMoveFolderWithoutTheMarkerIsNotDeleted(t *testing.T) {
 		t.Fatal("a marked folder above the source was cleared")
 	}
 }
+
+// A saved move folder without the marker is not ours: the move goes on, to a new folder, and leaves it.
+func TestAMoveGoesOnPastAnUnmarkedSavedFolder(t *testing.T) {
+	otherDrive(t) // a copy between drives; not parallel: it changes what every move sees
+	root := t.TempDir()
+	from, to := filepath.Join(root, "a"), filepath.Join(root, "b")
+	oldOut := filepath.Join(from, "big")
+	os.MkdirAll(oldOut, 0o755)
+	os.WriteFile(filepath.Join(oldOut, "x.txt"), []byte("x"), 0o644)
+	stranger := filepath.Join(to, "big") // what the saved state names: someone's folder
+	os.MkdirAll(stranger, 0o755)
+	os.WriteFile(filepath.Join(stranger, "theirs.txt"), []byte("t"), 0o644)
+	d := New(&testEnv{}, State{ID: "m11", Dir: from, Filename: "big.zip", Size: 3, Allocated: false, RangeOK: true, Status: StatusPaused,
+		Folder: &Folder{On: true, Into: from, Out: oldOut, Made: true, Written: []string{"x.txt"}, Moving: to, MoveOut: stranger}})
+	if err := d.relocate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(stranger, "theirs.txt")); err != nil || string(b) != "t" {
+		t.Fatalf("the stranger's folder was touched: %v", err)
+	}
+	if out := d.State().Folder.Out; out == stranger || !exists(filepath.Join(out, "x.txt")) {
+		t.Fatalf("the move did not end in a folder of its own: %s", out)
+	}
+}
