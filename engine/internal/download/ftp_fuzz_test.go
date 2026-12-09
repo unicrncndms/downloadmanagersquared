@@ -65,3 +65,19 @@ func FuzzFTPStat(f *testing.F) {
 		}
 	})
 }
+
+// The reply that once panicked the reader: "001-" then a one-byte line. Not
+// through ftpWith's timers: the bytes are all in the pipe before the read.
+func TestAShortLineAfterACodeLike001IsAnErrorNotAPanic(t *testing.T) {
+	t.Parallel()
+	cl, sv := net.Pipe()
+	defer cl.Close()
+	go func() {
+		sv.Write([]byte("001-\r\n1\r\n"))
+		sv.Close()
+	}()
+	c := &ftpConn{raw: cl, ctl: cl, rd: bufio.NewReaderSize(cl, 4096), stop: func() bool { return true }}
+	if _, err := c.replyWithin(2 * time.Second); err == nil {
+		t.Fatal("a reply with the code 001 was taken")
+	}
+}
