@@ -155,6 +155,7 @@ func (d *Download) workerFailedLocked(w *worker, err error) {
 func (w *worker) run(ctx context.Context, seg *segment) {
 	d := w.d
 	defer d.wg.Done()
+	defer d.kick() // its chunk may be free for an idle line, or the download may be done
 	defer w.cancel()
 	defer w.fetcher.close()
 	buf := make([]byte, bufSize)

@@ -136,6 +136,7 @@ func (d *Download) probe(ctx context.Context, ifc Iface, l Link, flight *probeFl
 	}
 	d.mu.Unlock()
 	d.changed()
+	d.kick()
 }
 
 func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err error) {

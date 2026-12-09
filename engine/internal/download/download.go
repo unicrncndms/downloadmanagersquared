@@ -191,6 +191,7 @@ type Download struct {
 	done         chan struct{}
 	stopAs       Status
 	fatal        chan error
+	wake         chan struct{} // something the loop waits on happened: tick now, not at the next tick
 	wg           sync.WaitGroup
 
 	file    *os.File
@@ -390,6 +391,7 @@ func (d *Download) startLocked() {
 	d.running, d.cancel, d.done, d.stopAs = true, cancel, make(chan struct{}), ""
 	d.durable = nil
 	d.fatal = make(chan error, 1)
+	d.wake = make(chan struct{}, 1)
 	d.st.Status, d.st.Error = StatusRunning, ""
 	if d.st.Folder != nil {
 		d.st.Folder.ExtractFailed = false
@@ -434,6 +436,7 @@ func (d *Download) SetResolved(ifaceID, url, cookie, referer string) {
 	d.setResolvedLocked(ifaceID, url, cookie, referer)
 	d.mu.Unlock()
 	d.changed()
+	d.kick()
 }
 
 func (d *Download) setResolvedLocked(ifaceID, url, cookie, referer string) {
@@ -458,6 +461,7 @@ func (d *Download) ResolveFailed(ifaceID, msg string) {
 	}
 	d.mu.Unlock()
 	d.changed()
+	d.kick()
 }
 
 // ResolveRun identifies the download run that asked for a resolve.
@@ -641,6 +645,15 @@ func (d *Download) recordCompletedLocked() {
 	}
 }
 
+// kick has the loop tick now. A probe's answer, a resolver's link or a worker
+// that ended would otherwise wait for the next tick before the next step.
+func (d *Download) kick() {
+	select {
+	case d.wake <- struct{}{}:
+	default:
+	}
+}
+
 func (d *Download) loop(ctx context.Context) error {
 	t := time.NewTicker(tickEvery)
 	defer t.Stop()
@@ -654,6 +667,7 @@ func (d *Download) loop(ctx context.Context) error {
 			return ctx.Err()
 		case err := <-d.fatal:
 			return err
+		case <-d.wake:
 		case <-t.C:
 		}
 	}
@@ -1008,7 +1022,7 @@ func (d *Download) doneLocked() int64 {
 
 func (d *Download) statsLocked(now time.Time) {
 	dt := now.Sub(d.lastTick)
-	if dt <= 0 {
+	if dt < min(100*time.Millisecond, tickEvery/2) { // a woken tick between two timed ones: the speeds wait for the next
 		return
 	}
 	d.lastTick = now
