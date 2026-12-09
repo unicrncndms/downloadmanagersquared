@@ -183,6 +183,7 @@ func (c *ftpConn) replyWithin(d time.Duration) (*ftpReply, error) {
 	c.ctl.SetDeadline(time.Now().Add(d))
 	var r ftpReply
 	var lines []string
+	var code string
 	done := false
 	for range 200 {
 		b, err := c.rd.ReadSlice('\n')
@@ -197,10 +198,10 @@ func (c *ftpConn) replyWithin(d time.Duration) (*ftpReply, error) {
 		line := strings.TrimRight(string(b), "\r\n")
 		if r.code == 0 {
 			n, err := strconv.Atoi(line[:min(3, len(line))])
-			if err != nil || len(line) < 3 {
+			if err != nil || len(line) < 3 || n < 100 || line[0] == '+' { // three digits, not "-10" or "+12"
 				return nil, errors.New("not an FTP reply")
 			}
-			r.code = n
+			r.code, code = n, line[:3]
 			lines = append(lines, strings.TrimPrefix(line[3:], "-"))
 			if len(line) == 3 || line[3] != '-' {
 				done = true
@@ -208,7 +209,8 @@ func (c *ftpConn) replyWithin(d time.Duration) (*ftpReply, error) {
 			}
 			continue
 		}
-		if strings.HasPrefix(line, strconv.Itoa(r.code)) && (len(line) == 3 || line[3] == ' ') {
+		// The code as the three digits the reply began with: "001" is not "1" (a short line would index past its end).
+		if len(line) >= 3 && line[:3] == code && (len(line) == 3 || line[3] == ' ') {
 			lines = append(lines, strings.TrimSpace(line[min(4, len(line)):]))
 			done = true
 			break
