@@ -148,7 +148,7 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 			l.fail(netif.ErrInternalTarget.Error()) // not a network that comes back
 			return
 		}
-		l.unreachable(time.Now(), shortErr(err))
+		l.probeFailed(time.Now(), shortErr(err))
 		return
 	}
 	log.Printf("download %s probe via %s: HTTP %d, size %d, ranges %v, page %v", d.st.ID, ifaceID, r.status, r.size, r.rangeOK, r.isPage)

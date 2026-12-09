@@ -143,7 +143,7 @@ func (d *Download) workerFailedLocked(w *worker, err error) {
 		default:
 		}
 	default:
-		v := ir.backoff.failed(now, fe.kind)
+		v := ir.backoff.failed(now, fe.kind, w.bytes.Load() > w.reqMark)
 		if l == nil || l.URL != w.link.URL || l.Status != LinkReady {
 			break
 		}

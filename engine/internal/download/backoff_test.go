@@ -45,17 +45,17 @@ func TestThirdFailureInARowDecidesTheLink(t *testing.T) {
 		want  verdict
 	}{{kindNet, linkUnreachable}, {kindHTTP, linkHTTPError}} {
 		b := backoff{conns: 4}
-		if v := b.failed(start, kindHTTP); v != keepGoing {
+		if v := b.failed(start, kindHTTP, false); v != keepGoing {
 			t.Fatalf("first failure: %v, want keep going", v)
 		}
 		if b.mayOpen(start.Add(time.Second)) || !b.mayOpen(start.Add(2*time.Second)) {
 			t.Error("a failure should pause new connections for 2s")
 		}
-		b.failed(start, kindNet)
-		if v := b.failed(start, tc.third); v != tc.want {
+		b.failed(start, kindNet, false)
+		if v := b.failed(start, tc.third, false); v != tc.want {
 			t.Errorf("third failure %v: %v, want %v", tc.third, v, tc.want)
 		}
-		if v := b.failed(start, kindNet); v != keepGoing {
+		if v := b.failed(start, kindNet, false); v != keepGoing {
 			t.Errorf("the streak should start over after it decided the link, got %v", v)
 		}
 	}
@@ -64,10 +64,10 @@ func TestThirdFailureInARowDecidesTheLink(t *testing.T) {
 func TestFinishedChunkEndsTheStreak(t *testing.T) {
 	t.Parallel()
 	b := backoff{conns: 4}
-	b.failed(start, kindNet)
-	b.failed(start, kindNet)
+	b.failed(start, kindNet, false)
+	b.failed(start, kindNet, false)
 	b.chunkDone()
-	if v := b.failed(start, kindNet); v != keepGoing {
+	if v := b.failed(start, kindNet, false); v != keepGoing {
 		t.Errorf("%v after a finished chunk, want keep going", v)
 	}
 }
@@ -75,12 +75,12 @@ func TestFinishedChunkEndsTheStreak(t *testing.T) {
 func TestOnlyPushBackMakesTheServerBusy(t *testing.T) {
 	t.Parallel()
 	b := backoff{conns: 4}
-	b.failed(start, kindNet)
+	b.failed(start, kindNet, false)
 	if b.busy(start) {
 		t.Error("a network failure isn't the server being busy")
 	}
 	b.pushedBack(start, 15*time.Second)
-	b.failed(start.Add(time.Second), kindNet)
+	b.failed(start.Add(time.Second), kindNet, false)
 	if b.mayOpen(start.Add(10 * time.Second)) {
 		t.Error("a network failure cut the Retry-After pause short")
 	}
@@ -122,5 +122,48 @@ func TestPushBackKeepsOneConnection(t *testing.T) {
 	}
 	if !b.busy(start) || b.busy(start.Add(15*time.Second)) {
 		t.Error("with nothing to cut, busy should last as long as the pause")
+	}
+}
+
+// A connection that reset after it sent bytes does not hold the interface back
+// for 2 s, and does not count toward the link's verdict.
+func TestAResetAfterBytesRefillsTheSlotAtOnce(t *testing.T) {
+	t.Parallel()
+	var b backoff
+	now := time.Now()
+	for range 5 {
+		if v := b.failed(now, kindNet, true); v != keepGoing {
+			t.Fatalf("a reset after bytes gave the verdict %v", v)
+		}
+	}
+	if b.mayOpen(now) || !b.mayOpen(now.Add(250*time.Millisecond)) {
+		t.Fatal("the pause is not about 200 ms")
+	}
+	if b.fails != 0 {
+		t.Fatalf("%d failures counted", b.fails)
+	}
+	b.failed(now, kindNet, false)
+	if b.mayOpen(now.Add(time.Second)) {
+		t.Fatal("a failed connect no longer waits 2 s")
+	}
+}
+
+// The first failed probe of a link is tried again in 2 s; later ones wait 30 s until it works again.
+func TestAFailedProbeIsTriedAgainQuicklyOnce(t *testing.T) {
+	t.Parallel()
+	var l Link
+	now := time.Now()
+	l.probeFailed(now, "reset")
+	if l.retryAt.Sub(now) != 2*time.Second {
+		t.Fatalf("first retry in %v", l.retryAt.Sub(now))
+	}
+	l.probeFailed(now, "reset")
+	if l.retryAt.Sub(now) != 30*time.Second {
+		t.Fatalf("second retry in %v", l.retryAt.Sub(now))
+	}
+	l.ready()
+	l.probeFailed(now, "reset")
+	if l.retryAt.Sub(now) != 2*time.Second {
+		t.Fatal("a link that worked again lost its quick retry")
 	}
 }
