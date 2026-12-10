@@ -3,6 +3,7 @@ package download
 import (
 	"errors"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,6 +38,7 @@ func (d *Download) Discard(deleteFile bool) {
 	d.mu.Lock()
 	var part, out, moveOut string
 	var written []string
+	var proof map[string]FileSig
 	movePart := d.st.MovePart
 	if d.st.Allocated {
 		part = d.partPath()
@@ -48,7 +50,7 @@ func (d *Download) Discard(deleteFile bool) {
 	if f := d.st.Folder; f != nil {
 		if f.Made { // a folder the engine did not make may be the user's own
 			out, moveOut = f.Out, f.MoveOut
-			written = slices.Clone(f.Written)
+			written, proof = slices.Clone(f.Written), maps.Clone(f.Proof)
 			if f.RenameOut != "" && !exists(out) && exists(f.RenameOut) {
 				out = f.RenameOut
 			}
@@ -69,7 +71,7 @@ func (d *Download) Discard(deleteFile bool) {
 		return // what is extracted stays, as a finished download's file does
 	}
 	if out != "" {
-		removeOutputs(out, true, written, os.Remove)
+		removeOutputs(out, true, written, proof, os.Remove)
 	}
 	if moveOut != "" {
 		// The engine's own half-copy of the folder, if it still is: see clearMoveOut.
@@ -87,20 +89,22 @@ func (d *Download) DeleteFiles(del func(string) error) error {
 	var out string
 	var made bool
 	var written []string
+	var proof map[string]FileSig
 	if f := d.st.Folder; f != nil && f.On && f.Out != "" {
-		out, made, written = f.Out, f.Made, slices.Clone(f.Written)
+		out, made, written, proof = f.Out, f.Made, slices.Clone(f.Written), maps.Clone(f.Proof)
 	}
 	d.mu.Unlock()
 	if out == "" {
 		return del(d.Path())
 	}
-	return removeOutputs(out, made, written, del)
+	return removeOutputs(out, made, written, proof, del)
 }
 
 // removeOutputs deletes with del the files an extraction wrote into out and the
 // folders that are then empty (out itself only when the engine made it).
-// Whatever else is in out stays, a half-extracted temporary file too.
-func removeOutputs(out string, made bool, written []string, del func(string) error) error {
+// Whatever else is in out stays, a half-extracted temporary file too, and a
+// written file that no longer matches its proof (size, modification time).
+func removeOutputs(out string, made bool, written []string, proof map[string]FileSig, del func(string) error) error {
 	var first error
 	var dirs []string
 	for _, name := range written {
@@ -114,6 +118,8 @@ func removeOutputs(out string, made bool, written []string, del func(string) err
 		case err != nil:
 		case fi.IsDir():
 			dirs = append(dirs, p)
+		case !fi.Mode().IsRegular() || !proofMatches(proof, name, fi):
+			// Not what the engine finished (changed, replaced, or a state without proof): not ours to delete.
 		default:
 			if err := del(p); err != nil && !errors.Is(err, os.ErrNotExist) && first == nil {
 				first = err
@@ -289,4 +295,10 @@ func (d *Download) ForgetTunnelLinks(keep func(path string) bool) {
 	if changed {
 		d.changed()
 	}
+}
+
+// proofMatches: name has a proof and fi still matches it (no proof is no match, not a zero signature).
+func proofMatches(proof map[string]FileSig, name string, fi os.FileInfo) bool {
+	g, ok := proof[name]
+	return ok && g.matches(fi)
 }

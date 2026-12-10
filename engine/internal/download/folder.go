@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -27,6 +28,12 @@ type Folder struct {
 	Made bool   `json:"made,omitempty"` // the engine made Out: only then is removing the download with its files allowed to remove the folder
 
 	Written []string `json:"written,omitempty"` // the extracted Entries' names in Out, '/'-separated: all the engine put there, so removing the download deletes only these
+
+	// Proof is what each written file looked like when the engine finished it (size and
+	// modification time): removing the download deletes a listed file only if it still
+	// matches, so a state that names someone else's file recycles nothing. Names without
+	// a proof (a state from before this) are left alone.
+	Proof map[string]FileSig `json:"proof,omitempty"`
 
 	Done   []int64 `json:"done,omitempty"`   // the Start of every Entry done
 	Freed  []Range `json:"freed,omitempty"`  // bytes of the .part freed; any lock the mode
@@ -102,6 +109,7 @@ func (f *Folder) clone() *Folder {
 	c := *f
 	c.Done, c.Freed, c.Failed = slices.Clone(f.Done), slices.Clone(f.Freed), slices.Clone(f.Failed)
 	c.Renamed, c.Written = slices.Clone(f.Renamed), slices.Clone(f.Written)
+	c.Proof = maps.Clone(f.Proof)
 	return &c
 }
 
@@ -614,4 +622,20 @@ func (d *Download) settlePart(part string, keep bool) {
 	} else if err := os.Remove(part); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("download %s: removing the part: %v", d.ID(), err)
 	}
+}
+
+// FileSig is a file's size and modification time (Unix nanoseconds).
+type FileSig struct {
+	Size  int64 `json:"size"`
+	MTime int64 `json:"mtime"`
+}
+
+func sigOf(fi os.FileInfo) FileSig { return FileSig{fi.Size(), fi.ModTime().UnixNano()} }
+
+// matches is whether fi is the file the signature was taken of: the same size
+// and a modification time within 2 s (FAT and exFAT keep times to 2 s, and a
+// move to such a drive rounds them).
+func (g FileSig) matches(fi os.FileInfo) bool {
+	d := time.Duration(fi.ModTime().UnixNano() - g.MTime)
+	return fi.Size() == g.Size && d >= -2*time.Second && d <= 2*time.Second
 }

@@ -469,7 +469,7 @@ func TestDiscardDeletesTheFolderAndThePart(t *testing.T) {
 	part := filepath.Join(dir, "big.zip"+partSuffix)
 	os.WriteFile(part, []byte("zip"), 0o644)
 	d := New(&testEnv{}, State{ID: "f8", Dir: dir, Filename: "big.zip", Status: StatusPaused, Allocated: true,
-		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Written: []string{"sub", "sub/a.txt"}, Freed: []Range{{0, 1}}}})
+		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Written: []string{"sub", "sub/a.txt"}, Proof: proofOf(t, out, "sub/a.txt"), Freed: []Range{{0, 1}}}})
 	if d.Path() != out {
 		t.Fatalf("path %s, want the folder", d.Path())
 	}
@@ -601,5 +601,28 @@ func TestAnExtractionErrorFailsTheExtraction(t *testing.T) {
 	d.dropParked() // its open .part would outlive the test's folder
 	if failed {
 		t.Error("a new run still says the extraction failed")
+	}
+}
+
+// The real path end to end: an extracted folder's files are proven as the
+// extraction finished them (the Mark of the Web included), so "Delete file" removes them.
+func TestDeleteFilesRemovesWhatARealExtractionWrote(t *testing.T) {
+	files := manyFiles("", 12, 64<<10)
+	srv := newZipServer(buildZip(t, files))
+	defer srv.Close()
+	into := t.TempDir()
+	env := &testEnv{ifaces: []Iface{iface("eth", 2, 3*time.Millisecond)}, main: "eth"}
+	d := runToEnd(t, env, State{ID: "f1p", URL: srv.URL + "/dl", Dir: t.TempDir(), Size: -1, Folder: &Folder{Auto: true, Into: into}})
+	if s := d.Summary(); s.Status != StatusCompleted {
+		t.Fatalf("status %s: %s", s.Status, s.Error)
+	}
+	if n := len(d.State().Folder.Proof); n != len(files) {
+		t.Fatalf("%d files proven, want %d", n, len(files))
+	}
+	if err := d.DeleteFiles(os.Remove); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, into); len(got) != 0 {
+		t.Fatalf("left after Delete file: %v", got)
 	}
 }
