@@ -120,6 +120,7 @@ type Iface struct {
 	// chunks keep to the family its probe got; nil without IPv6.
 	ByFamily map[string]*http.Client
 	Conns    int
+	Seed     float64 // bytes per second one connection managed before (0 unknown): the first split uses it until the live speed shows
 	// Dial opens this path's connections, as Client does for HTTP; FTP and SFTP use it.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
@@ -155,6 +156,7 @@ type ifaceRun struct {
 	active  int
 	bytes   atomic.Int64
 	ewma    rate.EWMA
+	seed    float64 // Iface.Seed, set each tick
 }
 
 type pauseError struct {
@@ -778,6 +780,7 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 			continue
 		}
 		ir := d.ifRun(ifc.ID)
+		ir.seed = ifc.Seed
 		ir.backoff.recover(now)
 		if !ir.backoff.mayOpen(now) {
 			continue

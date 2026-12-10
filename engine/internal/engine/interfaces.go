@@ -454,7 +454,7 @@ func (e *Engine) Paths(m paths.Mode) []download.Iface {
 func (e *Engine) pathsLocked(m paths.Mode) []download.Iface {
 	var out []download.Iface
 	for _, p := range paths.Build(m, e.pathSnapshotLocked(), pathSource{e}) {
-		out = append(out, download.Iface{ID: p.ID, Gen: p.Gen, Client: p.Client, ByFamily: p.ByFamily, Conns: p.Conns, Dial: p.Dial})
+		out = append(out, download.Iface{ID: p.ID, Gen: p.Gen, Client: p.Client, ByFamily: p.ByFamily, Conns: p.Conns, Dial: p.Dial, Seed: e.bases.avg(p.ID)})
 	}
 	return out
 }

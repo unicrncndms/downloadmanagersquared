@@ -39,6 +39,9 @@ func (d *Download) claimLocked(ifaceID string) *segment {
 	if ir := d.ifs[ifaceID]; ir != nil && ir.active > 0 {
 		perConn = ir.ewma.Value() / float64(ir.active)
 	}
+	if ir := d.ifs[ifaceID]; perConn == 0 && ir != nil {
+		perConn = ir.seed // not measured yet: what a connection here usually manages
+	}
 	d.plan.ordered = d.folderOnLocked()
 	return d.plan.claim(perConn)
 }
@@ -382,4 +385,13 @@ func (s stallReader) Read(p []byte) (int, error) {
 		}
 	}
 	return n, err
+}
+
+// estimate is the worker's speed: measured once its first ticks are in, until then what a connection of its
+// interface learned (0 unknown), so a new line is not split against a victim taken for 0 B/s.
+func (w *worker) estimate() float64 {
+	if w.speed > 0 || w.ir == nil {
+		return w.speed
+	}
+	return w.ir.seed
 }
