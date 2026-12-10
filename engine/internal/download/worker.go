@@ -39,6 +39,9 @@ func (d *Download) claimLocked(ifaceID string) *segment {
 	if ir := d.ifs[ifaceID]; ir != nil && ir.active > 0 {
 		perConn = ir.ewma.Value() / float64(ir.active)
 	}
+	if ir := d.ifs[ifaceID]; perConn == 0 && ir != nil {
+		perConn = ir.seed // not measured yet: what a connection here usually manages
+	}
 	d.plan.ordered = d.folderOnLocked()
 	return d.plan.claim(perConn)
 }
