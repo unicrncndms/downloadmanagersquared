@@ -36,14 +36,15 @@ type unconfirmedRegistration struct {
 type piaProvider struct {
 	t             *Tunnels
 	api           pia.API
-	region        string                             // the one the user picked, "" = the lowest latency
-	rules         pia.Rules                          // the user's avoid and prefer lists, under t.mu
-	acct          *account                           // nil: not signed in
-	servers       map[*entry]pia.Server              // held through start and device retirement, even after removal
-	uncertain     map[string]unconfirmedRegistration // by server CN
-	legacyLatency sync.Mutex                         // slot 1's shared region measurements
-	extraLatency  sync.Mutex                         // share fallback measurements without blocking slot 1
-	logins        sync.Mutex                         // one login at a time, so starts that come together share its token
+	region        string                                                                 // the one the user picked, "" = the lowest latency
+	rules         pia.Rules                                                              // the user's avoid and prefer lists, under t.mu
+	acct          *account                                                               // nil: not signed in
+	servers       map[*entry]pia.Server                                                  // held through start and device retirement, even after removal
+	uncertain     map[string]unconfirmedRegistration                                     // by server CN
+	legacyLatency sync.Mutex                                                             // slot 1's shared region measurements
+	latencies     func(context.Context, []pia.Region, pia.Dial) map[string]time.Duration // nil: api.Latencies; a test stubs it
+	extraLatency  sync.Mutex                                                             // share fallback measurements without blocking slot 1
+	logins        sync.Mutex                                                             // one login at a time, so starts that come together share its token
 }
 
 // account is a PIA login and what it has learned.
@@ -433,6 +434,15 @@ type latencySample struct {
 	binding *netif.Binding
 	at      time.Time
 	values  map[string]time.Duration
+	empties int // empty results in a row, for the backoff
+}
+
+// emptyLife is how long an empty latency result is kept after its nth miss in
+// a row: 5 s, 15 s, 60 s, then 5 min. A line that answers nothing is not
+// probed (about 100 SYNs) again and again.
+func emptyLife(empties int) time.Duration {
+	steps := [...]time.Duration{tunnelFirstRetry, 15 * time.Second, time.Minute, 5 * time.Minute}
+	return steps[min(max(empties, 1), len(steps))-1]
 }
 
 func (p *piaProvider) measureExtras(ctx context.Context, a *account, regions []pia.Region, ifaceID string, b *netif.Binding) map[string]time.Duration {
@@ -444,10 +454,24 @@ func (p *piaProvider) measureExtras(ctx context.Context, a *account, regions []p
 	sample := a.extraLatencies[ifaceID]
 	life := piaRegionsLife
 	if len(sample.values) == 0 {
-		life = tunnelFirstRetry // share a failed probe across the burst, then try again
+		life = emptyLife(sample.empties) // share a failed probe across the burst, then try again, ever later
 	}
 	if sample.binding != b || time.Since(sample.at) > life {
-		sample = latencySample{binding: b, at: time.Now(), values: p.api.Latencies(ctx, regions, b.DialContext)}
+		empties := 0 // a new binding starts over
+		if sample.binding == b {
+			empties = sample.empties
+		}
+		measure := p.latencies
+		if measure == nil {
+			measure = p.api.Latencies
+		}
+		values := measure(ctx, regions, b.DialContext)
+		if len(values) == 0 {
+			empties++
+		} else {
+			empties = 0
+		}
+		sample = latencySample{binding: b, at: time.Now(), values: values, empties: empties}
 		if a.extraLatencies == nil {
 			a.extraLatencies = make(map[string]latencySample)
 		}
