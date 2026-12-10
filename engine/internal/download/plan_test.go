@@ -312,3 +312,26 @@ func TestPartMapOfASquareAChunkBeginsIn(t *testing.T) {
 		t.Fatalf("square 12 has %q on disk, want 4 tenths", got)
 	}
 }
+
+// The end of a download is not held by a slow line: what it has left is
+// measured in seconds, not in a fixed number of MiB.
+func TestPlanLetsAnIdleLineTakeTheLastMiBOfASlowLine(t *testing.T) {
+	t.Parallel()
+	size := int64(1 << 20) // the slow line's last MiB, 10 s at 100 KB/s
+	p := newPlan(size, true, []Range{{0, size}})
+	slow := p.claim(0)
+	owned(slow, 100e3)
+	got := p.claim(5e6)
+	if got == nil {
+		t.Fatal("an idle line could not take part of a chunk that needs 10 s")
+	}
+	if kept := slow.end - slow.pos; kept < minTakeLow || kept > size/4 {
+		t.Fatalf("the slow line keeps %d bytes", kept)
+	}
+	// A fast line near its end keeps what it is fetching: a steal would cost more than it saves.
+	p = newPlan(size, true, []Range{{0, size}})
+	owned(p.claim(0), 50e6)
+	if p.claim(5e6) != nil {
+		t.Fatal("took from a line that needs 20 ms")
+	}
+}

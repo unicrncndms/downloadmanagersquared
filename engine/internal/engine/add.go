@@ -376,6 +376,7 @@ func (e *Engine) Add(r AddRequest) (string, error) {
 	}
 	e.mu.Unlock()
 	e.queue.Add(download.New(e, st))
+	e.requestSchedule()
 	log.Printf("added %s", st.ID) // no URL: links are private
 	return st.ID, nil
 }
@@ -603,6 +604,7 @@ func (e *Engine) addMetalink(b []byte, r AddRequest, m paths.Mode) (string, erro
 	for _, d := range ds {
 		e.queue.Add(d)
 	}
+	e.requestSchedule()
 	log.Printf("added Metalink: %d downloads", len(ids))
 	return ids[0], nil
 }
@@ -644,6 +646,7 @@ func (e *Engine) addTorrent(st torrent.State, vpn string) (string, error) {
 	}
 	t.Start() // learn the files for the add step, without waiting for a slot
 	e.queue.Add(t)
+	e.requestSchedule()
 	log.Printf("added torrent %s", t.ID())
 	return t.ID(), nil
 }

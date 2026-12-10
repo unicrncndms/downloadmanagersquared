@@ -191,6 +191,7 @@ type Download struct {
 	done         chan struct{}
 	stopAs       Status
 	fatal        chan error
+	wake         chan struct{} // something the loop waits on happened: tick now, not at the next tick
 	wg           sync.WaitGroup
 
 	file    *os.File
@@ -246,7 +247,7 @@ func New(env Env, st State) *Download {
 		l.restored()
 	}
 	st.Limit = max(st.Limit, 0)
-	d := &Download{env: env, st: st, limit: rate.NewShaper()}
+	d := &Download{env: env, st: st, limit: rate.NewShaper(), wake: make(chan struct{}, 1)} // made once: a kick may come while a run starts
 	d.restoreDiscardedArchive()
 	if d.st.Status != StatusCompleted && d.needsMirrorCheckLocked() && !d.canCheckMirrorsLocked() {
 		// Old states could already contain bytes from different mirrors.
@@ -434,6 +435,7 @@ func (d *Download) SetResolved(ifaceID, url, cookie, referer string) {
 	d.setResolvedLocked(ifaceID, url, cookie, referer)
 	d.mu.Unlock()
 	d.changed()
+	d.kick()
 }
 
 func (d *Download) setResolvedLocked(ifaceID, url, cookie, referer string) {
@@ -458,6 +460,7 @@ func (d *Download) ResolveFailed(ifaceID, msg string) {
 	}
 	d.mu.Unlock()
 	d.changed()
+	d.kick()
 }
 
 // ResolveRun identifies the download run that asked for a resolve.
@@ -641,6 +644,15 @@ func (d *Download) recordCompletedLocked() {
 	}
 }
 
+// kick has the loop tick now. A probe's answer, a resolver's link or a worker
+// that ended would otherwise wait for the next tick before the next step.
+func (d *Download) kick() {
+	select {
+	case d.wake <- struct{}{}:
+	default:
+	}
+}
+
 func (d *Download) loop(ctx context.Context) error {
 	t := time.NewTicker(tickEvery)
 	defer t.Stop()
@@ -654,6 +666,7 @@ func (d *Download) loop(ctx context.Context) error {
 			return ctx.Err()
 		case err := <-d.fatal:
 			return err
+		case <-d.wake:
 		case <-t.C:
 		}
 	}
@@ -758,6 +771,7 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 
 	d.trimLocked(byID)
 
+	starved := false
 	for _, ifc := range usable {
 		l := d.st.Links[ifc.ID]
 		if l.Status != LinkReady || !d.plan.splittable && ifc.ID != mainID {
@@ -771,6 +785,9 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 		for ir.active < ir.backoff.target() {
 			seg := d.claimLocked(ifc.ID)
 			if seg == nil {
+				// A line with nothing to do while bytes are still missing: the end. Not a plan that
+				// cannot split (one request for the whole file) or one swept by a single connection.
+				starved = d.plan.splittable && d.plan.sweeper == nil && d.plan.remaining() > 0
 				break
 			}
 			d.spawnLocked(ctx, ifc, *l, seg)
@@ -778,6 +795,9 @@ func (d *Download) tick(ctx context.Context) (bool, error) {
 	}
 
 	d.statsLocked(now)
+	if starved {
+		d.cutStalledLocked(now)
+	}
 
 	if now.Sub(d.lastSave) >= 5*time.Second {
 		d.lastSave = now
@@ -1006,14 +1026,36 @@ func (d *Download) doneLocked() int64 {
 	return d.st.Size - d.remainingLocked()
 }
 
+// endStall is how long a connection may send nothing while a line has no
+// work left to do: its chunk is then fetched by that line instead of after the
+// stall timeout. A line whose bytes still trickle is not cut.
+const endStall = 4 * time.Second
+
+// cutStalledLocked cancels the connections that have sent nothing for endStall:
+// run() puts their chunks back and the wake lets the idle line claim them.
+func (d *Download) cutStalledLocked(now time.Time) {
+	if d.limit.Limited() {
+		return // a read waits in the limiter for as long as the limit says: that is not a stall
+	}
+	for w := range d.workers {
+		// Only a request that sent bytes and then went quiet: a server that is slow to begin would be cut over and over.
+		if !w.closing && w.bytes.Load() > w.reqMark && now.Sub(w.lastMove) >= endStall {
+			w.cancel()
+		}
+	}
+}
+
 func (d *Download) statsLocked(now time.Time) {
 	dt := now.Sub(d.lastTick)
-	if dt <= 0 {
+	if dt < min(100*time.Millisecond, tickEvery/2) { // a woken tick between two timed ones: the speeds wait for the next
 		return
 	}
 	d.lastTick = now
 	for w := range d.workers {
 		w.speed = w.ewma.Update(w.bytes.Load(), dt)
+		if b := w.bytes.Load(); b != w.lastBytes {
+			w.lastBytes, w.lastMove = b, now
+		}
 	}
 	for _, ir := range d.ifs {
 		ir.ewma.Update(ir.bytes.Load(), dt)

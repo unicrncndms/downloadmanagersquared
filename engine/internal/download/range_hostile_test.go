@@ -193,7 +193,7 @@ func TestHostileRangeAnswersNeverWriteWrongBytes(t *testing.T) {
 				return
 			}
 			reply(c, "206 Partial Content", b-a+1-10, data[a:b+1], attach, `ETag: "v1"`, fmt.Sprintf("Content-Range: bytes %d-%d/%d", a, b, len(data)))
-		}, false, false},
+		}, false, true}, // each request is short and retried at once for the rest: it may end right, never wrong
 		{"a 206 with more bytes than asked for, the rest being junk", func(c net.Conn, r *http.Request) {
 			a, b, ranged := spanOf(r, len(data))
 			if !ranged || isProbe(r) {

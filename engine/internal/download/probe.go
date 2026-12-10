@@ -91,6 +91,7 @@ type fetchError struct {
 	msg        string
 	retryAfter time.Duration
 	err        error // kindDisk: the write error, for drivePause
+	stalled    bool  // the server went quiet: not a reset, so it is no quick retry
 }
 
 func (e *fetchError) Error() string { return e.msg }
@@ -136,6 +137,7 @@ func (d *Download) probe(ctx context.Context, ifc Iface, l Link, flight *probeFl
 	}
 	d.mu.Unlock()
 	d.changed()
+	d.kick()
 }
 
 func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err error) {
@@ -147,7 +149,7 @@ func (d *Download) applyProbeLocked(ifaceID string, l *Link, r probeResult, err 
 			l.fail(netif.ErrInternalTarget.Error()) // not a network that comes back
 			return
 		}
-		l.unreachable(time.Now(), shortErr(err))
+		l.probeFailed(time.Now(), shortErr(err))
 		return
 	}
 	log.Printf("download %s probe via %s: HTTP %d, size %d, ranges %v, page %v", d.st.ID, ifaceID, r.status, r.size, r.rangeOK, r.isPage)

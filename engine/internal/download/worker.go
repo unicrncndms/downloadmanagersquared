@@ -26,6 +26,10 @@ type worker struct {
 	bytes   atomic.Int64 // received, credited per read: feeds speed, not progress
 	ewma    rate.EWMA
 	speed   float64
+	// lastBytes and lastMove: when bytes last grew, as the tick saw it (under d.mu).
+	lastBytes int64
+	lastMove  time.Time
+	reqMark   int64 // bytes when the current request was sent: a silence is a stall only after it sent some
 }
 
 // claimLocked gets work from the plan, sized to how fast this interface's
@@ -41,7 +45,7 @@ func (d *Download) claimLocked(ifaceID string) *segment {
 
 func (d *Download) spawnLocked(ctx context.Context, ifc Iface, l Link, seg *segment) {
 	wctx, cancel := context.WithCancel(ctx)
-	w := &worker{d: d, iface: ifc.ID, gen: ifc.Gen, fetcher: fetcherFor(d, ifc, l), link: l, ir: d.ifRun(ifc.ID), cancel: cancel}
+	w := &worker{d: d, iface: ifc.ID, gen: ifc.Gen, fetcher: fetcherFor(d, ifc, l), link: l, ir: d.ifRun(ifc.ID), cancel: cancel, lastMove: time.Now()}
 	seg.owner = w
 	d.workers[w] = struct{}{}
 	w.ir.active++
@@ -139,7 +143,7 @@ func (d *Download) workerFailedLocked(w *worker, err error) {
 		default:
 		}
 	default:
-		v := ir.backoff.failed(now, fe.kind)
+		v := ir.backoff.failed(now, fe.kind, w.bytes.Load() > w.reqMark && !fe.stalled)
 		if l == nil || l.URL != w.link.URL || l.Status != LinkReady {
 			break
 		}
@@ -155,6 +159,7 @@ func (d *Download) workerFailedLocked(w *worker, err error) {
 func (w *worker) run(ctx context.Context, seg *segment) {
 	d := w.d
 	defer d.wg.Done()
+	defer d.kick() // its chunk may be free for an idle line, or the download may be done
 	defer w.cancel()
 	defer w.fetcher.close()
 	buf := make([]byte, bufSize)
@@ -202,6 +207,8 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 	seg := *segp
 	start, end, ranged := seg.pos, seg.end, d.plan.splittable
 	size, ver, login := d.st.Size, d.st.Version, string(d.st.Login)
+	w.reqMark = w.bytes.Load()
+	w.lastBytes, w.lastMove = w.reqMark, time.Now()
 	if !d.st.SingleMirror && d.mirrorLocked(w.link.URL) != nil {
 		ver = w.link.Version // each mirror's server has its own ETag and dates
 	}
@@ -238,7 +245,7 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 			return ctx.Err()
 		}
 		if rctx.Err() != nil {
-			return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s"}
+			return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s", stalled: true}
 		}
 		return err
 	}
@@ -327,7 +334,7 @@ func (w *worker) fetch(ctx context.Context, segp **segment, buf []byte) error {
 				return ctx.Err()
 			}
 			if rctx.Err() != nil {
-				return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s"}
+				return &fetchError{kind: kindNet, msg: "The server sent nothing for 30 s", stalled: true}
 			}
 			if end == unknownEnd && rerr == io.EOF {
 				d.mu.Lock()

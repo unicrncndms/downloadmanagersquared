@@ -44,12 +44,13 @@ type Link struct {
 	// "IPv4" or "IPv6": its chunks keep to it.
 	Family string `json:"family,omitempty"`
 
-	retryAt  time.Time
-	pageHit  bool         // got a web page for the source URL; what that means is decided once every interface has answered
-	login    bool         // its error said a web page or a 401/403 before a failed resolve replaced it (needsLogin)
-	held     *probeResult // a good answer waiting for the main interface's, which decides what the file is
-	heldAt   time.Time
-	probeGen int // stack that gave a held answer or web page
+	retryAt    time.Time
+	quickTried bool         // a failed probe was already retried after 2 s since the link last worked
+	pageHit    bool         // got a web page for the source URL; what that means is decided once every interface has answered
+	login      bool         // its error said a web page or a 401/403 before a failed resolve replaced it (needsLogin)
+	held       *probeResult // a good answer waiting for the main interface's, which decides what the file is
+	heldAt     time.Time
+	probeGen   int // stack that gave a held answer or web page
 }
 
 func (l *Link) probing() { l.Status = LinkProbing }
@@ -68,7 +69,7 @@ func (l *Link) restored() {
 // ready: the probe found the file. The HTTP error and resolve counts stay until
 // data actually arrives, so a link whose data requests keep failing still gives up.
 func (l *Link) ready() {
-	l.Status, l.Error, l.retryAt = LinkReady, "", time.Time{}
+	l.Status, l.Error, l.retryAt, l.quickTried = LinkReady, "", time.Time{}, false
 }
 
 // dataArrived: a chunk came through, so the link works.
@@ -80,6 +81,17 @@ func (l *Link) mismatch(msg string) { l.Status, l.Error = LinkMismatch, msg }
 // unreachable: the interface couldn't get through. Networks come back, so keep trying.
 func (l *Link) unreachable(now time.Time, msg string) {
 	l.Status, l.Error, l.retryAt = LinkRetrying, msg, now.Add(30*time.Second)
+}
+
+// probeFailed is unreachable for a failed probe: the first failure after the
+// link last worked is tried again in 2 s (a reset on a flaky line), the next
+// ones wait the full 30.
+func (l *Link) probeFailed(now time.Time, msg string) {
+	l.unreachable(now, msg)
+	if !l.quickTried {
+		l.quickTried = true
+		l.retryAt = now.Add(2 * time.Second)
+	}
 }
 
 // httpError: the server answered with an error. Try again in a minute, a few times.

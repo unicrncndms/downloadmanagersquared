@@ -41,7 +41,15 @@ func (b *backoff) pushedBack(now time.Time, retryAfter time.Duration) {
 
 // failed: a connection broke or got an HTTP error. Wait a moment before the
 // next one; the third failure in a row decides about the link.
-func (b *backoff) failed(now time.Time, kind errKind) verdict {
+//
+// A connection that broke after it had sent bytes (a reset on a flaky line) says
+// nothing about the link: its slot is refilled after a moment and the failure
+// does not count toward the link's verdict. Only connects that failed wait 2 s.
+func (b *backoff) failed(now time.Time, kind errKind, hadBytes bool) verdict {
+	if hadBytes && kind == kindNet {
+		b.pauseUntil(now.Add(200 * time.Millisecond))
+		return keepGoing
+	}
 	b.pauseUntil(now.Add(2 * time.Second))
 	b.fails++
 	if b.fails < maxFailsInARow {
