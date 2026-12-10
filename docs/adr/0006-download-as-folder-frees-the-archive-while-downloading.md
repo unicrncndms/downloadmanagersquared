@@ -33,7 +33,7 @@ After a crash, an unfinished Entry is extracted again from its start, and any of
 
 ## Disk space
 
-- Before extraction starts, the output drive must hold the total size of the Entries still to extract, plus the largest Entry's compressed size, plus `diskReserve` (256 MB). Otherwise the download pauses with "not enough disk space" and downloads nothing.
+- Before extraction starts, the output drive must hold the total size of the Entries still to extract, plus the largest Entry's compressed size, plus `diskReserve` (256 MB). Otherwise the download pauses with "Paused: not enough space on <drive>" (with the sizes needed and free) and downloads nothing.
 - After that check, the only guard is a free-space check every 30 seconds that pauses below `diskReserve`.
 
 ## Split sets
