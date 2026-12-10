@@ -35,8 +35,9 @@ var sameDrive = func(a, b string) bool {
 var duringMove func(oldPart, newPart string)
 
 const (
-	inUseNote = "Couldn't move: a file in it is in use"
-	movedTomb = ".dms-moved" // an old output folder on its way out after a copy
+	inUseNote  = "Couldn't move: a file in it is in use"
+	moveMarker = ".dms-move-copy" // inside the folder a move copies to, while it is being copied: only a folder that has it is ours to delete
+	movedTomb  = ".dms-moved"     // an old output folder on its way out after a copy
 )
 
 // moveToLocked starts moving the extraction to dir, with d.mu held; it
@@ -170,6 +171,10 @@ func (d *Download) relocate(ctx context.Context) error {
 		if serr := d.save(); serr != nil {
 			log.Printf("download %s: leaving the old copy, as the move can't be saved: %v", d.ID(), serr)
 		} else {
+			// The state now says the copy is the folder: only now is it no longer ours to clear, so a crash before this finds the marker.
+			if m.copiedOut && m.newOut != "" {
+				os.Remove(filepath.Join(m.newOut, moveMarker))
+			}
 			m.removeOld()
 		}
 	}
@@ -229,6 +234,30 @@ func movePartNoReplace(src, dst string) error {
 	return windows.MoveFileEx(from, to, 0)
 }
 
+var errNotMarked = errors.New("the folder an earlier try copied to is not marked as the engine's, so it is not cleared")
+
+// clearMoveOut deletes the folder an earlier move copied to, when it is the
+// engine's own: an absolute folder that is not the one being moved (or above or
+// inside it, junctions followed) and that still holds the marker the move put
+// there. A saved path that names anything else, a user's folder, a drive's
+// root, is left alone.
+func clearMoveOut(moveOut, source string) error {
+	if !filepath.IsAbs(moveOut) || filepath.Dir(moveOut) == moveOut {
+		return errors.New("the folder an earlier try copied to is not a folder of its own: not cleared")
+	}
+	if fi, err := os.Lstat(filepath.Join(moveOut, moveMarker)); err != nil || !fi.Mode().IsRegular() {
+		if os.IsNotExist(err) && !exists(moveOut) {
+			return nil // gone already
+		}
+		return errNotMarked
+	}
+	if holdsSource(moveOut, source) || holdsSource(source, moveOut) {
+		return errors.New("the folder an earlier try copied to is the folder being moved: not cleared")
+	}
+	os.RemoveAll(moveOut)
+	return nil
+}
+
 // holdsSource is whether moveOut, as the folders really are (junctions followed
 // through its existing parents), is oldOut or lies under it.
 func holdsSource(moveOut, oldOut string) bool {
@@ -259,12 +288,13 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 	}
 	// What an earlier try left half-copied.
 	if m.moveOut != "" {
-		// RemoveAll follows a junction in the path's parents: a saved path that now
-		// leads into the folder being moved would delete it. Checked here, at the delete.
-		if holdsSource(m.moveOut, m.oldOut) {
-			return moveError(errors.New("the folder an earlier try copied to is the folder being moved: not cleared"))
+		if err := clearMoveOut(m.moveOut, m.oldOut); err != nil {
+			if errors.Is(err, errNotMarked) {
+				log.Printf("download %s: %v: left as it is", d.st.ID, err) // not ours: the copy goes to a new folder
+			} else {
+				return moveError(err)
+			}
 		}
-		os.RemoveAll(m.moveOut)
 	}
 	if m.movePart != "" {
 		os.Remove(m.movePart)
@@ -322,6 +352,10 @@ func (d *Download) doMove(ctx context.Context, m *move) error {
 				break
 			}
 			m.newOut = filepath.Join(m.target, uniqueName(m.target, filepath.Base(m.oldOut), ""))
+		}
+		if err := os.WriteFile(filepath.Join(m.newOut, moveMarker), nil, 0o600); err != nil {
+			os.Remove(m.newOut)
+			return moveError(err)
 		}
 		d.mu.Lock()
 		d.st.Folder.MoveOut = m.newOut
@@ -401,6 +435,7 @@ func (m *move) adopt() bool {
 	m.newOut, m.newPart = m.oldOut, ""
 	if m.moveOut != "" {
 		m.newOut, m.copiedOut = m.moveOut, true
+		os.Remove(filepath.Join(m.moveOut, moveMarker)) // the copy was complete: it is the folder now
 	}
 	if m.hasPart {
 		m.newPart = m.oldPart
