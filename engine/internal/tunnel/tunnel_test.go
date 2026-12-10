@@ -317,7 +317,7 @@ func TestTunnelWithoutDNSDoesntStart(t *testing.T) {
 
 // benchBind opens a packetBind on a loopback socket and returns it with that
 // socket's address and receive funcs. The socket is closed with the benchmark.
-func benchBind(b *testing.B) (*packetBind, *net.UDPAddr, []conn.ReceiveFunc) {
+func benchBind(b testing.TB) (*packetBind, *net.UDPAddr, []conn.ReceiveFunc) {
 	b.Helper()
 	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
@@ -401,5 +401,77 @@ func TestATakenPortGivesNoListener(t *testing.T) {
 	defer pc.Close()
 	if again, err := server.ListenPacket(29958); err == nil || again != nil {
 		t.Fatalf("second ListenPacket on a taken port: %v, %v", again, err)
+	}
+}
+
+func TestStatusAsksTheDeviceOnceInAWhile(t *testing.T) {
+	var calls int
+	hs := time.Now().Add(-time.Minute)
+	tn := &Tunnel{ipcGet: func() (string, error) {
+		calls++
+		if hs.IsZero() {
+			return "listen_port=1\n", nil
+		}
+		return fmt.Sprintf("last_handshake_time_sec=%d\n", hs.Unix()), nil
+	}}
+	for range 100 {
+		if up, idle := tn.Status(); !up || idle {
+			t.Fatalf("up %v idle %v for a handshake a minute old", up, idle)
+		}
+		tn.Up()
+		tn.Idle()
+	}
+	if calls != 1 {
+		t.Fatalf("%d device reads for 300 queries, want 1", calls)
+	}
+	if _, _, ok := tn.StatusCached(); !ok {
+		t.Fatal("a fresh reading is not offered")
+	}
+	tn.hsAt = time.Now().Add(-6 * time.Second)
+	if _, _, ok := tn.StatusCached(); ok {
+		t.Fatal("a reading older than hsKeep is offered")
+	}
+
+	// No handshake yet: kept 1 s at most, so the first one shows quickly.
+	calls, hs = 0, time.Time{}
+	tn = &Tunnel{ipcGet: tn.ipcGet}
+	tn.Up()
+	tn.Up()
+	if calls != 1 {
+		t.Fatalf("%d reads for two queries, want 1", calls)
+	}
+	hs = time.Now()
+	tn.hsAt = time.Now().Add(-1100 * time.Millisecond)
+	if !tn.Up() || calls != 2 {
+		t.Fatalf("first handshake not seen after 1 s (reads %d)", calls)
+	}
+}
+
+func TestReceiveBoxesTheEndpointOnceForOneSource(t *testing.T) {
+	_, addr, fns := benchBind(t)
+	peer, err := net.DialUDP("udp4", nil, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	payload := make([]byte, 1400)
+	packets := [][]byte{make([]byte, 1500)}
+	sizes := make([]int, 1)
+	eps := make([]conn.Endpoint, 1)
+	one := func() {
+		if _, err := peer.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fns[0](packets, sizes, eps); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one()
+	first := eps[0]
+	if allocs := testing.AllocsPerRun(50, one); allocs > 2 {
+		t.Fatalf("%v allocations per packet, want 2 (address and its IP; the endpoint is reused)", allocs)
+	}
+	if eps[0].DstToString() != first.DstToString() {
+		t.Fatal("the endpoint changed with the source")
 	}
 }

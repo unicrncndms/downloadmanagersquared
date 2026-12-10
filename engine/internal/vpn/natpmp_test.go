@@ -266,3 +266,18 @@ func TestATypedInPortWinsAndNATPMPIsNeverAsked(t *testing.T) {
 		t.Fatalf("after clearing the port: listening on %d, %q, port %d; want NAT-PMP's 51234", up.Port, s.Incoming, s.ForwardedPort)
 	}
 }
+
+func TestNATPMPAsksForTwoMinutesAndRenewsAtHalfWhatIsGranted(t *testing.T) {
+	t.Parallel()
+	r, _, f := pmpTunnel(t, func(f *vpntest.PMP) { f.Lifetime = 300 }) // grants what is asked
+	r.waitUp(t)
+	start := time.Now()
+	r.tick(start.Add(50 * time.Second))
+	if tcp, _, _ := f.Counts(); tcp != 1 {
+		t.Fatalf("renewed after 50 s of a 120 s lease (%d mappings)", tcp)
+	}
+	r.tick(start.Add(65 * time.Second))
+	if tcp, _, _ := f.Counts(); tcp != 2 {
+		t.Fatalf("not renewed at half of 120 s (%d mappings)", tcp)
+	}
+}

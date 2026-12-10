@@ -356,6 +356,7 @@ func (a API) client(dial Dial, ip string, srvName string) *http.Client {
 			return http.ErrUseLastResponse
 		},
 		Transport: &http.Transport{
+			DisableKeepAlives: true, // each client is used once; a kept connection would outlive it, unreachable
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				_, port, _ := net.SplitHostPort(addr)
 				return dial(ctx, "tcp4", net.JoinHostPort(ip, port))

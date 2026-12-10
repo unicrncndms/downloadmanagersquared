@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"downloadmanagersquared/engine/internal/netif"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/pia"
 	"downloadmanagersquared/engine/internal/tunnel"
@@ -661,5 +662,56 @@ func TestPickRegionFollowsTheRules(t *testing.T) {
 	}
 	if r, ok := pickRegion(pia.Rules{Prefer: []string{"NL"}}, all, refuse); !ok || r.ID != "us" {
 		t.Fatalf("preferred used up: %v %v", r.ID, ok)
+	}
+}
+
+func TestEmptyLatencyResultsBackOff(t *testing.T) {
+	var calls int
+	p := &piaProvider{latencies: func(context.Context, []pia.Region, pia.Dial) map[string]time.Duration {
+		calls++
+		return map[string]time.Duration{}
+	}}
+	a := &account{}
+	b := new(netif.Binding)
+	measure := func(b *netif.Binding) { p.measureExtras(t.Context(), a, nil, "lo", b) }
+	// Each step: age the sample by its keep time, so the next call re-measures.
+	for i, want := range []time.Duration{5 * time.Second, 15 * time.Second, time.Minute, 5 * time.Minute, 5 * time.Minute} {
+		measure(b)
+		measure(b) // same instant: shared, no new probe
+		if calls != i+1 {
+			t.Fatalf("step %d: %d probes", i, calls)
+		}
+		s := a.extraLatencies["lo"]
+		if got := emptyLife(s.empties); got != want {
+			t.Fatalf("after %d misses the keep time is %v, want %v", s.empties, got, want)
+		}
+		s.at = time.Now().Add(-want + time.Second) // just short of it: still kept
+		a.extraLatencies["lo"] = s
+		measure(b)
+		if calls != i+1 {
+			t.Fatalf("step %d: re-probed before %v", i, want)
+		}
+		s.at = time.Now().Add(-want - time.Second)
+		a.extraLatencies["lo"] = s
+	}
+	// A new binding (the interface set changed) starts over.
+	measure(b)
+	if s := a.extraLatencies["lo"]; s.empties != 6 {
+		t.Fatalf("empties %d, want 6", s.empties)
+	}
+	measure(new(netif.Binding))
+	if s := a.extraLatencies["lo"]; s.empties != 1 {
+		t.Fatalf("a new binding did not reset the count: %d", s.empties)
+	}
+	// An answer resets it too.
+	p.latencies = func(context.Context, []pia.Region, pia.Dial) map[string]time.Duration {
+		return map[string]time.Duration{"x": time.Millisecond}
+	}
+	s := a.extraLatencies["lo"]
+	s.at = time.Now().Add(-time.Hour)
+	a.extraLatencies["lo"] = s
+	p.measureExtras(t.Context(), a, nil, "lo", s.binding)
+	if a.extraLatencies["lo"].empties != 0 {
+		t.Fatal("success did not reset the count")
 	}
 }

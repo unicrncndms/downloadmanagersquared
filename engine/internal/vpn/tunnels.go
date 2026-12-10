@@ -330,8 +330,9 @@ func (t *Tunnels) syncLocked(now time.Time) {
 		}
 		if te.t != nil {
 			if te.slot == 1 {
-				te.up = te.t.Up()
-				if te.up && te.t.Idle() {
+				var idle bool
+				te.up, idle = te.t.Status()
+				if te.up && idle {
 					te.t.Shake()
 				}
 			}
@@ -346,7 +347,14 @@ func (t *Tunnels) syncLocked(now time.Time) {
 				}
 				t.stopLocked(te)
 			} else if te.slot > 1 && te.extraCheck == nil {
-				t.checkExtraLocked(te, te.t)
+				if up, idle, ok := te.t.StatusCached(); ok { // no goroutine while the reading is fresh
+					te.up = up
+					if up && idle {
+						te.t.Shake()
+					}
+				} else {
+					t.checkExtraLocked(te, te.t)
+				}
 			}
 		}
 	}
@@ -471,8 +479,8 @@ func (t *Tunnels) checkExtraLocked(te *entry, tn *tunnel.Tunnel) {
 	done := make(chan struct{})
 	te.extraCheck = done
 	t.goJob(func() {
-		up := tn.Up()
-		if up && tn.Idle() {
+		up, idle := tn.Status()
+		if up && idle {
 			tn.Shake()
 		}
 		t.mu.Lock()

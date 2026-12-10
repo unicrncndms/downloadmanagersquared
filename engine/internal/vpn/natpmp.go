@@ -16,7 +16,7 @@ import (
 // NAT-PMP port forwarding on imported tunnels: a VPN server that forwards ports
 // this way (Proton VPN) answers on the tunnel's gateway, with no login.
 const (
-	pmpLifetime = time.Minute      // asked for; Proton's documented loop asks for 60 s
+	pmpLifetime = 2 * time.Minute  // asked for; a gateway may grant less, and renewal follows what it grants
 	pmpQuick    = 5 * time.Second  // retry while the lease still runs
 	pmpTimeout  = 10 * time.Second // one round of requests
 )

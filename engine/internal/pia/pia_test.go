@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -297,5 +299,43 @@ func TestRulesAvoidAndPreferByRegionOrCountry(t *testing.T) {
 	}
 	if got := (Rules{}).Allowed(all); len(got) != 4 || len((Rules{}).Preferred(all)) != 0 {
 		t.Error("no rules must change nothing")
+	}
+}
+
+// countConn counts itself out of open when closed.
+type countConn struct {
+	net.Conn
+	open *atomic.Int32
+	once sync.Once
+}
+
+func (c *countConn) Close() error {
+	c.once.Do(func() { c.open.Add(-1) })
+	return c.Conn.Close()
+}
+
+func TestACallLeavesNoConnectionOpen(t *testing.T) {
+	t.Parallel()
+	f := newFakePIA(t)
+	var open atomic.Int32
+	counting := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		open.Add(1)
+		return &countConn{Conn: c, open: &open}, nil
+	}
+	for range 5 {
+		_, pub, _ := tunnel.GenerateKey()
+		if _, err := f.api.AddKey(t.Context(), counting, f.server, "TOKEN", pub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 100 && open.Load() != 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := open.Load(); n != 0 {
+		t.Fatalf("%d connections still open after 5 calls", n)
 	}
 }

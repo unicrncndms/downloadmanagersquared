@@ -250,7 +250,20 @@ type Tunnel struct {
 	cfg   Config
 	bind  *packetBind
 	names dnscache.Cache // hosts looked up inside the tunnel
+
+	hsMu   sync.Mutex
+	hsAt   time.Time              // when hs was read from the device
+	hs     time.Time              // last handshake, zero: none yet
+	hsRead bool                   // hs holds a reading
+	ipcGet func() (string, error) // dev.IpcGet; a test counts calls
 }
+
+// How long a handshake reading is reused. A reading that shows no handshake
+// is kept less long, so the first handshake is seen within a second.
+const (
+	hsKeep   = 5 * time.Second
+	hsKeepNo = time.Second
+)
 
 // Start brings a tunnel up. listen opens the UDP socket its encrypted packets
 // go through, an IPv6 one for an IPv6 endpoint; lookup resolves the
@@ -307,7 +320,7 @@ func Start(ctx context.Context, cfg Config, listen func(v6 bool) (net.PacketConn
 		dev.Close()
 		return nil, err
 	}
-	return &Tunnel{dev: dev, tnet: tnet, cfg: cfg, bind: bind}, nil
+	return &Tunnel{dev: dev, tnet: tnet, cfg: cfg, bind: bind, ipcGet: dev.IpcGet}, nil
 }
 
 // Close takes the tunnel down.
@@ -383,32 +396,69 @@ const upWithin = 3*time.Minute + 20*time.Second
 // re-handshake age (two minutes) with a margin.
 var idleAfter = 2*time.Minute + 10*time.Second
 
-// handshakeAge is how long ago the last handshake was (ok false: none yet).
-func (t *Tunnel) handshakeAge() (age time.Duration, ok bool) {
-	s, err := t.dev.IpcGet()
+// handshake is the time of the last handshake (ok false: none yet), read from
+// the device at most once per hsKeep. A reading that is already idle is never
+// reused, so a fresh handshake after a Shake shows at the next call.
+func (t *Tunnel) handshake(cachedOnly bool) (at time.Time, ok, fresh bool) {
+	t.hsMu.Lock()
+	defer t.hsMu.Unlock()
+	keep := hsKeep
+	if t.hs.IsZero() {
+		keep = hsKeepNo
+	}
+	if t.hsRead && time.Since(t.hsAt) < keep && (t.hs.IsZero() || time.Since(t.hs) <= idleAfter) {
+		return t.hs, !t.hs.IsZero(), true
+	}
+	if cachedOnly {
+		return time.Time{}, false, false
+	}
+	t.hsRead, t.hs = false, time.Time{}
+	s, err := t.ipcGet()
 	if err != nil {
-		return 0, false
+		return time.Time{}, false, true
 	}
 	for _, line := range strings.Split(s, "\n") {
 		if v, found := strings.CutPrefix(line, "last_handshake_time_sec="); found {
-			sec, _ := strconv.ParseInt(v, 10, 64)
-			return time.Since(time.Unix(sec, 0)), sec > 0
+			if sec, _ := strconv.ParseInt(v, 10, 64); sec > 0 {
+				t.hs = time.Unix(sec, 0)
+			}
+			break
 		}
 	}
-	return 0, false
+	t.hsRead, t.hsAt = true, time.Now()
+	return t.hs, !t.hs.IsZero(), true
 }
+
+func (t *Tunnel) status(cachedOnly bool) (up, idle, fresh bool) {
+	at, ok, fresh := t.handshake(cachedOnly)
+	if !ok {
+		return false, false, fresh
+	}
+	age := time.Since(at)
+	return age < upWithin, age > idleAfter, fresh
+}
+
+// Status is Up and Idle from one reading of the device.
+func (t *Tunnel) Status() (up, idle bool) {
+	up, idle, _ = t.status(false)
+	return
+}
+
+// StatusCached is Status without asking the device: ok false when the last
+// reading is too old to use.
+func (t *Tunnel) StatusCached() (up, idle, ok bool) { return t.status(true) }
 
 // Up is whether the tunnel shook hands with its server lately.
 func (t *Tunnel) Up() bool {
-	age, ok := t.handshakeAge()
-	return ok && age < upWithin
+	up, _ := t.Status()
+	return up
 }
 
 // Idle is whether the last handshake is old enough that Up soon turns false
 // unless something sends a packet: WireGuard shakes hands only to send one.
 func (t *Tunnel) Idle() bool {
-	age, ok := t.handshakeAge()
-	return ok && age > idleAfter
+	_, idle := t.Status()
+	return idle
 }
 
 // AddPeer lets one more peer in, for a tunnel that is the server side.
@@ -462,6 +512,10 @@ func (b *packetBind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 	b.mu.Lock()
 	b.pc = pc
 	b.mu.Unlock()
+	// WireGuard runs one goroutine per receive func, so these need no lock. The
+	// peer is one address: its boxed endpoint is reused while the source is the same.
+	var last netip.AddrPort
+	var boxed conn.Endpoint
 	recv := func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		for {
 			n, from, err := pc.ReadFrom(packets[0])
@@ -473,7 +527,11 @@ func (b *packetBind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 				continue
 			}
 			ap := ua.AddrPort()
-			sizes[0], eps[0] = n, endpoint{ap: netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()), ua: ua}
+			ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+			if boxed == nil || ap != last {
+				last, boxed = ap, endpoint{ap: ap, ua: ua}
+			}
+			sizes[0], eps[0] = n, boxed
 			return 1, nil
 		}
 	}
