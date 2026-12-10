@@ -317,7 +317,7 @@ func TestTunnelWithoutDNSDoesntStart(t *testing.T) {
 
 // benchBind opens a packetBind on a loopback socket and returns it with that
 // socket's address and receive funcs. The socket is closed with the benchmark.
-func benchBind(b *testing.B) (*packetBind, *net.UDPAddr, []conn.ReceiveFunc) {
+func benchBind(b testing.TB) (*packetBind, *net.UDPAddr, []conn.ReceiveFunc) {
 	b.Helper()
 	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
@@ -444,5 +444,34 @@ func TestStatusAsksTheDeviceOnceInAWhile(t *testing.T) {
 	tn.hsAt = time.Now().Add(-1100 * time.Millisecond)
 	if !tn.Up() || calls != 2 {
 		t.Fatalf("first handshake not seen after 1 s (reads %d)", calls)
+	}
+}
+
+func TestReceiveBoxesTheEndpointOnceForOneSource(t *testing.T) {
+	_, addr, fns := benchBind(t)
+	peer, err := net.DialUDP("udp4", nil, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	payload := make([]byte, 1400)
+	packets := [][]byte{make([]byte, 1500)}
+	sizes := make([]int, 1)
+	eps := make([]conn.Endpoint, 1)
+	one := func() {
+		if _, err := peer.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fns[0](packets, sizes, eps); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one()
+	first := eps[0]
+	if allocs := testing.AllocsPerRun(50, one); allocs > 2 {
+		t.Fatalf("%v allocations per packet, want 2 (address and its IP; the endpoint is reused)", allocs)
+	}
+	if eps[0].DstToString() != first.DstToString() {
+		t.Fatal("the endpoint changed with the source")
 	}
 }

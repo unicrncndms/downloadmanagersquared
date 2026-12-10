@@ -512,6 +512,10 @@ func (b *packetBind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 	b.mu.Lock()
 	b.pc = pc
 	b.mu.Unlock()
+	// WireGuard runs one goroutine per receive func, so these need no lock. The
+	// peer is one address: its boxed endpoint is reused while the source is the same.
+	var last netip.AddrPort
+	var boxed conn.Endpoint
 	recv := func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		for {
 			n, from, err := pc.ReadFrom(packets[0])
@@ -523,7 +527,11 @@ func (b *packetBind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 				continue
 			}
 			ap := ua.AddrPort()
-			sizes[0], eps[0] = n, endpoint{ap: netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()), ua: ua}
+			ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+			if boxed == nil || ap != last {
+				last, boxed = ap, endpoint{ap: ap, ua: ua}
+			}
+			sizes[0], eps[0] = n, boxed
 			return 1, nil
 		}
 	}
