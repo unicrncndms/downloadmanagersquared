@@ -631,3 +631,11 @@ type FileSig struct {
 }
 
 func sigOf(fi os.FileInfo) FileSig { return FileSig{fi.Size(), fi.ModTime().UnixNano()} }
+
+// matches is whether fi is the file the signature was taken of: the same size
+// and a modification time within 2 s (FAT and exFAT keep times to 2 s, and a
+// move to such a drive rounds them).
+func (g FileSig) matches(fi os.FileInfo) bool {
+	d := time.Duration(fi.ModTime().UnixNano() - g.MTime)
+	return fi.Size() == g.Size && d >= -2*time.Second && d <= 2*time.Second
+}

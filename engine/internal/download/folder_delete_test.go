@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // proofOf is the proof of the named files in out, as the extraction records it.
@@ -77,6 +78,25 @@ func TestDeleteFilesKeepsAListedFileThatNoLongerMatchesItsProof(t *testing.T) {
 	for _, f := range []string{"sub/a.txt", "mine.txt"} {
 		if !exists(filepath.Join(out, filepath.FromSlash(f))) {
 			t.Errorf("%s was deleted without a matching proof", f)
+		}
+	}
+}
+
+// A move to FAT or exFAT rounds times to 2 s: still the engine's file; 10 s off is not.
+func TestAProofToleratesTwoSecondsOfTimeRounding(t *testing.T) {
+	t.Parallel()
+	p := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(p, []byte("x"), 0o644)
+	fi, _ := os.Lstat(p)
+	sig := sigOf(fi)
+	for _, c := range []struct {
+		off  time.Duration
+		want bool
+	}{{time.Second, true}, {-2 * time.Second, true}, {10 * time.Second, false}} {
+		os.Chtimes(p, fi.ModTime().Add(c.off), fi.ModTime().Add(c.off))
+		now, _ := os.Lstat(p)
+		if got := sig.matches(now); got != c.want {
+			t.Errorf("off by %v: matches = %v", c.off, got)
 		}
 	}
 }

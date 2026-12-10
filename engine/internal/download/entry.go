@@ -120,7 +120,7 @@ func removeOutputs(out string, made bool, written []string, proof map[string]Fil
 		case err != nil:
 		case fi.IsDir():
 			dirs = append(dirs, p)
-		case !fi.Mode().IsRegular() || proof[name] != sigOf(fi):
+		case !fi.Mode().IsRegular() || !proof[name].matches(fi):
 			// Not what the engine finished (changed, replaced, or a state without proof): not ours to delete.
 		default:
 			if err := del(p); err != nil && !errors.Is(err, os.ErrNotExist) && first == nil {
