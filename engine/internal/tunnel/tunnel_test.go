@@ -403,3 +403,46 @@ func TestATakenPortGivesNoListener(t *testing.T) {
 		t.Fatalf("second ListenPacket on a taken port: %v, %v", again, err)
 	}
 }
+
+func TestStatusAsksTheDeviceOnceInAWhile(t *testing.T) {
+	var calls int
+	hs := time.Now().Add(-time.Minute)
+	tn := &Tunnel{ipcGet: func() (string, error) {
+		calls++
+		if hs.IsZero() {
+			return "listen_port=1\n", nil
+		}
+		return fmt.Sprintf("last_handshake_time_sec=%d\n", hs.Unix()), nil
+	}}
+	for range 100 {
+		if up, idle := tn.Status(); !up || idle {
+			t.Fatalf("up %v idle %v for a handshake a minute old", up, idle)
+		}
+		tn.Up()
+		tn.Idle()
+	}
+	if calls != 1 {
+		t.Fatalf("%d device reads for 300 queries, want 1", calls)
+	}
+	if _, _, ok := tn.StatusCached(); !ok {
+		t.Fatal("a fresh reading is not offered")
+	}
+	tn.hsAt = time.Now().Add(-6 * time.Second)
+	if _, _, ok := tn.StatusCached(); ok {
+		t.Fatal("a reading older than hsKeep is offered")
+	}
+
+	// No handshake yet: kept 1 s at most, so the first one shows quickly.
+	calls, hs = 0, time.Time{}
+	tn = &Tunnel{ipcGet: tn.ipcGet}
+	tn.Up()
+	tn.Up()
+	if calls != 1 {
+		t.Fatalf("%d reads for two queries, want 1", calls)
+	}
+	hs = time.Now()
+	tn.hsAt = time.Now().Add(-1100 * time.Millisecond)
+	if !tn.Up() || calls != 2 {
+		t.Fatalf("first handshake not seen after 1 s (reads %d)", calls)
+	}
+}
