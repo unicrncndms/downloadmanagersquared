@@ -386,3 +386,12 @@ func (s stallReader) Read(p []byte) (int, error) {
 	}
 	return n, err
 }
+
+// estimate is the worker's speed: measured once its first ticks are in, until then what a connection of its
+// interface learned (0 unknown), so a new line is not split against a victim taken for 0 B/s.
+func (w *worker) estimate() float64 {
+	if w.speed > 0 || w.ir == nil {
+		return w.speed
+	}
+	return w.ir.seed
+}

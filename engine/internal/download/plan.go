@@ -196,12 +196,12 @@ func (p *plan) after(at int64) *segment {
 func canSplit(s *segment) bool { return s.owner != nil && s.end-s.pos >= 2*takeFloor(s) }
 
 // timeLeft is how long a chunk's connection needs for the rest of it, in seconds.
-func timeLeft(s *segment) float64 { return float64(s.end-s.pos) / math.Max(s.owner.speed, 1) }
+func timeLeft(s *segment) float64 { return float64(s.end-s.pos) / math.Max(s.owner.estimate(), 1) }
 
 // balancedCut is where to split a chunk so both halves should finish at about
 // the same time, keeping each at least minSplit.
 func balancedCut(s *segment, newSpeed float64) int64 {
-	vs := math.Max(s.owner.speed, 1)
+	vs := math.Max(s.owner.estimate(), 1)
 	vn := vs
 	if newSpeed > 0 {
 		vn = newSpeed

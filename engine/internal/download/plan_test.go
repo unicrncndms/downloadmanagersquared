@@ -351,3 +351,20 @@ func TestAColdLineClaimsBySeed(t *testing.T) {
 		t.Fatalf("seeded chunk is %d bytes, want about %d", got, want)
 	}
 }
+
+// At a start the victim is cold too (speed 0): with a seed on both sides the halves stay even.
+func TestAColdVictimIsTakenForItsLinesSeedNotForNothing(t *testing.T) {
+	t.Parallel()
+	size := int64(100 * minSplit)
+	ir := &ifaceRun{seed: 3 << 20}
+	d := &Download{plan: newPlan(size, true, []Range{{0, size}}), ifs: map[string]*ifaceRun{"a": ir}}
+	first := d.plan.claim(0)
+	first.owner = &worker{ir: ir} // speed 0: just spawned
+	second := d.claimLocked("a")
+	if second == nil {
+		t.Fatal("no split")
+	}
+	if got, want := second.end-second.pos, size/2; got < want-minSplit || got > want+minSplit {
+		t.Fatalf("newcomer got %d of %d bytes, want about half", got, size)
+	}
+}
