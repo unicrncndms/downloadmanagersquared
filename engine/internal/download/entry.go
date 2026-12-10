@@ -120,7 +120,7 @@ func removeOutputs(out string, made bool, written []string, proof map[string]Fil
 		case err != nil:
 		case fi.IsDir():
 			dirs = append(dirs, p)
-		case !fi.Mode().IsRegular() || !proof[name].matches(fi):
+		case !fi.Mode().IsRegular() || !proofMatches(proof, name, fi):
 			// Not what the engine finished (changed, replaced, or a state without proof): not ours to delete.
 		default:
 			if err := del(p); err != nil && !errors.Is(err, os.ErrNotExist) && first == nil {
@@ -297,4 +297,10 @@ func (d *Download) ForgetTunnelLinks(keep func(path string) bool) {
 	if changed {
 		d.changed()
 	}
+}
+
+// proofMatches: name has a proof and fi still matches it (no proof is no match, not a zero signature).
+func proofMatches(proof map[string]FileSig, name string, fi os.FileInfo) bool {
+	g, ok := proof[name]
+	return ok && g.matches(fi)
 }

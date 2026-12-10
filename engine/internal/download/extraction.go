@@ -535,18 +535,19 @@ func (e *Extraction) record(parts []archivePart, res archive.Result) {
 	files, of := e.x.Progress()
 	e.finished = e.x.Finished()
 	var twice []*archive.Failure
+	proofs := wroteProof(parts[0], res.Wrote)
 	parts[0].editFolder(func(f *Folder) bool {
 		changed := len(res.Done) > 0 || len(res.Failed) > 0 || f.Files != files || f.Of != of
 		for _, en := range res.Done {
 			f.Done = append(f.Done, en.Start)
 		}
 		f.Written = append(f.Written, res.Wrote...) // the paths as published: the Root is cut off, a solid block is many files
-		for _, name := range res.Wrote {
-			if fi, err := os.Lstat(filepath.Join(f.Out, filepath.FromSlash(name))); err == nil && fi.Mode().IsRegular() {
-				if f.Proof == nil {
-					f.Proof = map[string]FileSig{}
-				}
-				f.Proof[name] = sigOf(fi)
+		for name, g := range proofs {
+			if f.Proof == nil {
+				f.Proof = map[string]FileSig{}
+			}
+			if _, had := f.Proof[name]; had || len(f.Proof) < maxProof {
+				f.Proof[name] = g
 			}
 		}
 		changed = changed || len(res.Wrote) > 0
@@ -735,4 +736,22 @@ func (d *Download) refetch(r Range) {
 	d.mu.Unlock()
 	log.Printf("download %s: fetching %d-%d again", d.ID(), r.Start, r.End)
 	d.changed()
+}
+
+// maxProof bounds the proofs one state holds, so a huge archive's state stays far under the size
+// the engine reads back; the files past it are not proven, and stay when the download is deleted.
+const maxProof = 100000
+
+// wroteProof is the proof of the files an extraction just wrote, stat'ed outside the download's lock
+// (the output folder can be on a share).
+func wroteProof(p archivePart, wrote []string) map[string]FileSig {
+	var out string
+	p.editFolder(func(f *Folder) bool { out = f.Out; return false })
+	m := map[string]FileSig{}
+	for _, name := range wrote {
+		if fi, err := os.Lstat(filepath.Join(out, filepath.FromSlash(name))); err == nil && fi.Mode().IsRegular() {
+			m[name] = sigOf(fi)
+		}
+	}
+	return m
 }
