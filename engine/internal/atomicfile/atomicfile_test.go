@@ -67,3 +67,21 @@ func TestRemoveStaleDeletesTempFilesBelowDir(t *testing.T) {
 		}
 	}
 }
+
+func TestSetAsideKeepsAnOlderBrokenCopy(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "x.json")
+	os.WriteFile(p, []byte("one"), 0o600)
+	first, err := SetAside(p)
+	if err != nil || first != p+".broken" {
+		t.Fatalf("first: %q %v", first, err)
+	}
+	os.WriteFile(p, []byte(""), 0o600)
+	second, err := SetAside(p)
+	if err != nil || second == first {
+		t.Fatalf("second went to %q: %v", second, err)
+	}
+	if b, _ := os.ReadFile(first); string(b) != "one" {
+		t.Fatalf("the older .broken was replaced: %q", b)
+	}
+}

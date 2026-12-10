@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"log"
 	"maps"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -29,7 +28,9 @@ func openRecipes(dir string) *resolver.Recipes {
 	r, err := resolver.OpenRecipes(path)
 	if err != nil {
 		log.Printf("the recipes can't be read (%v): kept as recipes.json.broken, starting without them", err)
-		os.Rename(path, path+".broken")
+		if _, err := atomicfile.SetAside(path); err != nil {
+			log.Printf("recipes.json can't be set aside (%v)", err)
+		}
 		if r, err = resolver.OpenRecipes(path); err != nil {
 			// The file stays where it is (locked, or too big and not movable): start with
 			// recipes in memory only, as a nil store would panic every recipes call.
