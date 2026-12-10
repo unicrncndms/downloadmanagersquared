@@ -541,6 +541,14 @@ func (e *Extraction) record(parts []archivePart, res archive.Result) {
 			f.Done = append(f.Done, en.Start)
 		}
 		f.Written = append(f.Written, res.Wrote...) // the paths as published: the Root is cut off, a solid block is many files
+		for _, name := range res.Wrote {
+			if fi, err := os.Lstat(filepath.Join(f.Out, filepath.FromSlash(name))); err == nil && fi.Mode().IsRegular() {
+				if f.Proof == nil {
+					f.Proof = map[string]FileSig{}
+				}
+				f.Proof[name] = sigOf(fi)
+			}
+		}
 		changed = changed || len(res.Wrote) > 0
 		f.Files, f.Of = files, of
 		for _, fl := range res.Failed {

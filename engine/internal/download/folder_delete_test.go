@@ -6,6 +6,20 @@ import (
 	"testing"
 )
 
+// proofOf is the proof of the named files in out, as the extraction records it.
+func proofOf(t *testing.T, out string, names ...string) map[string]FileSig {
+	t.Helper()
+	m := map[string]FileSig{}
+	for _, n := range names {
+		fi, err := os.Lstat(filepath.Join(out, filepath.FromSlash(n)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m[n] = sigOf(fi)
+	}
+	return m
+}
+
 func folderWithOther(t *testing.T, status Status) (*Download, string, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -15,7 +29,7 @@ func folderWithOther(t *testing.T, status Status) (*Download, string, string) {
 	os.WriteFile(filepath.Join(out, "mine.txt"), []byte("user"), 0o644)
 	os.WriteFile(filepath.Join(out, "notes.dms.part"), []byte("x"), 0o644) // not the extractor's: stays
 	d := New(&testEnv{}, State{ID: "fd", Dir: dir, Filename: "big.zip", Status: status,
-		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Written: []string{"sub", "sub/a.txt"}}})
+		Folder: &Folder{On: true, Into: dir, Out: out, Made: true, Written: []string{"sub", "sub/a.txt"}, Proof: proofOf(t, out, "sub/a.txt")}})
 	return d, dir, out
 }
 
@@ -46,5 +60,23 @@ func TestDeleteFilesOfAFinishedFolderKeepsOtherFiles(t *testing.T) {
 	d.DeleteFiles(os.Remove)
 	if got := names(t, dir); len(got) != 0 {
 		t.Fatalf("left: %v", got)
+	}
+}
+
+// A listed file that changed since the engine finished it, or has no proof, is not deleted.
+func TestDeleteFilesKeepsAListedFileThatNoLongerMatchesItsProof(t *testing.T) {
+	t.Parallel()
+	d, _, out := folderWithOther(t, StatusCompleted)
+	os.WriteFile(filepath.Join(out, "sub", "a.txt"), []byte("the user's own, longer"), 0o644)
+	d.mu.Lock()
+	d.st.Folder.Written = append(d.st.Folder.Written, "mine.txt") // named, never proven
+	d.mu.Unlock()
+	if err := d.DeleteFiles(os.Remove); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"sub/a.txt", "mine.txt"} {
+		if !exists(filepath.Join(out, filepath.FromSlash(f))) {
+			t.Errorf("%s was deleted without a matching proof", f)
+		}
 	}
 }
