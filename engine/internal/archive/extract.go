@@ -21,6 +21,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"downloadmanagersquared/engine/internal/archive/deflate64"
+	"downloadmanagersquared/engine/internal/guard"
 	"downloadmanagersquared/engine/internal/winutil"
 )
 
@@ -508,12 +509,15 @@ func (x *Extractor) flush(i int, e Entry, out *os.File, path string) {
 	f.mu.Unlock()
 	f.slot <- struct{}{}
 	go func() {
-		err := syncFile(out)
-		if err != nil {
-			x.discard(path, out)
-		} else {
-			err = x.finish(e, out, path)
-		}
+		err := guard.Call("writing an extracted file", func() error {
+			err := syncFile(out)
+			if err != nil {
+				x.discard(path, out)
+			} else {
+				err = x.finish(e, out, path)
+			}
+			return err
+		})
 		<-f.slot
 		f.mu.Lock()
 		if err != nil && f.errs[i] == nil {

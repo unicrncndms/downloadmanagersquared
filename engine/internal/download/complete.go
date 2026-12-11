@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"downloadmanagersquared/engine/internal/guard"
 	"downloadmanagersquared/engine/internal/winutil"
 )
 
@@ -84,7 +85,7 @@ func (d *Download) checkFinished(path string) {
 		d.mu.Unlock()
 		res := "match"
 		if sha != "" || md != "" {
-			if err := verify(context.Background(), path, sha, md); err != nil {
+			if err := guard.Call("checking the checksum", func() error { return verify(context.Background(), path, sha, md) }); err != nil {
 				res = err.Error()
 				if !errors.Is(err, errMismatch) {
 					res = "could not check the file: " + err.Error()
@@ -259,7 +260,10 @@ func hashFile(r io.Reader, hs ...hash.Hash) error {
 		pr, pw := io.Pipe()
 		pipes[i], ws[i] = pw, pw
 		go func() {
-			_, err := io.CopyBuffer(h, pr, make([]byte, verifyBuf))
+			err := guard.Call("hashing", func() error { _, err := io.CopyBuffer(h, pr, make([]byte, verifyBuf)); return err })
+			if err != nil {
+				pr.CloseWithError(err) // the writer above must not wait for a reader that left
+			}
 			errs <- err
 		}()
 	}

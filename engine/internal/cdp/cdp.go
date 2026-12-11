@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"downloadmanagersquared/engine/internal/guard"
 )
 
 // ErrClosed is wrapped by every call that fails because the browser is gone.
@@ -97,6 +99,7 @@ func readMessage(br *bufio.Reader, max int) ([]byte, error) {
 }
 
 func (b *Browser) read(r io.Reader) {
+	defer b.endOnPanic("reading the browser's messages")
 	br := bufio.NewReaderSize(r, 1<<20)
 	for {
 		line, err := readMessage(br, maxMessage) // each message ends in a NUL
@@ -134,6 +137,7 @@ func (b *Browser) read(r io.Reader) {
 }
 
 func (b *Browser) dispatch(onEvent func(Event)) {
+	defer b.endOnPanic("handling the browser's events")
 	for {
 		select {
 		case <-b.queue:
@@ -153,6 +157,14 @@ func (b *Browser) dispatch(onEvent func(Event)) {
 				onEvent(e)
 			}
 		}
+	}
+}
+
+// endOnPanic, deferred in a goroutine of the Browser, ends the Browser on a
+// panic instead of the engine: its resolves fail and the next starts anew.
+func (b *Browser) endOnPanic(where string) {
+	if p := recover(); p != nil {
+		b.end(fmt.Errorf("%w: %v", ErrClosed, guard.Recovered(where, p)))
 	}
 }
 

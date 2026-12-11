@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"downloadmanagersquared/engine/internal/archive"
+	"downloadmanagersquared/engine/internal/guard"
 )
 
 // A Set extracts a split archive (x.7z.001, x.7z.002, …, a RAR in volumes:
@@ -160,7 +161,7 @@ func (s *Set) loop(ctx context.Context, run *setRun, done chan struct{}) {
 	fails := 0   // steps failed in a row: the wait before the next grows (renameDelay)
 	for {
 		s.stepMu.Lock()
-		more, err := s.runStep(ctx, run)
+		more, err := guard.Call2("extracting the set", func() (bool, error) { return s.runStep(ctx, run) })
 		if err == nil {
 			logged, fails = "", 0
 		}

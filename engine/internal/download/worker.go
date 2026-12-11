@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"downloadmanagersquared/engine/internal/guard"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/rate"
 )
@@ -167,7 +168,10 @@ func (w *worker) run(ctx context.Context, seg *segment) {
 	defer w.fetcher.close()
 	buf := make([]byte, bufSize)
 	for seg != nil {
-		err := w.fetch(ctx, &seg, buf)
+		err := guard.Call("a download connection", func() error { return w.fetch(ctx, &seg, buf) })
+		if errors.Is(err, guard.ErrInternal) {
+			err = &fetchError{kind: kindDisk, msg: err.Error(), err: err} // fatal: ends the download, not retried
+		}
 		retired := false
 		var failure *fetchError
 		if err != nil && paths.TunnelSlotOf(w.iface) > 1 && (!errors.As(err, &failure) || failure.kind != kindDisk) {

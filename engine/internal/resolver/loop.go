@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"downloadmanagersquared/engine/internal/guard"
 	"downloadmanagersquared/engine/internal/logprivacy"
 )
 
@@ -374,7 +375,8 @@ func (q *queue) run(do func(func())) {
 			f := q.fs[0]
 			q.fs = q.fs[1:]
 			q.mu.Unlock()
-			do(f)
+			// A handler that panics is dropped: the engine and the other jobs go on.
+			guard.Call("a resolver event", func() error { do(f); return nil })
 		}
 	}
 }
