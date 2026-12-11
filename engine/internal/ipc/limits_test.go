@@ -70,6 +70,18 @@ func TestMalformedLinesAreSkipped(t *testing.T) {
 	}
 }
 
+func TestAMalformedRequestWithAnIDIsAnswered(t *testing.T) {
+	t.Parallel()
+	c, r := served(t)
+	go c.Write([]byte(`{"id":7,"method":"ok","params":}` + "\n" + `{"id":8,"method":"ok"}` + "\n"))
+	if resp := answer(t, r); resp.ID != 7 || resp.Error != "malformed request" {
+		t.Fatalf("got %+v, want the malformed request refused by id", resp)
+	}
+	if resp := answer(t, r); resp.ID != 8 || resp.Result != "ok" {
+		t.Fatalf("got %+v", resp)
+	}
+}
+
 func TestAPanickingCallAnswersWithAnErrorAndTheEngineLives(t *testing.T) {
 	t.Parallel()
 	c, r := served(t)

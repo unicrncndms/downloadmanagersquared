@@ -299,6 +299,11 @@ func serveConn(c *Conn, h Handler) {
 		}
 		var req Request
 		if json.Unmarshal(line, &req) != nil {
+			// No content in the log: the line may hold a password.
+			log.Printf("ipc: refused a malformed request")
+			if id := LineID(line); id != nil {
+				c.WriteRaw(append(errorReply(id, "malformed request"), '\n'))
+			}
 			continue
 		}
 		inflight <- struct{}{} // a flood waits here instead of starting a goroutine per line
@@ -367,7 +372,11 @@ func LineID(head []byte) json.RawMessage {
 
 // TooLongReply is the error reply to the request with this id.
 func TooLongReply(id json.RawMessage) []byte {
-	return []byte(`{"id":` + string(id) + `,"error":"message too long"}`)
+	return errorReply(id, "message too long")
+}
+
+func errorReply(id json.RawMessage, msg string) []byte {
+	return []byte(`{"id":` + string(id) + `,"error":"` + msg + `"}`)
 }
 
 // ReadLine reads one newline-terminated line of at most max bytes, newline
