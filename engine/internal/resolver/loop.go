@@ -293,12 +293,12 @@ func (r *Resolver) driver() (*Driver, error) {
 	r.q = q
 	go q.run(func(f func()) { r.lock(); defer r.unlock(); f() })
 	d, b, err := r.Start(Events{
-		Opened:  func(t, o, u string) { q.post(func() { r.onOpened(t, o, u) }) },
-		Loading: func(t, u string) { q.post(func() { r.onLoading(t, u) }) },
-		Loaded:  func(t, u string) { q.post(func() { r.onLoaded(t, u) }) },
-		Closed:  func(t string) { q.post(func() { r.onClosed(t) }) },
-		Caught:  func(t string, c Catch) { q.post(func() { r.onCaught(t, c) }) },
-		Message: func(t, p string) { q.post(func() { r.onMessage(t, p) }) },
+		Opened:  func(t, o, u string) { q.post(func() { r.guarded(t, func() { r.onOpened(t, o, u) }) }) },
+		Loading: func(t, u string) { q.post(func() { r.guarded(t, func() { r.onLoading(t, u) }) }) },
+		Loaded:  func(t, u string) { q.post(func() { r.guarded(t, func() { r.onLoaded(t, u) }) }) },
+		Closed:  func(t string) { q.post(func() { r.guarded(t, func() { r.onClosed(t) }) }) },
+		Caught:  func(t string, c Catch) { q.post(func() { r.guarded(t, func() { r.onCaught(t, c) }) }) },
+		Message: func(t, p string) { q.post(func() { r.guarded(t, func() { r.onMessage(t, p) }) }) },
 	})
 	if err != nil {
 		q.close()
@@ -860,6 +860,19 @@ func (r *Resolver) finish(j *job, url, cookie string) {
 		r.later(func() { r.Hooks.Resolved(id, iface, attempt, url, cookie, referer) })
 	}
 	r.cleanup(j)
+}
+
+// guarded runs an event handler of tab's under the resolver's lock. A panic
+// in it fails that tab's job, also one finish had marked done but not yet
+// reported, so its download isn't left waiting.
+func (r *Resolver) guarded(tab string, f func()) {
+	if guard.Call("a resolver event", func() error { f(); return nil }) == nil {
+		return
+	}
+	if j := r.byTab[tab]; j != nil {
+		j.done = false
+		r.fail(j, "internal error, see engine.log")
+	}
 }
 
 func (r *Resolver) fail(j *job, why string) {

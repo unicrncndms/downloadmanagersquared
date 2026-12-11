@@ -157,14 +157,16 @@ func (s *Set) loop(ctx context.Context, run *setRun, done chan struct{}) {
 	}()
 	t := time.NewTicker(stepEvery)
 	defer t.Stop()
-	logged := "" // the error last logged: one that stays is tried again, so not every time
-	fails := 0   // steps failed in a row: the wait before the next grows (renameDelay)
+	logged := ""    // the error last logged: one that stays is tried again, so not every time
+	fails := 0      // steps failed in a row: the wait before the next grows (renameDelay)
+	broken := false // the last step panicked: not tried again until a part changes
 	for {
 		s.stepMu.Lock()
 		more, err := guard.Call2("extracting the set", func() (bool, error) { return s.runStep(ctx, run) })
 		if err == nil {
 			logged, fails = "", 0
 		}
+		broken = errors.Is(err, guard.ErrInternal)
 		if err != nil && ctx.Err() == nil {
 			fails++
 			if err.Error() != logged {
@@ -195,7 +197,7 @@ func (s *Set) loop(ctx context.Context, run *setRun, done chan struct{}) {
 				wait = tm.C
 			}
 			var park chan struct{} // nil never fires
-			if fails == 0 && settled {
+			if fails == 0 && settled || broken {
 				wait, park = nil, s.wake // nothing to do until a member changes
 			}
 			select {

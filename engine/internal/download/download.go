@@ -553,9 +553,12 @@ func (d *Download) Path() string {
 
 func (d *Download) run(ctx context.Context) {
 	// A panic in a step fails this download only (guard); one while d.mu is held leaves it hanging instead.
-	guard.Call("moving the download", func() error { return d.relocate(ctx) }) // a move asked for: before anything is open
-	lctx, stopLoop := context.WithCancel(ctx)                                  // for what the loop starts; ctx itself still serves complete
-	err := guard.Call("the download loop", func() error { return d.loop(lctx) })
+	lctx, stopLoop := context.WithCancel(ctx) // for what the loop starts; ctx itself still serves complete
+	// A move asked for: before anything is open. Its own errors are its row's; a panic ends the run.
+	err := guard.Call("moving the download", func() error { return d.relocate(ctx) })
+	if !errors.Is(err, guard.ErrInternal) {
+		err = guard.Call("the download loop", func() error { return d.loop(lctx) })
+	}
 	stopLoop()
 	d.mu.Lock()
 	for w := range d.workers {
@@ -661,6 +664,11 @@ func (d *Download) loop(ctx context.Context) error {
 	t := time.NewTicker(tickEvery)
 	defer t.Stop()
 	for {
+		select {
+		case err := <-d.fatal: // first: a worker's fatal error must not lose to a new claim or the completion check
+			return err
+		default:
+		}
 		fin, err := d.tick(ctx)
 		if err != nil || fin {
 			return err

@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"downloadmanagersquared/engine/internal/guard"
 	"downloadmanagersquared/engine/internal/winutil"
 )
 
@@ -134,7 +135,7 @@ func (d *Download) relocate(ctx context.Context) error {
 		d.changed()
 	}
 
-	err := d.doMove(ctx, m)
+	err := guard.Call("moving the files", func() error { return d.doMove(ctx, m) }) // a panic is a failed move: reconciled below
 
 	d.mu.Lock()
 	d.moving = false

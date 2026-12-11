@@ -509,15 +509,19 @@ func (x *Extractor) flush(i int, e Entry, out *os.File, path string) {
 	f.mu.Unlock()
 	f.slot <- struct{}{}
 	go func() {
-		err := guard.Call("writing an extracted file", func() error {
-			err := syncFile(out)
-			if err != nil {
+		err := func() (err error) {
+			defer func() {
+				if p := recover(); p != nil {
+					out.Close() // whether finish published it is unknown: the handle goes, the file stays
+					err = guard.Recovered("writing an extracted file", p)
+				}
+			}()
+			if err = syncFile(out); err != nil {
 				x.discard(path, out)
-			} else {
-				err = x.finish(e, out, path)
+				return err
 			}
-			return err
-		})
+			return x.finish(e, out, path)
+		}()
 		<-f.slot
 		f.mu.Lock()
 		if err != nil && f.errs[i] == nil {

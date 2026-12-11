@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -415,10 +414,7 @@ func (t *Torrent) run(ctx context.Context) {
 			return
 		}
 		err := guard.Recovered("the torrent", p)
-		if !t.mu.TryLock() {
-			log.Printf("torrent: its lock is held after the panic, it stays as it is")
-			return
-		}
+		t.mu.Lock() // a snapshot may hold it a moment; held by the panic itself, this goroutine waits for ever instead of the engine dying
 		if ctx.Err() == nil {
 			t.dropLocked()
 			t.st.Status, t.st.Error = download.StatusFailed, download.UserText(err)

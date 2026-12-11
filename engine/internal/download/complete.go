@@ -133,8 +133,10 @@ func (d *Download) complete(ctx context.Context) error {
 	keep := folder && d.st.Folder.keepNow(d.keepDefault()) == KeepAfter
 	d.mu.Unlock()
 
-	handled, err := d.completeFolder(f, part, name, folder, keep, fromServer, set)
-	d.xmu.Unlock()
+	handled, err := func() (bool, error) {
+		defer d.xmu.Unlock() // also on a panic, or a checksum or folder action would wait for ever
+		return d.completeFolder(f, part, name, folder, keep, fromServer, set)
+	}()
 	if handled {
 		return err
 	}
@@ -246,6 +248,8 @@ func verify(ctx context.Context, path, wantSHA, wantMD5 string) error {
 
 var errMismatch = errors.New("does not match")
 
+var errHashStopped = errors.New("checksum stopped")
+
 // verifyBuf is the read size of a checksum pass. The reader is ctxReader, so
 // io.CopyBuffer cannot take os.File's fast path and ignore it.
 const verifyBuf = 1 << 20
@@ -256,6 +260,13 @@ func hashFile(r io.Reader, hs ...hash.Hash) error {
 	ws := make([]io.Writer, len(hs))
 	pipes := make([]*io.PipeWriter, len(hs))
 	errs := make(chan error, len(hs))
+	defer func() {
+		for _, pw := range pipes {
+			if pw != nil {
+				pw.CloseWithError(errHashStopped) // a panic in r: the hashes end too (a no-op after the closes below)
+			}
+		}
+	}()
 	for i, h := range hs {
 		pr, pw := io.Pipe()
 		pipes[i], ws[i] = pw, pw
