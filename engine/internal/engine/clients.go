@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/install"
 	"downloadmanagersquared/engine/internal/ipc"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/resolver"
@@ -121,8 +122,12 @@ func (e *Engine) RequestResolve(id, ifaceID, pageURL, browser string) {
 	if !req.Own && c != nil {
 		c.Emit("resolve", req)
 	}
+	explained := e.settings.ResolverExplained
 	e.mu.Unlock()
 	log.Printf("resolve %s via %s", id, req.IfaceName)
+	if !explained {
+		e.explainResolver(pageURL) // downloads call RequestResolve on a goroutine of its own, holding no lock
+	}
 	switch {
 	case req.Own:
 		go e.startOwn(own, req)
@@ -132,6 +137,24 @@ func (e *Engine) RequestResolve(id, ifaceID, pageURL, browser string) {
 		}
 	}
 }
+
+// explainResolver says once, at the first resolve, why browser windows open:
+// unexplained, it looks like a hijack, and closing them fails the resolve.
+func (e *Engine) explainResolver(pageURL string) {
+	first := false
+	if _, err := e.applySettings(func(s *Settings) { first, s.ResolverExplained = !s.ResolverExplained, true }); err != nil || !first {
+		return
+	}
+	site := "the download's page"
+	if u, err := url.Parse(pageURL); err == nil && u.Hostname() != "" {
+		site = u.Hostname()
+	}
+	notify("Why browser windows open", "DMS² opens "+site+" once per connection, to get each one its own link. Leave the windows open: they close themselves. Click for more.",
+		func() { startBrowser("", resolverGuide) })
+}
+
+// resolverGuide is the guide's section on sites with a link per IP.
+var resolverGuide = "https://github.com/" + install.Repo + "/blob/main/docs/guide.md#sites-with-a-link-per-ip"
 
 func (e *Engine) resolveReqLocked(id, ifaceID, pageURL, browser string) resolveReq {
 	req := resolveReq{ID: id, Iface: ifaceID, PageURL: pageURL, Browser: browser}
