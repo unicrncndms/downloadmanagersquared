@@ -37,6 +37,33 @@ jobs:
         working-directory: engine
         run: go test ./...
 
+  # The race detector needs cgo: its own job, so the tests and the build above
+  # stay pure Go. The runner's gcc is enough.
+  test-race:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Turn off Defender's real-time scanning
+        shell: pwsh
+        run: |
+          try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop }
+          catch { Write-Output "::warning::Defender's real-time scanning stays on: $_" }
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+
+      - name: go test -race
+        working-directory: engine
+        run: go test -race ./...
+
   check:
     runs-on: windows-latest
     env:

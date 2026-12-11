@@ -59,7 +59,7 @@ func TestWebSeedsMoveWithTheMainLine(t *testing.T) {
 	s.SetIfaces([]Iface{lines[1], lines[0]}) // eth is main now
 	waitFor(t, "the web seeds to be on eth only", 10*time.Second, func() bool {
 		for _, lt := range tor.lineTors() {
-			if lt.web != (lt.is.ID == "eth") {
+			if lt.web.Load() != (lt.is.ID == "eth") {
 				return false
 			}
 		}

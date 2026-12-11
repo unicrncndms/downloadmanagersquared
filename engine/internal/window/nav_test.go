@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -67,7 +68,7 @@ func TestOpenOutsideOpensOnlyWebLinksNotOurOwn(t *testing.T) {
 }
 
 func TestAFailedOpenLogsTheHostOnlyNeverTheCredentials(t *testing.T) {
-	var buf bytes.Buffer
+	var buf lockedBuffer // the log is written from openOutside's goroutine
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	done := make(chan struct{})
@@ -136,7 +137,7 @@ func TestReadPageServesOnlyTheCarriedPages(t *testing.T) {
 }
 
 func TestAPageLogLineWithLineBreaksIsOneLogLine(t *testing.T) {
-	var buf bytes.Buffer
+	var buf lockedBuffer // the log is written from openOutside's goroutine
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	v := &view{}
@@ -144,4 +145,27 @@ func TestAPageLogLineWithLineBreaksIsOneLogLine(t *testing.T) {
 	if n := strings.Count(buf.String(), "\n"); n != 1 {
 		t.Fatalf("%d lines logged: %q", n, buf.String())
 	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) Len() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Len()
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }

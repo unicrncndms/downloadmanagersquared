@@ -29,7 +29,7 @@ func built(t *testing.T) string {
 		t.Skip("no go tool on PATH")
 	}
 	cmd := exec.Command(goBin, "list", "-deps", "-f", listFormat, "../cmd/dms-engine", "../cmd/dms-host")
-	cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64")
+	cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0") // as build.ps1 builds, also under the race job's cgo
 	out, err := cmd.Output()
 	if err != nil {
 		t.Skipf("go list: %v (modules not downloaded?)", err)

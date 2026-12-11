@@ -22,8 +22,8 @@ type lineTor struct {
 	ctx    context.Context // ends when the line leaves the torrent
 	cancel context.CancelFunc
 	added  time.Time
-	web    bool // it carries the web seeds
-	held   bool // added while a file was being adopted: it uploads nothing until the check passed
+	web    atomic.Bool // it carries the web seeds; atomic for the tests that read it
+	held   bool        // added while a file was being adopted: it uploads nothing until the check passed
 
 	// Below, the torrent's run goroutine only.
 
@@ -158,12 +158,12 @@ func (t *Torrent) syncLines(ctx context.Context) error {
 		spec, e := atorrent.TorrentSpecFromMagnetUri(string(t.st.Magnet))
 		for _, lt := range t.lineTors() {
 			switch {
-			case lt.is == want[0] && !lt.web && e == nil:
+			case lt.is == want[0] && !lt.web.Load() && e == nil:
 				lt.at.AddWebSeeds(spec.Webseeds)
-				lt.web = true
-			case lt.is != want[0] && lt.web:
+				lt.web.Store(true)
+			case lt.is != want[0] && lt.web.Load():
 				lt.at.RemoveWebSeeds()
-				lt.web = false
+				lt.web.Store(false)
 			}
 		}
 	}
@@ -252,7 +252,8 @@ func (t *Torrent) addLine(ctx context.Context, is *ifaceSockets, main bool) (*li
 		}
 	}
 	lctx, cancel := context.WithCancel(ctx)
-	lt := &lineTor{t: t, is: is, at: at, ctx: lctx, cancel: cancel, added: time.Now(), held: held, web: web}
+	lt := &lineTor{t: t, is: is, at: at, ctx: lctx, cancel: cancel, added: time.Now(), held: held}
+	lt.web.Store(web)
 	t.s.lineOf.Store(at, lt)
 	at.SetMaxEstablishedConns(t.s.maxPeers())
 	if len(missed) > 0 {
