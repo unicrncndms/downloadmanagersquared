@@ -27,6 +27,7 @@ type probeResult struct {
 	wait    time.Duration // how long a busy server asked us to stay away
 	dups    []string      // mirrors the server named (Link: rel=duplicate)
 	family  string        // "IPv4" or "IPv6": what the answer came over
+	plain   bool          // an https link the server redirected to plain http
 	msg     string        // FTP: the server's refusal, shown in place of "HTTP <status>"
 	fail    string        // the link can never work (an untrusted certificate, a folder): given up at once
 	hostKey *HostKeyAsk   // SFTP: the server's key is unknown, waiting for the user's trust
@@ -129,6 +130,9 @@ func (d *Download) probe(ctx context.Context, ifc Iface, l Link, flight *probeFl
 	cur.probeGen = flight.gen
 	if err == nil && ifc.ByFamily != nil {
 		cur.Family = res.family // a new probe chooses again
+	}
+	if err == nil {
+		cur.PlainHTTP = res.plain
 	}
 	if err == nil && !res.rejected() && res.status < 400 && ifc.ID != mainID && d.mainMayAnswerLocked(usable, mainID) {
 		cur.hold(time.Now(), res) // the main interface decides what the file is

@@ -307,3 +307,33 @@ func TestDuplicatesSurvivesHostileLinkHeaders(t *testing.T) {
 		}
 	}
 }
+
+// The hop from https to http is followed, but recorded: the card says the file
+// came unencrypted.
+func TestAnHTTPSLinkRedirectedToPlainHTTPIsMarked(t *testing.T) {
+	t.Parallel()
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("x")) }))
+	defer plain.Close()
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/stay" {
+			w.Write([]byte("x"))
+			return
+		}
+		http.Redirect(w, r, plain.URL+"/f", http.StatusFound)
+	}))
+	defer tlsSrv.Close()
+	res, err := testHTTPProbe(context.Background(), tlsSrv.Client(), Link{URL: tlsSrv.URL + "/f"}, "")
+	if err != nil || !res.plain {
+		t.Fatalf("plain = %v, err %v: want the downgrade marked", res.plain, err)
+	}
+	if res, err := testHTTPProbe(context.Background(), tlsSrv.Client(), Link{URL: tlsSrv.URL + "/stay"}, ""); err != nil || res.plain {
+		t.Errorf("plain = %v, err %v for a link that stayed on https", res.plain, err)
+	}
+	if res, err := testHTTPProbe(context.Background(), plain.Client(), Link{URL: plain.URL + "/f"}, ""); err != nil || res.plain {
+		t.Errorf("plain = %v, err %v for an http link: nothing was downgraded", res.plain, err)
+	}
+	d := &Download{st: State{Links: map[string]*Link{"eth": {Status: LinkReady, PlainHTTP: true}}}}
+	if !d.summaryLocked().PlainHTTP {
+		t.Error("the summary does not carry the mark")
+	}
+}

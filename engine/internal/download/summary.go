@@ -52,10 +52,12 @@ type Summary struct {
 	Status   Status `json:"status"`
 	Error    string `json:"error,omitempty"`
 	// NeedsLogin: a link got a web page instead of the file, or an HTTP 401 or 403: likely a site that needs a login.
-	NeedsLogin bool    `json:"needsLogin,omitempty"`
-	Speed      float64 `json:"speed"`
-	ETA        float64 `json:"eta"`             // seconds, -1 when unknown
-	Limit      int64   `json:"limit,omitempty"` // HTTP only: the download's speed cap, bytes per second
+	NeedsLogin bool `json:"needsLogin,omitempty"`
+	// PlainHTTP: an https link of it was redirected to plain http, so the file could have been changed on the way.
+	PlainHTTP bool    `json:"plainHttp,omitempty"`
+	Speed     float64 `json:"speed"`
+	ETA       float64 `json:"eta"`             // seconds, -1 when unknown
+	Limit     int64   `json:"limit,omitempty"` // HTTP only: the download's speed cap, bytes per second
 	// LimitedBy names the speed limit holding a running download back ("Wi-Fi's limit"), LimitedTo its size in bytes per second; set by the engine.
 	LimitedBy string                 `json:"limitedBy,omitempty"`
 	LimitedTo int64                  `json:"limitedTo,omitempty"`
@@ -218,6 +220,7 @@ func (d *Download) summaryLocked() Summary {
 	for id, l := range d.st.Links {
 		ls := LinkSummary{Status: l.Status, Error: l.Error, Resolved: l.URL != d.st.URL && d.mirrorLocked(l.URL) == nil, Family: l.Family, Bytes: l.Bytes}
 		s.NeedsLogin = s.NeedsLogin || l.login || asksLogin(l.Error)
+		s.PlainHTTP = s.PlainHTTP || l.PlainHTTP
 		if len(d.st.Mirrors) > 0 {
 			ls.Mirror = hostOf(l.URL)
 		}

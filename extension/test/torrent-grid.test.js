@@ -24,3 +24,13 @@ test("a torrent without its piece map yet keeps a three-row grid", () => {
   grid.update(null);
   assert.equal(root.hidden, true);
 });
+
+test("a download fetched over plain HTTP says so with a tip in Details", () => {
+  const made = [];
+  const ctx = vm.createContext({ el: (tag, attrs, ...children) => { const n = { tag, attrs, children }; made.push(n); return n; } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../ui/card.js"), "utf8"), ctx);
+  const dd = vm.runInContext("plainHTTPCell()", ctx);
+  assert.equal(dd.tag, "dd");
+  assert.equal(dd.children[0], "Fetched over plain HTTP");
+  assert.match(dd.children[2].attrs["data-tip"], /checksum/);
+});

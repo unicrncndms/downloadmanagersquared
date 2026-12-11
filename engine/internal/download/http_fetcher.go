@@ -81,6 +81,8 @@ func (f *httpFetcher) probe(ctx context.Context) (probeResult, error) {
 	}()
 
 	r := probeResult{status: resp.StatusCode, size: -1, family: family}
+	// The hop is followed (netif's CheckRedirect); the card says it happened.
+	r.plain = req.URL.Scheme == "https" && resp.Request.URL.Scheme == "http"
 	r.isPage = isPageAnswer(resp.Header)
 	switch resp.StatusCode {
 	case http.StatusPartialContent:

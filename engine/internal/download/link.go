@@ -43,6 +43,8 @@ type Link struct {
 	// Family is what its probe connected over on an interface with IPv6,
 	// "IPv4" or "IPv6": its chunks keep to it.
 	Family string `json:"family,omitempty"`
+	// PlainHTTP: the link is https, but its last probe was redirected to http.
+	PlainHTTP bool `json:"plainHttp,omitempty"`
 
 	retryAt    time.Time
 	quickTried bool         // a failed probe was already retried after 2 s since the link last worked
