@@ -221,3 +221,15 @@ func (l *Link) retry() {
 func (l *Link) stuck() bool {
 	return l.Status == LinkFailed || l.Status == LinkMismatch || l.Status == LinkNeedsPage
 }
+
+// markPlain marks the links at url as redirected to plain http: a chunk's
+// answer came unencrypted, whatever the probe saw.
+func (d *Download) markPlain(url string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, l := range d.st.Links {
+		if l.URL == url {
+			l.PlainHTTP = true
+		}
+	}
+}

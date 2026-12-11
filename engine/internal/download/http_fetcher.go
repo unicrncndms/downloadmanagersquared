@@ -237,6 +237,9 @@ func (f *httpFetcher) open(_, rctx context.Context, chunk chunkRequest) (io.Read
 			return nil, &fetchError{kind: kindRange, msg: "server sent the wrong part of the file"}
 		}
 	}
+	if req.URL.Scheme == "https" && resp.Request.URL.Scheme == "http" {
+		f.d.markPlain(f.link.URL) // the probe may have stayed on https
+	}
 	return resp.Body, nil
 }
 

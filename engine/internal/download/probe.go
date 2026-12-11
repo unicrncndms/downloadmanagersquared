@@ -131,8 +131,8 @@ func (d *Download) probe(ctx context.Context, ifc Iface, l Link, flight *probeFl
 	if err == nil && ifc.ByFamily != nil {
 		cur.Family = res.family // a new probe chooses again
 	}
-	if err == nil {
-		cur.PlainHTTP = res.plain
+	if err == nil && res.plain {
+		cur.PlainHTTP = true // kept: bytes already in the file may have come unencrypted
 	}
 	if err == nil && !res.rejected() && res.status < 400 && ifc.ID != mainID && d.mainMayAnswerLocked(usable, mainID) {
 		cur.hold(time.Now(), res) // the main interface decides what the file is

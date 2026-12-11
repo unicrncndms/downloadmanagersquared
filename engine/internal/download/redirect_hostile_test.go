@@ -337,3 +337,25 @@ func TestAnHTTPSLinkRedirectedToPlainHTTPIsMarked(t *testing.T) {
 		t.Error("the summary does not carry the mark")
 	}
 }
+
+// A chunk redirected to plain http marks its link even when the probe stayed
+// on https: the file's bytes are what came unencrypted.
+func TestAChunkRedirectedToPlainHTTPMarksItsLink(t *testing.T) {
+	t.Parallel()
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("x")) }))
+	defer plain.Close()
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/f", http.StatusFound)
+	}))
+	defer tlsSrv.Close()
+	l := &Link{URL: tlsSrv.URL + "/f", Status: LinkReady}
+	d := &Download{st: State{Links: map[string]*Link{"eth": l}}}
+	body, err := fetcherFor(d, Iface{Client: tlsSrv.Client()}, *l).open(context.Background(), context.Background(), chunkRequest{size: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body.Close()
+	if !l.PlainHTTP {
+		t.Error("the link is not marked")
+	}
+}
