@@ -480,6 +480,7 @@ function showProvider(p) {
   provider = p;
   $("vpnProvider").value = p;
   $("piaBox").hidden = p !== "pia";
+  $("serversLink").hidden = p !== "pia"; // its regions are PIA's: a search still finds the section
 }
 
 $("vpnProvider").addEventListener("change", async () => {
@@ -696,6 +697,7 @@ function found(section, q) {
       hits = hits || hit;
     }
     g.classList.toggle("unfound", !hits);
+    if (q && hits && g.tagName === "DETAILS") g.open = true; // a setting found under Advanced shows
     any = any || hits;
   }
   for (const row of section.querySelectorAll("#ifaces .conn-row")) {

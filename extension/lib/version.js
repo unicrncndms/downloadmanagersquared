@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Whether the engine and the extension may not work together. Pure, no

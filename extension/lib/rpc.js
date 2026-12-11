@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // The engine's requests as both of its clients here make them: the background

@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // What the downloads list draws, worked out from the engine's state and what

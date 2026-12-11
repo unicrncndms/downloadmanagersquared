@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // The Settings switches and the permissions each one asks for and gives back.

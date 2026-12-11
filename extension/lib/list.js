@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // What the download list shows at a glance, and in what order. Pure, no
@@ -509,7 +510,7 @@ function addView(text) {
 // 19:04", else "6 Dec 19:04". "" without a time.
 function finishedAt(iso, now = new Date()) {
   const t = new Date(iso);
-  if (!iso || isNaN(t) || t.getFullYear() < 2000) return "";
+  if (!iso || isNaN(t.getTime()) || t.getFullYear() < 2000) return "";
   const pad = (n) => String(n).padStart(2, "0");
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ago = Math.round((day(now) - day(t)) / 864e5);

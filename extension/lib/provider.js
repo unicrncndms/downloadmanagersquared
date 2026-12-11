@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // The Tunnels list is for the providers that need a tunnel per connection ("conf"),

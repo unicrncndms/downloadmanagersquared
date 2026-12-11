@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Small rules the pages (popup, card, settings) decide with, kept out of the

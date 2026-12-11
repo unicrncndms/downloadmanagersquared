@@ -112,8 +112,11 @@ jobs:
           set PSModulePath=
           node --test "extension/test/*.test.js"
 
+      - name: Type-check the extension # the files with // @ts-check; no build step, nothing emitted
+        run: npx --yes -p typescript@7.0.2 tsc --noEmit -p extension/jsconfig.json
+
       - name: Lint the extension
-        run: npx --yes web-ext@10.8.0 lint --source-dir extension --ignore-files "test/**" "dev/**"
+        run: npx --yes web-ext@10.8.0 lint --source-dir extension --ignore-files "test/**" "dev/**" jsconfig.json globals.d.ts
 
       - name: Build
         run: ./build.ps1 -NoTests # the test job runs go test, and node --test runs above
