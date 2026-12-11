@@ -415,12 +415,14 @@ const Capture = {
   // An ftp:// or ftps:// link clicked in a page: Firefox can't open it, the engine can.
   async takeFtp(url, priv) {
     if (typeof url !== "string" || !/^ftps?:/i.test(url)) return;
+    let reply;
     try {
-      await Engine.call("add", { url, ...(priv && { private: true }) });
-      await this.showPopup(priv);
+      reply = await Engine.call("add", { url, checkDup: true, ask: true, ...(priv && { private: true }) });
     } catch (e) {
-      notify("DMS² couldn't take this FTP link", e.message);
+      return notify("DMS² couldn't take this FTP link", e.message);
     }
+    if (reply?.skipped) return notify("DMS² didn't add this download", reply.skipped);
+    await this.showPopup(priv, !!(browser.action && reply?.ask));
   },
 
   // Several browser downloads may be taken together. Open once for the batch.
