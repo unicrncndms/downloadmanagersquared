@@ -560,6 +560,12 @@ func (e *Engine) Shutdown() {
 			}
 		}
 		e.mu.Unlock()
+		// Colours assigned since the last tick's flush: no tick comes now.
+		e.settingsMu.Lock()
+		if e.settingsDirty.Load() {
+			e.saveCommit(nil)
+		}
+		e.settingsMu.Unlock()
 		markStopped(e.dir) // last: everything is saved
 	})
 }

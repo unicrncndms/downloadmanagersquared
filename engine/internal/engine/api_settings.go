@@ -155,12 +155,9 @@ func (e *Engine) forgetInterface(id string) error {
 		e.mu.Unlock()
 		return errInUse
 	}
-	if err := e.vpn.Remove(id); err != nil {
-		e.mu.Unlock()
-		return fmt.Errorf("removing the tunnel: %w", err)
-	}
 	e.mu.Unlock()
-	// The interface may come back while the file is written: checked again under e.mu at install.
+	// The interface may come back while the file is written: checked again under e.mu
+	// before the install, and only then is its tunnel removed, so a refusal keeps both.
 	s, err := e.saveCommitIf(func(s *Settings) {
 		delete(s.Interfaces, id)
 		if s.MainInterface == id {
@@ -169,6 +166,9 @@ func (e *Engine) forgetInterface(id string) error {
 	}, func() error {
 		if ent := e.ifaces[id]; ent != nil && ent.present {
 			return errInUse
+		}
+		if err := e.vpn.Remove(id); err != nil {
+			return fmt.Errorf("removing the tunnel: %w", err)
 		}
 		return nil
 	}, func() {
@@ -218,7 +218,7 @@ func (e *Engine) saveCommit(f func(*Settings)) (Settings, error) {
 // saveCommitIf is saveCommit with a check, under e.mu before the install
 // (the change is dropped if it fails), and a step done under e.mu with it.
 func (e *Engine) saveCommitIf(f func(*Settings), check func() error, then func()) (Settings, error) {
-	for {
+	for wrote := false; ; wrote = true {
 		e.mu.Lock()
 		gen, next := e.settingsGen, e.settings.clone()
 		e.mu.Unlock()
@@ -227,6 +227,9 @@ func (e *Engine) saveCommitIf(f func(*Settings), check func() error, then func()
 			next.normalize()
 		}
 		if err := e.saveSettings(next); err != nil {
+			if wrote {
+				e.settingsDirty.Store(true) // the file holds an earlier try memory never took: the tick writes memory back
+			}
 			return Settings{}, err
 		}
 		e.mu.Lock()

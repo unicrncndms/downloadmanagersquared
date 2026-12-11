@@ -116,3 +116,46 @@ func TestUnsavedSettingsAreRetriedAndAFailingDiskIsReported(t *testing.T) {
 		t.Error("the flush after the disk came back did not save")
 	}
 }
+
+// A commit that wrote once, saw memory move, and then failed to write again
+// leaves a file memory never took: it is marked for the tick to write back.
+func TestAFailedRetryOfASaveMarksTheFileForRewriting(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Shutdown()
+	calls := 0
+	e.beforeSave = func() error {
+		if calls++; calls == 1 {
+			e.mu.Lock()
+			e.settingsTouchedLocked()
+			e.mu.Unlock()
+			e.settingsDirty.Store(false) // as if the flush had saved it: only the failed retry may set it now
+			return nil
+		}
+		return errors.New("disk full")
+	}
+	if _, err := e.applySettings(func(s *Settings) { s.SpeedUnit = SpeedBits }); err == nil {
+		t.Fatal("the save did not fail")
+	}
+	if e.SpeedUnit() == SpeedBits || !e.settingsDirty.Load() {
+		t.Errorf("memory took the failed change (%v) or the file was not marked (%v)", e.SpeedUnit(), e.settingsDirty.Load())
+	}
+}
+
+// A colour assigned since the last flush is saved by Shutdown: no tick comes.
+func TestShutdownSavesUnsavedSettings(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	e.settings.Interfaces["eth-new"] = &IfaceSettings{Name: "Ethernet 9"}
+	e.settingsTouchedLocked()
+	e.mu.Unlock()
+	e.Shutdown()
+	if savedSettings(t, e).Interfaces["eth-new"] == nil {
+		t.Error("Shutdown left the change unsaved")
+	}
+}
