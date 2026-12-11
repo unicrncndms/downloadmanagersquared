@@ -709,11 +709,13 @@ function makeCard(id) {
       ["Magnet link", d.url],
     ] : [
       ["Save folder", movable || d.folder && d.folder.on ? "" : d.dir], // a folder's place is under Folder; a movable one has Change…
+      ["Transfer", d.plainHttp ? PLAIN_HTTP : ""],
     ];
     // A link stays on one line, cut short; all of it shows on hover. Links and the folder have a copy button, and an open one where they can be opened.
     fresh(fileFacts, [facts, !!can.showInFolder], () => facts.filter(([, v]) => v).flatMap(([k, v]) =>
       [el("dt", {}, k), k === "Save folder" ? linkCell(v, "folder", can.showInFolder && (() => act("showInFolder", { id })), false)
         : k.endsWith("link") ? linkCell(v, "link", null)
+        : v === PLAIN_HTTP ? plainHTTPCell()
         : el("dd", { class: k === "Info hash" ? "mono" : "" }, v)]));
     const nameOfIfc = (ifc) => ifaceName(ifc, uiState.view, uiState.view.settings);
     summaryLine.textContent = done ? [finishedSummary(d, nameOfIfc), finishedVerdict(d, uiState.view.interfaces, nameOfIfc)].filter(Boolean).join(" · ") : "";
@@ -1005,6 +1007,14 @@ async function copyLink(url, what = "link") {
 
 // linkCell is a value in Details' facts that can be copied: its text (one line,
 // all of it on hover), a copy button and, given open, one that opens it.
+// PLAIN_HTTP: the engine saw an https link redirected to plain http. The hop is
+// followed (a host may serve from an http CDN); the user is told, not stopped.
+const PLAIN_HTTP = "Fetched over plain HTTP";
+
+function plainHTTPCell() {
+  return el("dd", {}, PLAIN_HTTP, " ", el("span", { class: "info", tabindex: "0", "data-tip": "The server redirected this download to an unencrypted address, so it could have been changed on the way. Add a checksum to verify it." }));
+}
+
 function linkCell(v, what, open, mono = true) {
   return el("dd", { class: "linkrow" },
     el("span", { class: (mono ? "mono " : "") + "one-line", title: v }, v),

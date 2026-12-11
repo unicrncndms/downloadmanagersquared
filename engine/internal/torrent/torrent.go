@@ -22,6 +22,7 @@ import (
 
 	"downloadmanagersquared/engine/internal/archive"
 	"downloadmanagersquared/engine/internal/download"
+	"downloadmanagersquared/engine/internal/guard"
 	"downloadmanagersquared/engine/internal/paths"
 	"downloadmanagersquared/engine/internal/rate"
 	"downloadmanagersquared/engine/internal/winutil"
@@ -404,7 +405,27 @@ func (t *Torrent) waitInfo(ctx context.Context) *atorrent.Torrent {
 	}
 }
 
+// run is the torrent's own goroutine. A panic in it fails this torrent, not
+// the engine; one while t.mu is held leaves the torrent hanging instead.
 func (t *Torrent) run(ctx context.Context) {
+	defer func() {
+		p := recover()
+		if p == nil {
+			return
+		}
+		err := guard.Recovered("the torrent", p)
+		t.mu.Lock() // a snapshot may hold it a moment; held by the panic itself, this goroutine waits for ever instead of the engine dying
+		if ctx.Err() == nil {
+			t.dropLocked()
+			t.st.Status, t.st.Error = download.StatusFailed, download.UserText(err)
+		}
+		t.mu.Unlock()
+		t.changed()
+	}()
+	t.runLoop(ctx)
+}
+
+func (t *Torrent) runLoop(ctx context.Context) {
 	err := t.join(ctx)
 	if err != nil {
 		t.mu.Lock()

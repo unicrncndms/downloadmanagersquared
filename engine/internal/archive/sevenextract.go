@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"github.com/bodgit/sevenzip"
+
+	"downloadmanagersquared/engine/internal/guard"
 )
 
 // blockExtract is an Extractor's state for a 7z or a RAR. Its Entries are
@@ -321,7 +323,7 @@ func (x *Extractor) blockStep(i int, missing []Range, r *Result) (bad string, fi
 		x.z.gate.open(e.Start, e.End)
 		x.z.run = run
 		go func() {
-			bad, err := x.z.decode(context.Background(), i)
+			bad, err := guard.Call2("extracting a 7z block", func() (string, error) { return x.z.decode(context.Background(), i) })
 			run.end <- streamEnd{bad, err}
 			x.z.gate.end()
 		}()

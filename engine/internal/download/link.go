@@ -43,6 +43,8 @@ type Link struct {
 	// Family is what its probe connected over on an interface with IPv6,
 	// "IPv4" or "IPv6": its chunks keep to it.
 	Family string `json:"family,omitempty"`
+	// PlainHTTP: the link is https, but its last probe was redirected to http.
+	PlainHTTP bool `json:"plainHttp,omitempty"`
 
 	retryAt    time.Time
 	quickTried bool         // a failed probe was already retried after 2 s since the link last worked
@@ -218,4 +220,16 @@ func (l *Link) retry() {
 // stuck: nothing more will happen with this link unless the user steps in.
 func (l *Link) stuck() bool {
 	return l.Status == LinkFailed || l.Status == LinkMismatch || l.Status == LinkNeedsPage
+}
+
+// markPlain marks the links at url as redirected to plain http: a chunk's
+// answer came unencrypted, whatever the probe saw.
+func (d *Download) markPlain(url string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, l := range d.st.Links {
+		if l.URL == url {
+			l.PlainHTTP = true
+		}
+	}
 }

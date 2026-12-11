@@ -174,6 +174,8 @@ type Settings struct {
 	// The engine version an extension connected to: the user knows it exists, so the window doesn't offer it again
 	// until an update changes the version (set by the engine, not a setting).
 	ExtensionSeen string `json:"extensionSeen,omitempty"`
+	// The first resolve said why browser windows open (set by the engine, not a setting).
+	ResolverExplained bool `json:"resolverExplained,omitempty"`
 }
 
 // settingsFields derives the RPC's optional fields from the explicit write
@@ -567,5 +569,6 @@ func (s Settings) restored() Settings {
 	d.ThemeAccent, d.DismissedUpdate, d.SeenVersion, d.FoldedSections, d.NoExtension, d.ExtensionSeen = s.ThemeAccent, s.DismissedUpdate, s.SeenVersion, s.FoldedSections, s.NoExtension, s.ExtensionSeen
 	d.FolderDirs = s.FolderDirs
 	d.NetworkShares = s.NetworkShares
+	d.ResolverExplained = s.ResolverExplained
 	return d
 }

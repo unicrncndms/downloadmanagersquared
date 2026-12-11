@@ -22,7 +22,7 @@ func testSettingsPatch(t *testing.T, data string) settingsPatch {
 func TestSettingsPatchCoversWritableFields(t *testing.T) {
 	engineOnly := map[string]bool{
 		"Interfaces": true, "PIARegion": true, "PIAAvoid": true, "PIAPrefer": true, "NetworkShares": true,
-		"FolderDirs": true, "ExtensionSeen": true,
+		"FolderDirs": true, "ExtensionSeen": true, "ResolverExplained": true,
 	}
 	for field := range reflect.TypeFor[Settings]().Fields() {
 		patch, writable := settingsFields.patch.FieldByName(field.Name)

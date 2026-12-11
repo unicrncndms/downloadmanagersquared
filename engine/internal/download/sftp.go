@@ -26,6 +26,8 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+
+	"downloadmanagersquared/engine/internal/guard"
 )
 
 // HostKeyAsk is an unknown server key waiting for the user's yes: the download shows it.
@@ -401,7 +403,7 @@ func (f *sftpFetcher) try(rctx context.Context, hostport, user, name string, chu
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := c.f.WriteTo(&capWriter{w: pw, n: n})
+		err := guard.Call("an SFTP read", func() error { _, err := c.f.WriteTo(&capWriter{w: pw, n: n}); return err })
 		if err == errChunkEnd {
 			err = nil
 		}

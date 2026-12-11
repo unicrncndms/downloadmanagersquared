@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"downloadmanagersquared/engine/internal/archive"
+	"downloadmanagersquared/engine/internal/guard"
 )
 
 // A download's own Extraction while it runs (Download as folder of one file; a
@@ -150,7 +151,7 @@ func (d *Download) folderLoop(ctx context.Context, fr *folderRun) {
 	t := time.NewTicker(stepEvery)
 	defer t.Stop()
 	for {
-		more, err := d.folderStep(ctx, fr)
+		more, err := guard.Call2("extracting", func() (bool, error) { return d.folderStep(ctx, fr) })
 		if err != nil && ctx.Err() == nil {
 			if !errors.As(err, new(*pauseError)) {
 				err = &extractError{err}

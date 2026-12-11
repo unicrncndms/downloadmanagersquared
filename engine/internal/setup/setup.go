@@ -330,11 +330,8 @@ func donePage() {
 	tick()
 }
 
-// connectedTo is whether the extension in b has said hello. With one browser
-// listed, any hello is its: a Store install says another path.
-func connectedTo(b winutil.Browser) bool {
-	return len(w.connected) > 0 && len(w.browsers) == 1 || slices.ContainsFunc(w.connected, func(exe string) bool { return strings.EqualFold(exe, b.Exe) })
-}
+// connectedTo is whether the extension in b has said hello (hello).
+func connectedTo(b winutil.Browser) bool { return hello(w.connected, len(w.browsers), b.Exe) }
 
 // tick marks the browsers whose extension has said hello, and then there is
 // nothing left to do: Close becomes Done, and the page says how to use it.
@@ -390,13 +387,7 @@ func removedPage(err error) {
 	clearPage()
 	w.done = true
 	w.browsers = shownBrowsers()
-	head, sub := "DMS² is uninstalled", "Downloaded files are kept."
-	kept := errors.Is(err, ErrKept)
-	if kept {
-		head, sub = "DMS² is not uninstalled", err.Error()+"."
-	} else if err != nil {
-		sub = "Not everything could be removed: " + err.Error()
-	}
+	head, sub, kept := removedText(err)
 	w.kept = kept
 	if kept {
 		// The reason ends with what to do next: room for all of it, no browsers below.
@@ -766,17 +757,17 @@ func command(id int, code uint32) {
 			invalidate(h)
 		}
 	case idOK:
-		switch {
-		case w.removal && w.done:
+		switch okStepFor(w.removal, w.done, w.installing, len(w.browsers)) {
+		case okClose:
 			pDestroyWindow.Call(uintptr(w.main))
-		case w.removal && !w.installing:
+		case okRemove:
 			startRemove(checked(idWipe))
-		case w.done && len(w.browsers) > 0: // Enter: the first browser
+		case okAddFirst: // Enter: the first browser
 			w.steps.AddExtension(w.browsers[0])
-		case w.done:
+		case okGetFirefox:
 			w.steps.GetFirefox()
-		case w.installing:
-		default:
+		case okNothing:
+		case okCheckDir:
 			dir, problem := checkDir(text(w.dir))
 			if problem != "" {
 				setNote(problem, true)
@@ -824,11 +815,7 @@ func startInstall(c Choice) {
 		pEnableWindow.Call(uintptr(h), 0)
 	}
 	pSetWindowText.Call(uintptr(w.install), uintptr(unsafe.Pointer(str("Installing…"))))
-	if winutil.CanWrite(c.Dir) {
-		setNote("Installing… Cancel is off until the files are copied.", false)
-	} else {
-		setNote("Waiting for Windows… Approve its prompt to copy the files; Cancel is off until then.", false)
-	}
+	setNote(installingNote(winutil.CanWrite(c.Dir)), false)
 	go func() {
 		w.installErr <- w.steps.Install(c)
 		pPostMessage.Call(uintptr(w.main), wmInstalled, 0, 0)
@@ -863,11 +850,7 @@ func installDone() {
 			pEnableWindow.Call(uintptr(h), 1)
 		}
 		pSetWindowText.Call(uintptr(w.install), uintptr(unsafe.Pointer(str("Install"))))
-		if errors.Is(err, winutil.ErrShown) {
-			setNote("Not installed.", true)
-		} else {
-			setNote("Could not install: "+err.Error(), true)
-		}
+		setNote(installFailed(err), true)
 		return
 	}
 	w.installed = true
@@ -882,9 +865,7 @@ func browse() {
 	if !ok {
 		return
 	}
-	if !strings.EqualFold(filepath.Base(p), w.folderName) {
-		p = filepath.Join(p, w.folderName)
-	}
+	p = underOwnFolder(p, w.folderName)
 	pSetWindowText.Call(uintptr(w.dir), uintptr(unsafe.Pointer(str(p))))
 	setNote(adminNote, false)
 }

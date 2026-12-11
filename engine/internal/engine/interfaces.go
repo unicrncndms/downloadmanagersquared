@@ -160,7 +160,7 @@ func (e *Engine) refreshInterfacesLocked(list []netif.Interface) {
 	// existing user's colours stay as they were.
 	sort.Slice(ids, func(a, b int) bool { return e.settings.Interfaces[ids[a]].Name < e.settings.Interfaces[ids[b]].Name })
 	if e.settings.assignColors(ids) || changed {
-		e.saveSettingsLocked()
+		e.settingsTouchedLocked()
 	}
 	e.applyLimitsLocked()
 }

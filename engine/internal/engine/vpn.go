@@ -87,7 +87,7 @@ func (e *Engine) tunnelViewsLocked(tunnels []vpn.Status, speeds map[string]float
 		}
 	}
 	if e.settings.assignTunnelColors(ids) {
-		e.saveSettingsLocked()
+		e.settingsTouchedLocked()
 	}
 	var out []IfaceView
 	for _, st := range tunnels {

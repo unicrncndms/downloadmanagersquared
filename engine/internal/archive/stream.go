@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"os"
+
+	"downloadmanagersquared/engine/internal/guard"
 )
 
 // LargeEntry: an Entry with more compressed bytes than this is extracted as
@@ -131,7 +133,7 @@ func (x *Extractor) startStream(i int, data int64) error {
 	pr, pw := io.Pipe()
 	s := &stream{i: i, path: path, data: data, fed: data, freed: e.Start, step: e.Start, file: out, pw: pw, end: make(chan streamEnd, 1)}
 	go func() {
-		bad, err := copyEntry(context.Background(), e, pr, out)
+		bad, err := guard.Call2("extracting a file", func() (string, error) { return copyEntry(context.Background(), e, pr, out) })
 		// A feed still writing gets an error, rather than waiting for ever.
 		pr.CloseWithError(errStopped)
 		s.end <- streamEnd{bad, err}

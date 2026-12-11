@@ -81,6 +81,8 @@ func (f *httpFetcher) probe(ctx context.Context) (probeResult, error) {
 	}()
 
 	r := probeResult{status: resp.StatusCode, size: -1, family: family}
+	// The hop is followed (netif's CheckRedirect); the card says it happened.
+	r.plain = req.URL.Scheme == "https" && resp.Request.URL.Scheme == "http"
 	r.isPage = isPageAnswer(resp.Header)
 	switch resp.StatusCode {
 	case http.StatusPartialContent:
@@ -234,6 +236,9 @@ func (f *httpFetcher) open(_, rctx context.Context, chunk chunkRequest) (io.Read
 			resp.Body.Close()
 			return nil, &fetchError{kind: kindRange, msg: "server sent the wrong part of the file"}
 		}
+	}
+	if req.URL.Scheme == "https" && resp.Request.URL.Scheme == "http" {
+		f.d.markPlain(f.link.URL) // the probe may have stayed on https
 	}
 	return resp.Body, nil
 }

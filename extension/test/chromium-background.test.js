@@ -212,6 +212,27 @@ test("Chromium opens its Downloads popup for a magnet and the duplicate question
   assert.equal(fallback.focused, true);
 });
 
+test("a second click on the same ftp link asks about the duplicate instead of adding it again", async () => {
+  const b = load({ chromium: true });
+  await b.settle();
+  b.connect();
+  const opened = [];
+  b.browser.action.openPopup = async () => opened.push("focused");
+  const added = [];
+  const call = b.Engine.call;
+  b.Engine.call = (method, params) => {
+    if (method !== "add") return call(method, params);
+    added.push([params.url, params.checkDup, params.ask]);
+    return Promise.resolve(added.length === 1 ? { id: "ftp" } : { ask: "duplicate" });
+  };
+  const msg = { type: "ftp", url: "ftp://files.test/a.zip" };
+  await Promise.all(b.fire("runtime.onMessage", msg, { tab: { id: 1 } }));
+  await b.advance(1000);
+  await Promise.all(b.fire("runtime.onMessage", msg, { tab: { id: 1 } }));
+  assert.deepEqual(added, [["ftp://files.test/a.zip", true, true], ["ftp://files.test/a.zip", true, true]]);
+  assert.deepEqual(opened, ["focused", "focused"]);
+});
+
 test("a second magnet can show its question even when Chrome resolves openPopup without a popup", async () => {
   const b = load({ chromium: true });
   await b.settle();

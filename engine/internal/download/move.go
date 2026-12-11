@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"downloadmanagersquared/engine/internal/guard"
 	"downloadmanagersquared/engine/internal/winutil"
 )
 
@@ -134,10 +135,16 @@ func (d *Download) relocate(ctx context.Context) error {
 		d.changed()
 	}
 
-	err := d.doMove(ctx, m)
+	err := guard.Call("moving the files", func() error { return d.doMove(ctx, m) }) // a panic is a failed move: reconciled below
 
 	d.mu.Lock()
 	d.moving = false
+	if errors.Is(err, guard.ErrInternal) {
+		// Cut short like a crash, maybe after a rename: the records stay, so the next run adopts or undoes it.
+		d.mu.Unlock()
+		d.changed()
+		return err
+	}
 	d.st.MovePart = ""
 	if f = d.st.Folder; f == nil {
 		// Gone meanwhile (the mode can't go off once anything is freed, but
