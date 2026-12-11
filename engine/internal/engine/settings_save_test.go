@@ -159,3 +159,19 @@ func TestShutdownSavesUnsavedSettings(t *testing.T) {
 		t.Error("Shutdown left the change unsaved")
 	}
 }
+
+// A settings call that waited for settingsMu behind Shutdown's save must not
+// write after it: a new engine may already have read the file.
+func TestNoSettingsAreWrittenAfterShutdown(t *testing.T) {
+	e, err := open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Shutdown()
+	e.settingsMu.Lock()
+	_, err = e.saveCommit(func(s *Settings) { s.Interfaces["eth-late"] = &IfaceSettings{Name: "Ethernet 9"} })
+	e.settingsMu.Unlock()
+	if err == nil || savedSettings(t, e).Interfaces["eth-late"] != nil {
+		t.Errorf("a commit after Shutdown wrote the file (err %v)", err)
+	}
+}

@@ -68,6 +68,7 @@ type Engine struct {
 	settingsGen   uint64
 	settingsDirty atomic.Bool
 	settingsFails int          // flushes failed in a row, under settingsMu
+	settingsShut  bool         // under settingsMu: Shutdown saved for the last time, a later commit is refused
 	beforeSave    func() error // test seam: runs before each settings write, nil otherwise
 
 	refreshMu sync.Mutex // one interface refresh at a time (listInterfaces)
@@ -534,6 +535,7 @@ func (e *Engine) Shutdown() {
 		if e.settingsDirty.Load() {
 			e.saveCommit(nil)
 		}
+		e.settingsShut = true // a client's commit queued behind this one would write after the pipe closes
 		e.settingsMu.Unlock()
 		e.maps.Wait()
 		e.unmapPorts()

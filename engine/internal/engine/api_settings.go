@@ -218,6 +218,9 @@ func (e *Engine) saveCommit(f func(*Settings)) (Settings, error) {
 // saveCommitIf is saveCommit with a check, under e.mu before the install
 // (the change is dropped if it fails), and a step done under e.mu with it.
 func (e *Engine) saveCommitIf(f func(*Settings), check func() error, then func()) (Settings, error) {
+	if e.settingsShut {
+		return Settings{}, errors.New("the engine is stopping")
+	}
 	for wrote := false; ; wrote = true {
 		e.mu.Lock()
 		gen, next := e.settingsGen, e.settings.clone()

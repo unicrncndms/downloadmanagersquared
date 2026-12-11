@@ -139,6 +139,12 @@ func (d *Download) relocate(ctx context.Context) error {
 
 	d.mu.Lock()
 	d.moving = false
+	if errors.Is(err, guard.ErrInternal) {
+		// Cut short like a crash, maybe after a rename: the records stay, so the next run adopts or undoes it.
+		d.mu.Unlock()
+		d.changed()
+		return err
+	}
 	d.st.MovePart = ""
 	if f = d.st.Folder; f == nil {
 		// Gone meanwhile (the mode can't go off once anything is freed, but
