@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Joins the chunk messages dms-host cuts a long engine line into (a state over

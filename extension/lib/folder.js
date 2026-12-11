@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // What the downloads page shows of Download as folder. Pure, no browser.* or

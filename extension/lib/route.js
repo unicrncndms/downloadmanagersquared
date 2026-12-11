@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Where a DMS² container's traffic may go. Pure, no browser.*: the resolver's
@@ -23,6 +24,10 @@ function validPort(p) {
 // (job null: a DMS² container with no resolve running), or null when it is the
 // user's own. A wrong answer sends the user's traffic through a resolver's
 // proxy, or the reverse.
+/**
+ * @param {{ tabJobs: Map<number, any>, jobs: Map<string, any>, ifaceByStore: Record<string, string> }} routes
+ * @param {{ tabId?: number, windowId?: number, cookieStoreId?: string }} carried
+ */
 function ownerOf({ tabJobs, jobs, ifaceByStore }, { tabId, windowId, cookieStoreId } = {}) {
   const byTab = tabId >= 0 ? tabJobs.get(tabId) : undefined;
   if (byTab) return { job: byTab, iface: byTab.iface };

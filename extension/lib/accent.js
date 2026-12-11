@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // The pages' accent color. Pure, no browser.* or DOM: the pages and the

@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Which downloads the list has selected, and a removal that waits for Undo.

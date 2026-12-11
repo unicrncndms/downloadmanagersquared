@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // What DMS² takes over from the browser, and where a download's landing page
@@ -5,7 +6,7 @@
 // as a background script and the Node tests require it.
 
 // hostOf is list.js's. The background loads list.js after this file, before any call.
-const listLib = typeof module !== "undefined" ? require("./list.js") : globalThis;
+const listLib = typeof module !== "undefined" ? require("./list.js") : /** @type {any} */ (globalThis);
 // suffixes.js is generated (engine/cmd/gen-suffixes). The background loads it before this file.
 const suffixRules = typeof module !== "undefined" ? require("./suffixes.js") : globalThis.PUBLIC_SUFFIX_RULES;
 

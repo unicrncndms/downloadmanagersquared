@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Recipes: the clicks recorded on a landing-page host, each with the wait

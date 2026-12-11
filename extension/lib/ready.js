@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // When replay clicks, and what it makes of the page's response. Pure functions

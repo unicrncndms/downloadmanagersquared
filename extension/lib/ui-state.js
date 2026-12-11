@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // The pages' view of engine updates and the changes they show ahead of the engine.
@@ -9,6 +10,7 @@ function addDraftValues({ url, page, vpn, name, sum, folder, dir }) {
     sum: sum || "", folder: !!folder, dir };
 }
 
+/** @param {{ remove?: Function, timers?: any }} [opts] */
 function createUIState({ remove, timers = globalThis } = {}) {
   const node = typeof module !== "undefined";
   const { predict: predictState, announcements: announce } = node

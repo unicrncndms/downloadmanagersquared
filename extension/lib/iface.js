@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // The palette a connection is shown in (ui.css --c0 …), by the engine's index.
