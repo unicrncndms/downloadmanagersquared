@@ -125,9 +125,6 @@ func (e *Engine) RequestResolve(id, ifaceID, pageURL, browser string) {
 	explained := e.settings.ResolverExplained
 	e.mu.Unlock()
 	log.Printf("resolve %s via %s", id, req.IfaceName)
-	if !explained {
-		e.explainResolver(pageURL) // downloads call RequestResolve on a goroutine of its own, holding no lock
-	}
 	switch {
 	case req.Own:
 		go e.startOwn(own, req)
@@ -135,6 +132,9 @@ func (e *Engine) RequestResolve(id, ifaceID, pageURL, browser string) {
 		if err := startBrowser(browser, ""); err != nil {
 			log.Printf("starting the browser for a resolve: %v", err)
 		}
+	}
+	if !explained {
+		e.explainResolver(pageURL) // after the dispatch, which must not wait for its save; downloads call RequestResolve on a goroutine of its own, holding no lock
 	}
 }
 

@@ -528,6 +528,13 @@ func (e *Engine) Shutdown() {
 			// stopped, and use the sessions after they are closed.
 			<-e.ran
 		}
+		// Colours assigned since the last tick's flush: no tick comes now. Saved
+		// before the pipe closes, so a new engine can't read the older file.
+		e.settingsMu.Lock()
+		if e.settingsDirty.Load() {
+			e.saveCommit(nil)
+		}
+		e.settingsMu.Unlock()
 		e.maps.Wait()
 		e.unmapPorts()
 		e.setsMu.Lock()
@@ -560,12 +567,6 @@ func (e *Engine) Shutdown() {
 			}
 		}
 		e.mu.Unlock()
-		// Colours assigned since the last tick's flush: no tick comes now.
-		e.settingsMu.Lock()
-		if e.settingsDirty.Load() {
-			e.saveCommit(nil)
-		}
-		e.settingsMu.Unlock()
 		markStopped(e.dir) // last: everything is saved
 	})
 }
