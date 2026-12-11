@@ -61,6 +61,14 @@ type Engine struct {
 	// saves publish in commit order. afterCommit is a test seam, nil otherwise.
 	settingsMu  sync.Mutex
 	afterCommit func()
+	// The file is written outside mu (commitSettings). settingsGen, under mu,
+	// counts changes made in memory under mu alone (interface and tunnel
+	// colours): a commit that finds it moved builds its settings again.
+	// settingsDirty: memory holds what the file doesn't, saved by the tick.
+	settingsGen   uint64
+	settingsDirty atomic.Bool
+	settingsFails int          // flushes failed in a row, under settingsMu
+	beforeSave    func() error // test seam: runs before each settings write, nil otherwise
 
 	refreshMu sync.Mutex // one interface refresh at a time (listInterfaces)
 	vpnTickMu sync.Mutex // capture and apply interface snapshots in order
@@ -289,7 +297,9 @@ func open(dir string, ln net.Listener) (*Engine, error) {
 	e.stepBacks = openStepBacks(dir)
 	e.bases = openSpeedBases(dir)
 	e.keepingNow()
-	e.saveSettingsLocked() // keeps the torrent port picked on the first start
+	if e.saveSettings(e.settings) != nil { // keeps the torrent port picked on the first start
+		e.settingsDirty.Store(true) // the tick tries again
+	}
 	e.unclean = markRunning(dir)
 	e.openedAt = time.Now()
 	if pc, err := storage.NewBoltPieceCompletion(filepath.Join(dir, "torrents")); err != nil {
@@ -374,8 +384,9 @@ func (e *Engine) Run() {
 	var sent lastSent
 	var tm tickTimer
 	// Listing the adapters can take a while (many virtual NICs): not in the tick.
-	var listing sync.WaitGroup
+	var listing, flushing sync.WaitGroup
 	defer listing.Wait()
+	defer flushing.Wait()
 	listing.Add(1)
 	go func() {
 		defer listing.Done()
@@ -407,6 +418,13 @@ func (e *Engine) Run() {
 			e.push(&sent)
 		case now := <-t.C:
 			tm.begin()
+			if e.settingsDirty.Load() { // not in the tick: the write may be slow
+				flushing.Add(1)
+				go func() {
+					defer flushing.Done()
+					e.flushSettings()
+				}()
+			}
 			e.tickVPN(now)
 			e.syncTorrentIfaces()
 			e.updates.checkUpdate(now)
@@ -625,12 +643,39 @@ func (e *Engine) noticeVPN(firstUp, anyUp bool) {
 	}
 }
 
-func (e *Engine) saveSettingsLocked() {
-	e.saveSettings(e.settings)
+// settingsTouchedLocked marks a change made to e.settings in place, under
+// e.mu: settingsMu comes before e.mu, so the save is left to the tick.
+func (e *Engine) settingsTouchedLocked() {
+	e.settingsGen++
+	e.settingsDirty.Store(true)
+}
+
+// flushSettings saves what settingsTouchedLocked left, or a save that failed.
+// A commit in progress saves it anyway, so a held settingsMu is skipped.
+func (e *Engine) flushSettings() {
+	if !e.settingsMu.TryLock() {
+		return
+	}
+	defer e.settingsMu.Unlock()
+	if !e.settingsDirty.Load() {
+		return
+	}
+	if _, err := e.saveCommit(nil); err != nil {
+		if e.settingsFails++; e.settingsFails == 3 {
+			notify("Settings not saved", "DMS² couldn't save its settings ("+err.Error()+"). It keeps trying.", nil)
+		}
+	}
 }
 
 func (e *Engine) saveSettings(s Settings) error {
-	if err := atomicfile.WriteJSON(filepath.Join(e.dir, "settings.json"), s); err != nil {
+	err := error(nil)
+	if e.beforeSave != nil {
+		err = e.beforeSave()
+	}
+	if err == nil {
+		err = atomicfile.WriteJSON(filepath.Join(e.dir, "settings.json"), s)
+	}
+	if err != nil {
 		err = fmt.Errorf("saving settings: %w", err)
 		log.Print(err)
 		return err

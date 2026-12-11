@@ -148,34 +148,41 @@ func cleanLabel(s string) string {
 func (e *Engine) forgetInterface(id string) error {
 	e.settingsMu.Lock()
 	defer e.settingsMu.Unlock()
+	errInUse := errors.New("that connection is in use now")
 	e.mu.Lock()
 	ent := e.ifaces[id]
 	if ent != nil && ent.present {
 		e.mu.Unlock()
-		return errors.New("that connection is in use now")
+		return errInUse
 	}
 	if err := e.vpn.Remove(id); err != nil {
 		e.mu.Unlock()
 		return fmt.Errorf("removing the tunnel: %w", err)
 	}
-	next := e.settings.clone()
-	delete(next.Interfaces, id)
-	if next.MainInterface == id {
-		next.MainInterface = ""
-	}
-	if err := e.applySettingsLocked(next); err != nil {
-		e.mu.Unlock()
+	e.mu.Unlock()
+	// The interface may come back while the file is written: checked again under e.mu at install.
+	s, err := e.saveCommitIf(func(s *Settings) {
+		delete(s.Interfaces, id)
+		if s.MainInterface == id {
+			s.MainInterface = ""
+		}
+	}, func() error {
+		if ent := e.ifaces[id]; ent != nil && ent.present {
+			return errInUse
+		}
+		return nil
+	}, func() {
+		if ent := e.ifaces[id]; ent != nil {
+			ent.socks.Close()
+			if ent.binding != nil {
+				ent.binding.Close()
+			}
+			delete(e.ifaces, id)
+		}
+	})
+	if err != nil {
 		return err
 	}
-	if ent != nil {
-		ent.socks.Close()
-		if ent.binding != nil {
-			ent.binding.Close()
-		}
-		delete(e.ifaces, id)
-	}
-	s := e.settings.clone()
-	e.mu.Unlock()
 	e.settingsChanged(s)
 	return nil
 }
@@ -190,29 +197,69 @@ func (e *Engine) applySettings(f func(*Settings)) (Settings, error) {
 
 // commitSettings is applySettings for a caller holding settingsMu.
 func (e *Engine) commitSettings(f func(*Settings)) (Settings, error) {
-	e.mu.Lock()
-	next := e.settings.clone()
-	f(&next)
-	if err := e.applySettingsLocked(next); err != nil {
-		e.mu.Unlock()
+	s, err := e.saveCommit(f)
+	if err != nil {
 		return Settings{}, err
 	}
-	s := e.settings.clone()
-	e.mu.Unlock()
 	e.settingsChanged(s)
 	return s, nil
 }
 
-func (e *Engine) applySettingsLocked(next Settings) error {
-	next.normalize()
-	if err := e.saveSettings(next); err != nil {
-		return err
+// saveCommit applies f to the settings and saves them, the file written
+// outside e.mu: every client, the tick and each new connection need e.mu, and
+// the write can take seconds on a busy disk. It returns only once the file is
+// written. The caller holds settingsMu, so no other commit runs meanwhile; a
+// change made in memory meanwhile (settingsTouchedLocked) is kept by building
+// again from it. f nil saves the settings as they are.
+func (e *Engine) saveCommit(f func(*Settings)) (Settings, error) {
+	return e.saveCommitIf(f, nil, nil)
+}
+
+// saveCommitIf is saveCommit with a check, under e.mu before the install
+// (the change is dropped if it fails), and a step done under e.mu with it.
+func (e *Engine) saveCommitIf(f func(*Settings), check func() error, then func()) (Settings, error) {
+	for {
+		e.mu.Lock()
+		gen, next := e.settingsGen, e.settings.clone()
+		e.mu.Unlock()
+		if f != nil {
+			f(&next)
+			next.normalize()
+		}
+		if err := e.saveSettings(next); err != nil {
+			return Settings{}, err
+		}
+		e.mu.Lock()
+		if e.settingsGen != gen {
+			e.mu.Unlock()
+			continue
+		}
+		if check != nil {
+			if err := check(); err != nil {
+				e.mu.Unlock()
+				e.settingsDirty.Store(true) // the file has the change memory doesn't: the tick writes memory back
+				return Settings{}, err
+			}
+		}
+		if f != nil {
+			e.installSettingsLocked(next)
+		}
+		if then != nil {
+			then()
+		}
+		e.settingsDirty.Store(false)
+		e.settingsFails = 0
+		s := e.settings.clone()
+		e.mu.Unlock()
+		return s, nil
 	}
+}
+
+func (e *Engine) installSettingsLocked(next Settings) {
 	e.settings = next
 	logprivacy.Set(logprivacy.Parse(e.settings.LogPrivacy)) // the log writer can't take e.mu: it may run under it
 	e.keepingNow()
 	e.applyLimitsLocked()
-	return nil
 }
 
 func (e *Engine) settingsChanged(s Settings) {
