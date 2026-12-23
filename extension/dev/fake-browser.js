@@ -47,6 +47,7 @@ window.onerror = (msg, src, line) => { window.errs.push(`${msg} @ ${src}:${line}
         : method === "installedBrowsers" ? window.fixture().browsers || []
         : method === "browseFolder" ? { dir: "D:\\Picked" }
         : method === "checkLines" ? window.fixture().lines || []
+        : method === "piaTunnelLimit" ? 32
         : method === "piaRegions" ? window.fixture().piaRegions || []
         : method === "diagnostics" ? `DMS² 0.3.0 diagnostics (harness)
 Download ${params.id}` : method === "downloadLog" ? (window.fixture().logs || {})[params.id] || [] : undefined),
