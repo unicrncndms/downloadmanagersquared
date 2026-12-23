@@ -118,9 +118,15 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12.5p
 .conn-more .opt-head { font-size: 12px; }
 .conn-more .vpn-count { grid-column: 2 / -1; }
 .conn-more .opt-end { grid-column: 4; display: flex; gap: var(--s2); }
-@media (max-width: 700px) {
+@media (max-width: 960px) {
+  .conn-more .opt-group { grid-template-columns: 70px 234px minmax(0, 1fr) auto; column-gap: 12px; }
+  .conn-more .opt-group > label:not(:has(input[type=checkbox])) { grid-template-columns: 8.5em auto auto; }
+  .conn-more input.name { width: 110px; }
+}
+@media (max-width: 869px) {
   .conn-more .opt-group, .conn-more .opt-group > label:not(:has(input[type=checkbox])) { display: flex; flex-wrap: wrap; }
-  .conn-more .opt-head { width: 84px; }
+  .conn-more .vpn-count { margin-left: 82px; }
+  .conn-more .opt-head { width: 70px; }
   .conn-more .opt-end { margin-left: auto; }
 }
 .hidden-conns { margin-top: var(--s2); }
@@ -144,7 +150,7 @@ h3 { display: flex; align-items: center; margin: 0 0 var(--s2); font-size: 12.5p
 .tunnel-row input.port { width: 72px; }
 /* One width for every region picker, whatever its options say. */
 .tunnel-row select { width: 24em; max-width: 100%; }
-.tunnel-row label { display: inline-flex; align-items: center; gap: 6px; }
+.tunnel-row label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; }
 .tunnel-row .vpn { display: inline-flex; align-items: center; gap: 6px; }
 .tunnel-row.numbered .vpn { flex-wrap: wrap; min-width: 0; }
 .tunnel-row.numbered .tile { cursor: default; }
