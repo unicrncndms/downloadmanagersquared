@@ -588,7 +588,10 @@ function renderPIA(p, settings) {
       const view = uiState.settingsView;
       renderIfaces(view, view.settings);
     }).catch((e) => {
-      if (/unknown method/.test(e.message)) piaTunnelLimit = 0;
+      if (!/unknown method/.test(e.message)) return;
+      piaTunnelLimit = 0;
+      // An engine from before 1.3 has no Prefer and Avoid either.
+      for (const key of ["piaPrefer", "piaAvoid"]) $(key).closest(".group").hidden = true;
     }).finally(() => { piaTunnelLimitPending = false; });
   }
   if (piaSignedIn && provider !== "pia" && document.activeElement !== $("vpnProvider")) showProvider("pia");
