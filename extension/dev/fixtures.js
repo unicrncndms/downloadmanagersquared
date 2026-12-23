@@ -308,7 +308,7 @@ const FIXTURES = {
         hostKey: { host: "files.example.com:22", fingerprint: "SHA256:Xv8dH2n5cR7LpQ1bT0aYw3sKfE9uJm4oZ6iN1gB2hCk" } },
       { ...DOWNLOADS[1], id: "k2", kind: "sftp", url: "sftp://backup.example.org:2222/backup.7z", filename: "backup.7z", status: "failed", speed: 0, eta: -1, label: "Failed", tone: "bad",
         actions: { remove: true, resume: true }, links: { eth: { status: "failed", conns: 0, speed: 0, tone: "bad",
-          label: "Failed: WARNING: the host key of backup.example.org:2222 changed (trusted SHA256:Zk3uQ0m1c2Yw0q8bq1m7Wk9o0JrJd2yq5G8Ew4T3t6A, server now sends SHA256:Qq1wE2rT3yU4iO5pA6sD7fG8hJ9kL0zX1cV2bN3mM4o). Not logging in: someone may be intercepting the connection, or the server was reinstalled. Only if you are sure, forget the trusted key under Settings > SFTP logins; the next link asks again." } } },
+          label: "Failed: WARNING: the host key of backup.example.org:2222 changed (trusted SHA256:Zk3uQ0m1c2Yw0q8bq1m7Wk9o0JrJd2yq5G8Ew4T3t6A, server now sends SHA256:Qq1wE2rT3yU4iO5pA6sD7fG8hJ9kL0zX1cV2bN3mM4o). Not logging in: someone may be intercepting the connection, or the server was reinstalled. Only if you are sure, forget the trusted key under Settings > Sites and logins > Trusted SFTP servers; the next link asks again." } } },
     ] } },
   // The Downloads window: no recipes or user agent here, and the versions always match.
   window: { connected: true, state: STATE, settings: { ...SETTINGS, vpnProvider: "pia" }, autostart: true, recipes: null, engineVersion: "0.3.0",
