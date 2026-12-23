@@ -88,6 +88,9 @@ func TestHostileInfoSizesParseWithoutOverflow(t *testing.T) {
 	}
 }
 
+// manyFilesLimit is longer under the race detector, see race_test.go.
+var manyFilesLimit = 10 * time.Second
+
 // 10^5 files parse in a moment and every one of their disk paths stays under the
 // save folder. (10^6 do not reach here: the engine refuses a .torrent over 16 MiB,
 // see TestATorrentFileOverTheSizeCapIsRefused in the engine package.)
@@ -112,8 +115,8 @@ func TestAHundredThousandFilesStayInTheSaveFolder(t *testing.T) {
 			t.Fatalf("file %d at %q leaves the save folder", i, p)
 		}
 	}
-	if d := time.Since(start); d > 10*time.Second {
-		t.Errorf("took %v", d)
+	if d := time.Since(start); d > manyFilesLimit {
+		t.Errorf("took %v, the limit is %v", d, manyFilesLimit)
 	}
 }
 
