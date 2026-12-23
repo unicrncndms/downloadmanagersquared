@@ -68,7 +68,7 @@ Getting a link for one interface by loading the landing page through that interf
 _Avoid_: Job (an internal word for one resolving attempt)
 
 **Recipe**:
-The clicks recorded on a landing-page host that lead to the download, each with how long the site made you wait before it, plus the wait for the download after the last click. Saved so later visits can be automated. The engine keeps them, one list for every browser, each marked with the browser it was learned in.
+The clicks recorded on a landing-page host that lead to the download, each with how long the site made you wait before it, plus the wait for the download after the last click. Saved so later visits can be automated. The engine keeps them in one list, each marked with the browser it was learned in. Firefox and the Chromium browsers each have their own for a host and never replay the other's.
 _Avoid_: Script, macro
 
 **Wait**:

@@ -46,7 +46,7 @@ The extension's toolbar icon shows the list. A left click on the tray icon opens
 **Settings → Connections** lists every connection Windows has. Each one you switch on downloads its share: a faster connection takes over more of the work, and nothing is fetched twice.
 
 - **Main connection:** used alone for servers that can't split a file. *Automatic* follows Windows' choice.
-- **Options** per connection: its name, parallel requests (4), a download and an upload limit, and whether it seeds torrents. Click a connection's tile to pick its colour.
+- **Options** per connection: its name, parallel requests (4), a download and an upload limit, whether it seeds torrents, and with Private Internet Access its number of VPN tunnels. Click a connection's tile to pick its colour.
 - **Hide** folds a connection you never use away under *Hidden connections*, where *Unhide* brings it back.
 - VPN adapters (a VPN program running in Windows) start off; switch one on to use it as an extra connection.
 - **Test if they are separate lines** checks which connections reach the internet through the same line, by asking each for its public IP address (stun.cloudflare.com). Two that share a line don't add speed.
@@ -79,7 +79,7 @@ Some file hosts hand out download links that only work from the IP address that 
 - **A captcha** that doesn't pass by itself within about 12 seconds brings its window up with a notification. Solve it, and the window goes back out of sight and carries on.
 - **A click that no longer works** (the site changed) brings the window up with the record bar from that step: click through once more, and the recipe is updated.
 
-**Learned sites** are listed under **Settings → Sites and logins**, with where each was learned. DMS² keeps one list for every browser: a site learned in Firefox is used for Chrome downloads too, and the other way round. *Forget* removes one at once (*Undo* in the message puts it back).
+**Learned sites** are listed under **Settings → Sites and logins**, with where each was learned. Firefox keeps its own clicks for a site; Chrome and Edge share theirs. A site learned in Firefox is asked for once more in Chrome or Edge, and the other way round. *Forget* removes one at once (*Undo* in the message puts it back).
 
 **Record the site's clicks** (a download's … menu, or Details) records a site's recipe ahead of time, while you are there, so a link that expires later can be renewed without you.
 
@@ -128,13 +128,13 @@ A download's **Details → Checks → Edit** takes a SHA-256 or MD5. DMS² check
 
 The sections are in the side bar; *Find a setting* searches all of them.
 
-- **Connections:** see [Connections](#connections): the main connection, default requests per connection, and IPv6 (experimental, off). VPN adapters start off.
-- **VPN:** see below.
-- **Files:** download folder, folders by file type or site, and what to do if the file already exists. Under *Archives*: *Download archives as folders* (off), *Keep the archive* (Automatic) and *Split archives: all parts at once* (on). For a network share, use the folder picker to approve the share once before saving or moving downloads there. An unresolved mapped drive stays in settings. Approval is checked when you use it. Under *Approved network shares*, *Forget* also clears the saved destinations on that share.
+- **Connections:** see [Connections](#connections): the main connection and, under *Advanced*, default requests per connection and IPv6 (experimental, off). VPN adapters start off.
+- **VPN** and, with Private Internet Access, **Server selection:** see below.
+- **Files:** download folder, folders by file type or site, and what to do if the file already exists. Under *Archives*: *Download archives as folders* (off). Under *Advanced*: *Keep the archive* (Automatic) and *Split archives: all parts at once* (on). For a network share, use the folder picker to approve the share once before saving or moving downloads there. An unresolved mapped drive stays in settings. Approval is checked when you use it. Under *Approved network shares*, *Forget* also clears the saved destinations on that share.
 - **Browser:** takeover size (100 MB), whether to open the popup on takeover (on), *Never from* and *Always from*, and browser permissions (below).
 - **Queue and limits:** downloads at once (1); the queue window: optionally, per weekday, the hours the queue runs (an end before the start runs past midnight). Outside it nothing starts, running downloads pause and seeding torrents stop; they resume when it begins. A download you start or resume yourself still runs. No day set: no limit. Then a download and an upload limit for all connections together (none). Each connection can have its own in *Options*.
 - **Torrents:** seed ratio (1), port for incoming peers, peers per torrent for each connection (100), and seeding and metadata torrents at once (50).
-- **Sites and logins:** the learned sites, one list for every browser, with where each was learned (*Forget* makes DMS² ask again), and the SFTP logins and trusted server keys, removable.
+- **Sites and logins:** the learned sites, with where each was learned (*Forget* makes DMS² ask again), and the SFTP logins and trusted server keys, removable.
 - **DMS²:** start with Windows, notifications, keep the PC awake, theme, accent colour and tint (off), speed units and time-left averaging. *Help and privacy* has the versions, *Check for updates*, the release notes, *Log privacy* and *Restore defaults*. *Keyboard, in the downloads list* lists the shortcuts.
 
 ### Browser permissions
@@ -152,14 +152,15 @@ After an update from a version that asked for everything at install, the browser
 
 Each connection can get its own WireGuard tunnel, for downloads, torrents or both. Choose **Off** (the connections without a tunnel only), **VPN and direct** (the tunnels too) or **VPN only** (the tunnels only). The tunnels run inside DMS²: no driver is installed and your other programs aren't affected.
 
-- **Private Internet Access:** sign in, and every connection without its own `.conf` gets a tunnel. Under **Tunnels**, each can have a region of its own, or *Spread automatically*: the nearest region no other tunnel is in, those with port forwarding first. Click a tunnel's tile to pick its colour.
+- **Private Internet Access:** sign in, and every connection without its own `.conf` gets a tunnel. Under **Tunnels**, each can have a region of its own, or *Spread automatically*: the nearest region no other tunnel is in, those with port forwarding first. Click a tunnel's tile to pick its colour. A connection can have up to 32 tunnels: set *VPN tunnels* in its *Options* under **Connections**. The extra ones carry downloads; torrents use the first.
+- **Server selection** (PIA only) applies to every tunnel that picks its own region: a default region, regions to prefer and regions to avoid. A region set for one connection under **Tunnels** overrides it.
 - **Other providers:** import a `.conf` per connection (it is kept encrypted with Windows). It must be plain WireGuard with an IPv4 address and an IPv4 DNS server (`DNS =`; IPv6 ones aren't used), one config per connection (a separate device or key at your provider). Obfuscated AmneziaWG configs don't work. If the provider forwards ports by NAT-PMP (Proton VPN on P2P servers, with NAT-PMP on when you make the config), DMS² gets a port for torrents by itself (not yet tested with Proton's servers). For a fixed port from your provider's panel (AirVPN), type it in the **Forwarded port** box next to the `.conf`.
 - For sites with a link per IP, use a different server for each connection, or they may share one address.
 - Which providers offer `.conf` files, and why PIA works differently: [vpn-providers.md](vpn-providers.md).
 
 ## Several browsers
 
-The extension works in Firefox and its relatives (LibreWolf, Waterfox, Floorp), and in Chrome and Edge. Install it in as many as you use: each connects to the same engine. Settings, the download list and the learned sites live in DMS² itself, so every browser shares them; a site learned in Firefox is used for Chrome downloads as well, and the other way round.
+The extension works in Firefox and its relatives (LibreWolf, Waterfox, Floorp), and in Chrome and Edge. Install it in as many as you use: each connects to the same engine. Settings and the download list live in DMS² itself, so every browser shares them. The learned sites are in one list too, but Firefox and Chrome or Edge each use the clicks learned in their own kind of browser.
 
 **Without the extension:** the engine works alone: add links from the Downloads window (**+ Add**) or by pasting them. While no browser has the extension, the Downloads window shows a note, *No browser is connected to DMS²*, with an *Add to* button for each browser installed here (it opens that browser on the extension's page). Once an extension has connected, the note stays away, except after an update to a new version, when it asks again until one connects. *Don't ask again* on the note, or the switch *Use DMS² without a browser extension* in Settings → DMS² → Help and privacy, turns it off for good; the same page has the *Add to* buttons.
 
