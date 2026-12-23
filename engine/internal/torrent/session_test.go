@@ -277,12 +277,12 @@ func TestTorrentsShareTheLineAndReleaseItsPortWithAnOpenUTPPeer(t *testing.T) {
 }
 
 func TestAConflictingTCPPortKeepsIncomingUTP(t *testing.T) {
-	held, err := net.Listen("tcp4", "127.0.0.1:0")
+	port := freePort(t)
+	held, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer held.Close()
-	port := held.Addr().(*net.TCPAddr).Port
 	s, err := NewSession(Config{Port: port, DHTBootstrap: []string{}})
 	if err != nil {
 		t.Fatal(err)
